@@ -10,6 +10,13 @@
     --apple-muted: #6e6e73;
     --apple-accent: #007aff;
     --scripty-font-stack: Inter, "Noto Sans Bengali", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+
+    /* Squircle Radius Tiers */
+    --r-xs: 8px;
+    --r-sm: 12px;
+    --r-md: 16px;
+    --r-lg: 22px;
+    --r-avatar: 28%;
   }
 
   html,
@@ -24,6 +31,66 @@
     font-size: 15px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Squircle Shape System (progressive enhancement with smooth continuous fallbacks) */
+.sq-xs {
+  border-radius: var(--r-xs);
+}
+
+.sq-sm {
+  border-radius: var(--r-sm);
+}
+
+.sq-md {
+  border-radius: var(--r-md);
+}
+
+.sq-lg {
+  border-radius: var(--r-lg);
+}
+
+.sq-avatar {
+  border-radius: var(--r-avatar);
+}
+
+.sq-toggle-track {
+  border-radius: 10px;
+}
+
+.sq-toggle-thumb {
+  border-radius: 7px;
+}
+
+@supports (corner-shape: squircle) {
+  .sq-xs {
+    corner-shape: squircle;
+    border-radius: 10px;
+  }
+  .sq-sm {
+    corner-shape: squircle;
+    border-radius: 15px;
+  }
+  .sq-md {
+    corner-shape: squircle;
+    border-radius: 20px;
+  }
+  .sq-lg {
+    corner-shape: squircle;
+    border-radius: 28px;
+  }
+  .sq-avatar {
+    corner-shape: squircle;
+    border-radius: 34%;
+  }
+  .sq-toggle-track {
+    corner-shape: squircle;
+    border-radius: 12px;
+  }
+  .sq-toggle-thumb {
+    corner-shape: squircle;
+    border-radius: 9px;
   }
 }
 
@@ -45,7 +112,7 @@
 
 .apple-card {
   background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(0, 0, 0, 0.07);
+  border: 1px solid rgba(0, 0, 0, 0.075);
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.03),
     0 10px 28px rgba(0, 0, 0, 0.045);

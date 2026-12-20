@@ -303,7 +303,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               type="button"
               onClick={() => onOpenScript(sc.id)}
               aria-label={sc.title || 'Untitled Script'}
-              className={`group relative rounded-[12px] overflow-hidden border border-black/[0.08] bg-black/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] cursor-pointer ${tileSpanClass}`}
+              className={`group relative sq-lg overflow-hidden border border-black/[0.08] bg-black/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] cursor-pointer ${tileSpanClass}`}
             >
               {/* Full-Bleed Visual Only by Default */}
               <MediaImage
@@ -326,7 +326,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/85 tabular-nums">
                   {sp && (
-                    <span className="inline-flex items-center h-5 px-2 rounded-[5px] bg-white/20 backdrop-blur-sm text-white font-medium">
+                    <span className="inline-flex items-center h-5 px-2 sq-xs bg-white/20 backdrop-blur-sm text-white font-medium">
                       {sp.name}
                     </span>
                   )}
@@ -375,7 +375,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="flex items-center gap-3">
           <button
             onClick={openAddWidget}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-black/[0.09] hover:border-[#007AFF]/40 text-[#1D1D1F] text-[14px] font-semibold shadow-xs transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-[#007AFF]/40 text-[#1D1D1F] text-[14px] font-semibold shadow-xs transition-all"
           >
             <Plus className="w-4 h-4 text-[#007AFF]" />
             <span>Add Widget</span>
@@ -383,7 +383,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <button
             onClick={onNewScript}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all"
+            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>New Script</span>
@@ -406,7 +406,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               : spaceMap.get(widget.spaceId)?.name || 'Space';
 
           return (
-            <div key={widget.id} className={`apple-card rounded-3xl p-6 flex flex-col ${spanClass}`}>
+            <div key={widget.id} className={`apple-card sq-lg p-6 flex flex-col ${spanClass}`}>
               <div className="flex items-start justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3 min-w-0">
                   {widgetIcon(widget.kind)}
@@ -426,7 +426,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => moveWidget(idx, -1)}
                     disabled={idx === 0}
                     title="Move earlier"
-                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
+                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
                   >
                     <ArrowUp className="w-4 h-4" />
                   </button>
@@ -434,21 +434,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     onClick={() => moveWidget(idx, 1)}
                     disabled={idx === widgets.length - 1}
                     title="Move later"
-                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
+                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => setConfiguringWidget({ ...widget })}
                     title="Configure data source"
-                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#007AFF] hover:bg-black/[0.05]"
+                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#007AFF] hover:bg-black/[0.05]"
                   >
                     <Settings2 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => removeWidget(widget.id)}
                     title="Remove widget"
-                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10"
+                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -463,7 +463,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {configuringWidget && (
         <div className="fixed inset-0 bg-black/25 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-black/[0.08] animate-fade-up">
+          <div className="w-full max-w-lg sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-fade-up">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <ListFilter className="w-5 h-5 text-[#007AFF]" />
@@ -473,7 +473,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
               <button
                 onClick={() => setConfiguringWidget(null)}
-                className="p-1.5 rounded-full hover:bg-black/[0.06] text-[#6E6E73]"
+                className="p-1.5 sq-xs hover:bg-black/[0.06] text-[#6E6E73]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -489,7 +489,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onChange={(e) =>
                     setConfiguringWidget({ ...configuringWidget, title: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F5F7] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
+                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F5F5F7] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
                 />
               </div>
 
@@ -506,7 +506,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         kind: e.target.value as WidgetKind,
                       })
                     }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                    className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
                   >
                     <option value="breakdown">Column Breakdown Chart</option>
                     <option value="weekly-activity">7-Day Activity Count</option>
@@ -528,7 +528,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         size: e.target.value as DashboardWidget['size'],
                       })
                     }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                    className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
                   >
                     <option value="sm">Compact (1/3)</option>
                     <option value="md">Half Width (1/2)</option>
@@ -550,7 +550,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         spaceId: e.target.value,
                       })
                     }
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                    className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
                   >
                     <option value="all">All Spaces</option>
                     {spaces.map((sp) => (
@@ -574,7 +574,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           columnName: e.target.value,
                         })
                       }
-                      className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                      className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
                     >
                       <option value="">Any / None</option>
                       {getColumnsForSpace(configuringWidget.spaceId).map((col) => (
@@ -602,7 +602,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       })
                     }
                     placeholder="e.g. Completed, Thriller, YouTube..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                    className="w-full px-3.5 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
                   />
                 </div>
               )}
@@ -611,13 +611,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="mt-6 flex justify-end gap-2.5">
               <button
                 onClick={() => setConfiguringWidget(null)}
-                className="px-4 py-2 rounded-xl text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
               >
                 Cancel
               </button>
               <button
                 onClick={saveConfiguredWidget}
-                className="px-5 py-2 rounded-xl bg-[#007AFF] text-white text-[14px] font-semibold hover:bg-[#0066D6]"
+                className="px-5 py-2 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold hover:bg-[#0066D6]"
               >
                 Save Widget
               </button>
