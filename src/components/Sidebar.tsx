@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  FolderPlus,
-  HardDrive,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -18,8 +16,6 @@ interface SidebarProps {
   activeSpaceId: string | null;
   spaces: Space[];
   scriptCounts: Record<string, number>;
-  mainFolderName?: string;
-  backupFolderName?: string;
   onSelectDashboard: () => void;
   onSelectSpace: (spaceId: string) => void;
   onCreateSpace: (name: string, icon: string, color: string) => void;
@@ -49,12 +45,12 @@ const SpaceAvatar: React.FC<{ space: Space }> = ({ space }) => {
       <img
         src={dpUrl}
         alt={space.name}
-        className="w-6 h-6 rounded-full object-cover shrink-0 border border-black/10"
+        className="w-7 h-7 rounded-full object-cover shrink-0 border border-black/10"
       />
     );
   }
 
-  return renderSpaceIcon(space.icon, 'w-5 h-5 shrink-0', space.color);
+  return renderSpaceIcon(space.icon, 'w-[22px] h-[22px] shrink-0', space.color);
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -62,8 +58,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeSpaceId,
   spaces,
   scriptCounts,
-  mainFolderName,
-  backupFolderName,
   onSelectDashboard,
   onSelectSpace,
   onCreateSpace,
@@ -90,20 +84,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         collapsed ? 'w-20' : 'w-68'
       } shrink-0 h-full apple-sidebar-glass border-r border-black/[0.08] flex flex-col select-none transition-all duration-200`}
     >
-      {/* Brand + Collapse Toggle */}
+      {/* Brand + Collapse Toggle (Logo prominent, compact text) */}
       <div
         className={`pt-5 pb-3 flex items-center ${
-          collapsed ? 'justify-center px-2 flex-col gap-3' : 'justify-between px-5'
+          collapsed ? 'justify-center px-2 flex-col gap-3' : 'justify-between px-4'
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0" title="Scripty — Local Script Studio">
-          <ScriptyLogo className={collapsed ? 'w-8 h-8' : 'w-9 h-9'} />
+        <div className="flex items-center gap-2.5 min-w-0" title="Scripty — Local Script Studio">
+          <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
           {!collapsed && (
             <div className="truncate">
-              <div className="text-[18px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+              <div className="text-[14.5px] font-semibold tracking-tight text-[#1D1D1F] leading-tight">
                 Scripty
               </div>
-              <div className="text-[12px] text-[#6E6E73] leading-tight">Local Script Studio</div>
+              <div className="text-[10.5px] text-[#86868B] leading-tight">Local Studio</div>
             </div>
           )}
         </div>
@@ -128,14 +122,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           title="Dashboard"
           className={`w-full flex items-center ${
             collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-          } py-2.5 rounded-2xl text-[15px] font-medium transition-all ${
+          } py-3 rounded-2xl text-[15px] font-medium transition-all ${
             activeView === 'dashboard'
               ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
               : 'text-[#3A3A3C] hover:bg-black/[0.045]'
           }`}
         >
           <LayoutDashboard
-            className={`w-5 h-5 shrink-0 ${
+            className={`w-[21px] h-[21px] shrink-0 ${
               activeView === 'dashboard' ? 'text-[#007AFF]' : 'text-[#6E6E73]'
             }`}
           />
@@ -147,7 +141,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="px-3 pt-6 flex-1 overflow-y-auto">
         {!collapsed && (
           <div className="px-2.5 pb-2 flex items-center justify-between">
-            <span className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-[#86868B]">
               Spaces
             </span>
             <button
@@ -231,13 +225,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 title={`${space.name} (${count})`}
                 className={`w-full flex items-center ${
                   collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
-                } py-2.5 rounded-2xl text-[15px] font-medium transition-all ${
+                } py-3 rounded-2xl text-[15px] font-medium transition-all ${
                   isSelected
                     ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
-                    : 'text-[#3A3A3C] hover:bg-black/[0.045]'
+                    : 'text-[#3A3A3C] hover:bg-black/[0.05]'
                 }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <SpaceAvatar space={space} />
                   {!collapsed && <span className="truncate">{space.name}</span>}
                 </div>
@@ -250,65 +244,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
             );
           })}
         </div>
-
-        <button
-          onClick={() => {
-            if (collapsed) setCollapsed(false);
-            setCreating(true);
-          }}
-          title="New Space"
-          className={`mt-2.5 w-full flex items-center ${
-            collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-          } py-2.5 rounded-2xl text-[14px] text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.045] transition-colors`}
-        >
-          <FolderPlus className="w-5 h-5 shrink-0" />
-          {!collapsed && <span>New Space</span>}
-        </button>
       </div>
 
-      {/* Bottom: Settings */}
-      <div className="p-3 border-t border-black/[0.06] space-y-2">
+      {/* Bottom: Clean Settings Only */}
+      <div className="p-3 border-t border-black/[0.06]">
         <button
           onClick={onSelectSettings}
           title="Settings"
           className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-          } py-2.5 rounded-2xl text-[15px] font-medium transition-all ${
+            collapsed ? 'justify-center px-2' : 'gap-3.5 px-3.5'
+          } py-3 rounded-2xl text-[15px] font-medium transition-all ${
             activeView === 'settings'
               ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
-              : 'text-[#3A3A3C] hover:bg-black/[0.045]'
+              : 'text-[#3A3A3C] hover:bg-black/[0.05]'
           }`}
         >
           <Settings
-            className={`w-5 h-5 shrink-0 ${
+            className={`w-[21px] h-[21px] shrink-0 ${
               activeView === 'settings' ? 'text-[#007AFF]' : 'text-[#6E6E73]'
             }`}
           />
           {!collapsed && <span>Settings</span>}
         </button>
-
-        <div
-          title={
-            mainFolderName
-              ? `Folder: ${mainFolderName}${backupFolderName ? ` · Mirror: ${backupFolderName}` : ''}`
-              : 'Local IndexedDB · Auto-saved locally'
-          }
-          className={`py-2 rounded-2xl text-[12px] text-[#6E6E73] flex items-center ${
-            collapsed ? 'justify-center px-2' : 'gap-2.5 px-3.5'
-          }`}
-        >
-          <HardDrive className="w-4 h-4 shrink-0 text-[#34C759]" />
-          {!collapsed && (
-            <div className="truncate">
-              <div className="font-medium text-[#3A3A3C] truncate">
-                {mainFolderName ? `Folder: ${mainFolderName}` : 'Local IndexedDB'}
-              </div>
-              <div className="text-[11px] text-[#86868B] truncate">
-                {backupFolderName ? `Mirror: ${backupFolderName}` : 'Auto-saved locally'}
-              </div>
-            </div>
-          )}
-        </div>
       </div>
     </aside>
   );

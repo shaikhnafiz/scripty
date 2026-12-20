@@ -309,8 +309,6 @@ export function App() {
         activeSpaceId={activeSpaceId}
         spaces={index.spaces}
         scriptCounts={scriptCountsBySpace}
-        mainFolderName={folderStatus.mainFolderName || index.settings.mainFolderName}
-        backupFolderName={folderStatus.backupFolderName || index.settings.backupFolderName}
         onSelectDashboard={() => setActiveView('dashboard')}
         onSelectSpace={(spaceId) => {
           setActiveSpaceId(spaceId);

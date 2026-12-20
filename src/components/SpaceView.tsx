@@ -15,6 +15,7 @@ import {
   Plus,
   RectangleVertical,
   Search,
+  SlidersHorizontal,
   Table2,
   Trash2,
 } from 'lucide-react';
@@ -140,10 +141,24 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   const [timelineGroupBy, setTimelineGroupBy] = useState<TimelineGroupBy>('date');
   const [repositioningCover, setRepositioningCover] = useState(false);
   const [draftCoverY, setDraftCoverY] = useState<number>(space.coverPositionY ?? 50);
+  const [viewSettingsOpen, setViewSettingsOpen] = useState(false);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
   const dpInputRef = useRef<HTMLInputElement>(null);
   const coverContainerRef = useRef<HTMLDivElement>(null);
+  const viewSettingsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!viewSettingsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (viewSettingsRef.current && viewSettingsRef.current.contains(e.target as Node)) {
+        return;
+      }
+      setViewSettingsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [viewSettingsOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -372,7 +387,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             </button>
           </div>
         ) : (
-          <div className="absolute top-4 right-5 flex items-center gap-2 opacity-85 group-hover:opacity-100 transition-opacity">
+          <div className="absolute top-4 right-5 flex items-center gap-2 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition-opacity duration-200">
             {resolvedCoverUrl && (
               <button
                 type="button"
@@ -380,7 +395,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   setDraftCoverY(space.coverPositionY ?? 50);
                   setRepositioningCover(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] bg-black/50 backdrop-blur-md text-white text-[13px] font-medium hover:bg-black/70 transition-all shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] bg-black/55 backdrop-blur-md text-white text-[13px] font-medium hover:bg-black/75 transition-all shadow-sm"
               >
                 <MoveVertical className="w-4 h-4" />
                 <span>Reposition Cover</span>
@@ -389,7 +404,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             <button
               type="button"
               onClick={() => coverInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[9px] bg-black/50 backdrop-blur-md text-white text-[13px] font-medium hover:bg-black/70 transition-all shadow-sm"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[9px] bg-black/55 backdrop-blur-md text-white text-[13px] font-medium hover:bg-black/75 transition-all shadow-sm"
             >
               <Camera className="w-4 h-4" />
               <span>{resolvedCoverUrl ? 'Change Cover' : 'Add Cover Photo'}</span>
@@ -399,8 +414,8 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
       </div>
 
       <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 pb-10">
-        {/* Space DP + Title Header */}
-        <div className="mt-5 sm:mt-6 mb-7 flex flex-wrap items-center justify-between gap-4 relative z-10">
+        {/* Space DP + Title Header + View Settings Popover & New Script */}
+        <div className="mt-5 sm:mt-6 mb-7 flex flex-wrap items-center justify-between gap-4 relative z-20">
           <div className="flex items-center gap-4">
             <button
               onClick={() => dpInputRef.current?.click()}
@@ -421,144 +436,179 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               </div>
             </button>
 
-            <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-              {space.name}
-            </h1>
-          </div>
-
-          <button
-            onClick={() => onCreateScript(space.id)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[9px] bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Script</span>
-          </button>
-        </div>
-
-        {/* Consistent Toolbar Row (uniform h-10 height, rounded-[10px] controls, gap-2.5) */}
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-7">
-          <div>
-            <div className="inline-flex items-center h-10 p-1 rounded-[10px] bg-black/[0.05] border border-black/[0.05] gap-1">
-              <button
-                onClick={() => setViewMode('gallery')}
-                className={`inline-flex items-center gap-2 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
-                  space.viewMode === 'gallery'
-                    ? 'bg-white text-[#1D1D1F] shadow-sm'
-                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                }`}
-              >
-                <LayoutGrid className="w-4 h-4" />
-                <span>Gallery</span>
-              </button>
-              <button
-                onClick={() => setViewMode('calendar')}
-                className={`inline-flex items-center gap-2 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
-                  space.viewMode === 'calendar'
-                    ? 'bg-white text-[#1D1D1F] shadow-sm'
-                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                }`}
-              >
-                <CalendarIcon className="w-4 h-4" />
-                <span>Calendar</span>
-              </button>
-              <button
-                onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-2 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
-                  space.viewMode === 'table'
-                    ? 'bg-white text-[#1D1D1F] shadow-sm'
-                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                }`}
-              >
-                <Table2 className="w-4 h-4" />
-                <span>Table</span>
-              </button>
-            </div>
-            <div className="mt-2 pl-1 text-[12.5px] text-[#AEAEB2] font-medium tabular-nums">
-              {scripts.length} {scripts.length === 1 ? 'script' : 'scripts'}
+            <div>
+              <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+                {space.name}
+              </h1>
+              <div className="mt-0.5 text-[12.5px] text-[#AEAEB2] font-medium tabular-nums">
+                {scripts.length} {scripts.length === 1 ? 'script' : 'scripts'}
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
-            <div className="relative min-w-[200px] max-w-xs flex-1">
-              <Search className="w-4 h-4 text-[#86868B] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search in ${space.name}...`}
-                className="w-full h-10 pl-9 pr-3.5 rounded-[10px] bg-white/95 border border-black/[0.08] text-[13.5px] outline-none focus:border-[#007AFF]/50"
-              />
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Compact View & Display Settings Popover Trigger */}
+            <div ref={viewSettingsRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setViewSettingsOpen((v) => !v)}
+                title="View & Display Settings"
+                className={`inline-flex items-center gap-2 h-10 px-3.5 rounded-[9px] border text-[13.5px] font-medium transition-all ${
+                  viewSettingsOpen
+                    ? 'bg-white border-[#007AFF]/40 text-[#007AFF] shadow-sm'
+                    : 'bg-white/95 border-black/[0.08] text-[#1D1D1F] hover:border-black/20'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span className="hidden sm:inline capitalize">{space.viewMode}</span>
+              </button>
+
+              {viewSettingsOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 rounded-2xl bg-white/95 backdrop-blur-2xl shadow-2xl border border-black/[0.09] p-4 z-50 animate-fade-up space-y-4">
+                  {/* View Mode */}
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
+                      View Mode
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-[10px] bg-black/[0.05]">
+                      {(
+                        [
+                          { id: 'gallery', label: 'Gallery', Icon: LayoutGrid },
+                          { id: 'calendar', label: 'Calendar', Icon: CalendarIcon },
+                          { id: 'table', label: 'Table', Icon: Table2 },
+                        ] as const
+                      ).map(({ id, label, Icon }) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setViewMode(id)}
+                          className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-[7px] text-[12.5px] font-medium transition-all ${
+                            space.viewMode === id
+                              ? 'bg-white text-[#1D1D1F] shadow-sm'
+                              : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Search */}
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
+                      Filter
+                    </div>
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-[#86868B] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder={`Search in ${space.name}...`}
+                        className="w-full h-9 pl-9 pr-3 rounded-[9px] bg-[#F5F5F7] text-[13px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/25"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sort Order or Timeline Grouping */}
+                  {space.viewMode !== 'calendar' ? (
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
+                        Sort By
+                      </div>
+                      <div className="flex items-center gap-2 h-9 px-3 rounded-[9px] bg-[#F5F5F7]">
+                        <ArrowUpDown className="w-3.5 h-3.5 text-[#6E6E73]" />
+                        <select
+                          value={space.sortBy || 'date-desc'}
+                          onChange={(e) => onUpdateSpace({ ...space, sortBy: e.target.value })}
+                          className="flex-1 text-[13px] font-medium text-[#1D1D1F] bg-transparent outline-none"
+                        >
+                          <option value="date-desc">Date (Newest)</option>
+                          <option value="date-asc">Date (Oldest)</option>
+                          <option value="updated-desc">Recently Updated</option>
+                          <option value="title-asc">Title (A–Z)</option>
+                          {aggregatedColumns.map((col) => (
+                            <option key={col.id} value={`col:${col.name}`}>
+                              InfoTable: {col.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
+                        Group Timeline By
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 p-1 rounded-[10px] bg-black/[0.05]">
+                        {(
+                          [
+                            { id: 'date', label: 'Date' },
+                            { id: 'week', label: 'Week' },
+                            { id: 'month', label: 'Month' },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setTimelineGroupBy(tab.id)}
+                            className={`h-8 rounded-[7px] text-[12.5px] font-medium transition-all ${
+                              timelineGroupBy === tab.id
+                                ? 'bg-white text-[#1D1D1F] shadow-sm'
+                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Card Visual Mode (Gallery) */}
+                  {space.viewMode === 'gallery' && (
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
+                        Card Visuals
+                      </div>
+                      <div className="grid grid-cols-4 gap-1 p-1 rounded-[10px] bg-black/[0.05]">
+                        {(
+                          [
+                            { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
+                            { id: 'poster', label: 'Poster', Icon: RectangleVertical },
+                            { id: 'both', label: 'Both', Icon: Columns2 },
+                            { id: 'hidden', label: 'Hide', Icon: EyeOff },
+                          ] as const
+                        ).map(({ id, label, Icon }) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setDisplayMode(id)}
+                            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-[7px] text-[11px] font-medium transition-all ${
+                              space.displayMode === id
+                                ? 'bg-white text-[#1D1D1F] shadow-sm'
+                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            }`}
+                          >
+                            <Icon className="w-3.5 h-3.5" />
+                            <span>{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            {space.viewMode !== 'calendar' && (
-              <div className="inline-flex items-center gap-2 h-10 px-3 rounded-[10px] bg-white/95 border border-black/[0.08]">
-                <ArrowUpDown className="w-4 h-4 text-[#6E6E73]" />
-                <select
-                  value={space.sortBy || 'date-desc'}
-                  onChange={(e) => onUpdateSpace({ ...space, sortBy: e.target.value })}
-                  className="text-[13.5px] font-medium text-[#1D1D1F] bg-transparent outline-none"
-                >
-                  <option value="date-desc">Date (Newest)</option>
-                  <option value="date-asc">Date (Oldest)</option>
-                  <option value="updated-desc">Recently Updated</option>
-                  <option value="title-asc">Title (A–Z)</option>
-                  {aggregatedColumns.map((col) => (
-                    <option key={col.id} value={`col:${col.name}`}>
-                      InfoTable: {col.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {space.viewMode === 'gallery' && (
-              <div className="inline-flex items-center h-10 p-1 rounded-[10px] bg-black/[0.05] border border-black/[0.05] gap-1">
-                {(
-                  [
-                    { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
-                    { id: 'poster', label: 'Poster', Icon: RectangleVertical },
-                    { id: 'both', label: 'Both', Icon: Columns2 },
-                    { id: 'hidden', label: 'Hide', Icon: EyeOff },
-                  ] as const
-                ).map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    onClick={() => setDisplayMode(id)}
-                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
-                      space.displayMode === id
-                        ? 'bg-white text-[#1D1D1F] shadow-sm'
-                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span className="hidden sm:inline">{label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {space.viewMode === 'calendar' && (
-              <div className="inline-flex items-center h-10 p-1 rounded-[10px] bg-black/[0.05] border border-black/[0.05] gap-1">
-                {(
-                  [
-                    { id: 'date', label: 'Date' },
-                    { id: 'week', label: 'Week' },
-                    { id: 'month', label: 'Month' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setTimelineGroupBy(tab.id)}
-                    className={`inline-flex items-center h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
-                      timelineGroupBy === tab.id
-                        ? 'bg-white text-[#1D1D1F] shadow-sm'
-                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            <button
+              onClick={() => onCreateScript(space.id)}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-[9px] bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Script</span>
+            </button>
           </div>
         </div>
 
