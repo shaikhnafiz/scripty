@@ -429,13 +429,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
       </div>
 
       <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 pb-10">
-        {/* Space DP (139x139) + Title Header + Search + Icon-Only View Button & New Script */}
+        {/* Space DP (130x130) + Title Header + Search + Icon-Only View Button & New Script */}
         <div className="mt-5 sm:mt-6 mb-7 flex flex-wrap items-center justify-between gap-4 relative z-20">
           <div className="flex items-center gap-5">
             <button
               onClick={() => dpInputRef.current?.click()}
               title="Change Space DP"
-              className="relative -mt-16 sm:-mt-[74px] w-[139px] h-[139px] sq-avatar bg-white shadow-[0_12px_32px_rgba(29,29,31,0.14)] border-4 border-[#FBF9F5] ring-1 ring-black/[0.08] overflow-hidden group shrink-0 flex items-center justify-center"
+              className="relative -mt-14 sm:-mt-16 w-[130px] h-[130px] sq-avatar bg-white shadow-[0_12px_32px_rgba(29,29,31,0.14)] border-4 border-[#FBF9F5] ring-1 ring-black/[0.08] overflow-hidden group shrink-0 flex items-center justify-center"
             >
               {resolvedDpUrl ? (
                 <img
@@ -444,7 +444,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                renderSpaceIcon(space.icon, 'w-14 h-14', space.color)
+                renderSpaceIcon(space.icon, 'w-12 h-12', space.color)
               )}
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
                 <Camera className="w-6 h-6" />
@@ -647,7 +647,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 className={`grid items-stretch ${
                   (space.displayMode || '').toLowerCase().trim() === 'poster' ||
                   (space.displayMode || '').toLowerCase().trim() === 'poster-only'
-                    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5'
+                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4'
                     : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5'
                 }`}
               >

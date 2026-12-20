@@ -46,14 +46,14 @@ const SpaceAvatar: React.FC<{ space: Space }> = ({ space }) => {
       <img
         src={dpUrl}
         alt={space.name}
-        className="w-[55px] h-[55px] sq-avatar object-cover shrink-0 ring-1 ring-black/10 shadow-2xs"
+        className="w-[30px] h-[30px] sq-avatar object-cover shrink-0 ring-1 ring-black/10 shadow-2xs"
       />
     );
   }
 
   return (
-    <span className="w-[55px] h-[55px] sq-avatar bg-white/85 ring-1 ring-black/[0.07] shrink-0 flex items-center justify-center shadow-2xs">
-      {renderSpaceIcon(space.icon, 'w-7 h-7 shrink-0', space.color)}
+    <span className="w-[30px] h-[30px] sq-avatar bg-white/85 ring-1 ring-black/[0.07] shrink-0 flex items-center justify-center shadow-2xs">
+      {renderSpaceIcon(space.icon, 'w-4 h-4 shrink-0', space.color)}
     </span>
   );
 };
@@ -87,7 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`${
-        collapsed ? 'w-24' : 'w-72'
+        collapsed ? 'w-20' : 'w-68'
       } shrink-0 h-full apple-sidebar-glass border-r border-black/[0.08] flex flex-col select-none transition-all duration-200`}
     >
       {/* Brand + Collapse Toggle (Logo prominent, compact text) */}
@@ -219,7 +219,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </form>
         )}
 
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           {spaces.map((space) => {
             const isSelected =
               (activeView === 'space' || activeView === 'editor') && activeSpaceId === space.id;
@@ -230,8 +230,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => onSelectSpace(space.id)}
                 title={`${space.name} (${count})`}
                 className={`w-full flex items-center ${
-                  collapsed ? 'justify-center p-2' : 'justify-between p-2 pr-3.5'
-                } sq-md text-[15px] font-medium transition-all ${
+                  collapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2.5'
+                } sq-sm text-[15px] font-medium transition-all ${
                   isSelected
                     ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
                     : 'text-[#3A3A3C] hover:bg-black/[0.05]'
