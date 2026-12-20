@@ -154,8 +154,26 @@ export class FileSystemAdapter implements StorageAdapter {
     await writeFileToDir(mediaDir, safeName, blob);
   }
 
-  async loadMediaBlob(_mediaId: string): Promise<Blob | null> {
-    return null;
+  async loadMediaBlob(mediaId: string): Promise<Blob | null> {
+    if (!this.mainHandle) return null;
+    try {
+      const mediaDir = await getSubDir(this.mainHandle, ['media'], false);
+      const exact = await readFileFromDir(mediaDir, mediaId);
+      if (exact) return exact;
+      // Search for <mediaId>.<ext> inside media/
+      const entries = (mediaDir as unknown as {
+        values: () => AsyncIterable<FileSystemHandle>;
+      }).values();
+      for await (const entry of entries) {
+        if (entry.kind === 'file' && entry.name.startsWith(mediaId)) {
+          const file = await (entry as FileSystemFileHandle).getFile();
+          return file;
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   async deleteMedia(mediaId: string): Promise<void> {

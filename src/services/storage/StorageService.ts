@@ -136,20 +136,29 @@ class StorageService {
     return url;
   }
 
+  async getMediaBlob(mediaId?: string): Promise<Blob | null> {
+    if (!mediaId) return null;
+    const fromIdb = await this.idb.loadMediaBlob(mediaId);
+    if (fromIdb) return fromIdb;
+    if (this.fs.hasMainFolder) {
+      const fromFs = await this.fs.loadMediaBlob(mediaId);
+      if (fromFs) {
+        await this.idb.saveMedia(mediaId, fromFs, `media/${mediaId}`);
+        return fromFs;
+      }
+    }
+    return null;
+  }
+
   async getMediaUrl(mediaId?: string): Promise<string | null> {
     if (!mediaId) return null;
     const cached = this.mediaUrlCache.get(mediaId);
     if (cached) return cached;
-    const blob = await this.idb.loadMediaBlob(mediaId);
+    const blob = await this.getMediaBlob(mediaId);
     if (!blob) return null;
     const url = URL.createObjectURL(blob);
     this.mediaUrlCache.set(mediaId, url);
     return url;
-  }
-
-  async getMediaBlob(mediaId?: string): Promise<Blob | null> {
-    if (!mediaId) return null;
-    return this.idb.loadMediaBlob(mediaId);
   }
 
   async saveFontFile(fontId: string, blob: Blob, fileName: string): Promise<ArrayBuffer> {

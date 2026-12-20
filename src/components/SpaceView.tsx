@@ -498,7 +498,15 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 }`}
               >
                 {filteredAndSortedScripts.map((script) => {
-                  const gridMode = space.displayMode;
+                  const rawMode = (space.displayMode || 'both').toLowerCase().trim();
+                  const gridMode: CardDisplayMode =
+                    rawMode === 'poster' || rawMode === 'poster-only'
+                      ? 'poster'
+                      : rawMode === 'thumbnail' || rawMode === 'thumb'
+                        ? 'thumbnail'
+                        : rawMode === 'hidden' || rawMode === 'hide'
+                          ? 'hidden'
+                          : 'both';
                   const thumbSlotId =
                     script.thumbnailMediaId || script.firstInlineImageId;
                   const posterSlotId = script.posterMediaId;
@@ -512,8 +520,8 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         onClick={() => onOpenScript(script.id)}
                         className="apple-card rounded-3xl overflow-hidden cursor-pointer flex flex-row items-stretch group"
                       >
-                        {/* Left: Exact 9:16 vertical poster slot with zero cropping */}
-                        <div className="w-40 sm:w-44 shrink-0 aspect-[9/16] overflow-hidden bg-black/[0.03] flex items-center justify-center">
+                        {/* Left: Exact 9:16 vertical poster slot with explicit non-collapsing dimensions */}
+                        <div className="shrink-0 w-[160px] sm:w-[180px] min-h-[284px] aspect-[9/16] overflow-hidden bg-black/[0.03] flex items-center justify-center">
                           <MediaImage
                             mediaId={posterSlotId}
                             alt={script.title || 'Poster'}

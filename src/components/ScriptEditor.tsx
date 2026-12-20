@@ -78,6 +78,14 @@ interface SlashItem {
 const TEXT_COLORS = ['#1D1D1F', '#007AFF', '#5856D6', '#FF2D55', '#FF9500', '#248A3D'];
 const HIGHLIGHT_COLORS = ['', '#FEF3C7', '#DBEAFE', '#FCE7F3', '#DCFCE7', '#F3E8FF'];
 
+function normalizeDisplayMode(mode?: string): CardDisplayMode {
+  const m = (mode || '').toLowerCase().trim();
+  if (m === 'poster' || m === 'poster-only') return 'poster';
+  if (m === 'thumbnail' || m === 'thumb' || m === 'thumbnail-only') return 'thumbnail';
+  if (m === 'hidden' || m === 'hide') return 'hidden';
+  return 'both';
+}
+
 function DocxFileIcon() {
   return (
     <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none">
@@ -653,7 +661,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     };
   }, [doc.metadata.id]);
 
-  const effectiveDisplayMode = doc.metadata.displayModeOverride || defaultDisplayMode;
+  const effectiveDisplayMode = normalizeDisplayMode(
+    doc.metadata.displayModeOverride || defaultDisplayMode
+  );
   const hasAssignedVisuals = Boolean(doc.metadata.thumbnailMediaId || doc.metadata.posterMediaId);
 
   return (
@@ -961,14 +971,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-8">
         <div
           className={`mx-auto flex flex-col lg:flex-row items-start justify-center gap-7 ${
-            effectiveDisplayMode === 'poster' && !writingEffectsEnabled
-              ? 'max-w-7xl'
-              : 'max-w-4xl'
+            effectiveDisplayMode === 'poster' ? 'max-w-7xl' : 'max-w-4xl'
           }`}
         >
-          {/* Left Docked 9:16 Poster Column (Outside White Paper; hidden in Focus Mode) */}
-          {effectiveDisplayMode === 'poster' && !writingEffectsEnabled && (
-            <div className="w-56 sm:w-64 lg:w-72 shrink-0 lg:sticky lg:top-0 aspect-[9/16] rounded-3xl overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
+          {/* Left Docked 9:16 Poster Column (Outside White Paper, explicit non-collapsing size) */}
+          {effectiveDisplayMode === 'poster' && (
+            <div className="relative group shrink-0 w-[260px] md:w-[300px] min-h-[420px] aspect-[9/16] lg:sticky lg:top-0 rounded-3xl overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
               <MediaImage
                 mediaId={doc.metadata.posterMediaId}
                 alt="Script poster"
@@ -977,6 +985,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 fadedPlaceholder={!doc.metadata.posterMediaId}
                 className="w-full h-full"
               />
+              <button
+                type="button"
+                onClick={() => posterInputRef.current?.click()}
+                className="absolute bottom-3 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[12px] font-medium whitespace-nowrap opacity-75 group-hover:opacity-100 hover:bg-black/80 transition-all shadow-sm"
+              >
+                <Film className="w-3.5 h-3.5" />
+                <span>{doc.metadata.posterMediaId ? 'Change Poster' : 'Add Poster'}</span>
+              </button>
             </div>
           )}
 

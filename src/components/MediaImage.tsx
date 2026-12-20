@@ -35,7 +35,11 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   fit = 'contain',
   fadedPlaceholder = false,
 }) => {
-  const [url, setUrl] = useState<string | null>(null);
+  const [resolved, setResolved] = useState<{
+    forId: string;
+    url: string | null;
+    failed: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -44,21 +48,38 @@ export const MediaImage: React.FC<MediaImageProps> = ({
         mounted = false;
       };
     }
-    storageService.getMediaUrl(mediaId).then((resolved) => {
-      if (mounted) setUrl(resolved);
-    });
+
+    storageService
+      .getMediaUrl(mediaId)
+      .then((url) => {
+        if (mounted) {
+          setResolved({ forId: mediaId, url, failed: !url });
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setResolved({ forId: mediaId, url: null, failed: true });
+        }
+      });
+
     return () => {
       mounted = false;
     };
   }, [mediaId]);
 
-  const resolvedUrl = mediaId ? url : null;
+  const activeUrl =
+    mediaId && resolved?.forId === mediaId && !resolved.failed ? resolved.url : null;
 
-  if (resolvedUrl) {
+  if (activeUrl) {
     return (
       <img
-        src={resolvedUrl}
+        src={activeUrl}
         alt={alt}
+        onError={() => {
+          if (mediaId) {
+            setResolved({ forId: mediaId, url: null, failed: true });
+          }
+        }}
         className={`${
           fit === 'contain' ? 'object-contain' : 'object-cover'
         } ${className}`}
@@ -66,7 +87,12 @@ export const MediaImage: React.FC<MediaImageProps> = ({
     );
   }
 
-  if (fadedPlaceholder) {
+  const showFaded =
+    fadedPlaceholder ||
+    !mediaId ||
+    (resolved?.forId === mediaId && resolved.failed);
+
+  if (showFaded && (fadedPlaceholder || resolved?.failed)) {
     const label =
       variant === 'poster'
         ? 'No Poster'
