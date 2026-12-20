@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   Table2,
   Trash2,
+  X,
 } from 'lucide-react';
 import { storageService } from '../services/storage/StorageService';
 import type {
@@ -36,6 +37,7 @@ import {
 } from '../utils/metrics';
 import { resolveOptionColor } from '../utils/optionColors';
 import { renderSpaceIcon } from '../utils/spaceIcons';
+import { AppleSelect } from './AppleDropdown';
 import { MediaImage } from './MediaImage';
 
 interface SpaceViewProps {
@@ -151,13 +153,26 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   useEffect(() => {
     if (!viewSettingsOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (viewSettingsRef.current && viewSettingsRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (viewSettingsRef.current && viewSettingsRef.current.contains(target)) {
+        return;
+      }
+      if (target instanceof Element && target.closest('[data-apple-dropdown-portal="true"]')) {
         return;
       }
       setViewSettingsOpen(false);
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewSettingsOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, [viewSettingsOpen]);
 
   useEffect(() => {
@@ -414,13 +429,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
       </div>
 
       <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 pb-10">
-        {/* Space DP + Title Header + View Settings Popover & New Script */}
+        {/* Space DP (139x139) + Title Header + Search + Icon-Only View Button & New Script */}
         <div className="mt-5 sm:mt-6 mb-7 flex flex-wrap items-center justify-between gap-4 relative z-20">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-5">
             <button
               onClick={() => dpInputRef.current?.click()}
               title="Change Space DP"
-              className="relative -mt-12 w-22 h-22 sq-avatar bg-white shadow-lg border-4 border-[#F5F5F7] ring-1 ring-black/[0.08] overflow-hidden group shrink-0 flex items-center justify-center"
+              className="relative -mt-16 sm:-mt-[74px] w-[139px] h-[139px] sq-avatar bg-white shadow-[0_12px_32px_rgba(29,29,31,0.14)] border-4 border-[#FBF9F5] ring-1 ring-black/[0.08] overflow-hidden group shrink-0 flex items-center justify-center"
             >
               {resolvedDpUrl ? (
                 <img
@@ -429,10 +444,10 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                renderSpaceIcon(space.icon, 'w-9 h-9', space.color)
+                renderSpaceIcon(space.icon, 'w-14 h-14', space.color)
               )}
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                <Camera className="w-5 h-5" />
+                <Camera className="w-6 h-6" />
               </div>
             </button>
 
@@ -440,31 +455,53 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
                 {space.name}
               </h1>
-              <div className="mt-0.5 text-[12.5px] text-[#AEAEB2] font-medium tabular-nums">
+              <div className="mt-0.5 text-[13px] text-[#8E8E93] font-medium tabular-nums">
                 {scripts.length} {scripts.length === 1 ? 'script' : 'scripts'}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            {/* Compact View & Display Settings Popover Trigger */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Search Bar in Main Action Bar */}
+            <div className="relative w-48 sm:w-56 md:w-64">
+              <Search className="w-4 h-4 text-[#86868B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={`Search in ${space.name}...`}
+                aria-label={`Search in ${space.name}`}
+                className="w-full h-11 pl-10 pr-8 sq-sm bg-white border border-black/[0.09] shadow-2xs text-[13.5px] text-[#1D1D1F] placeholder:text-[#8E8E93] outline-none focus:border-[#007AFF]/50 focus:ring-2 focus:ring-[#007AFF]/20 transition-all"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 sq-xs text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Icon-Only View & Display Options Trigger */}
             <div ref={viewSettingsRef} className="relative">
               <button
                 type="button"
                 onClick={() => setViewSettingsOpen((v) => !v)}
-                title="View & Display Settings"
-                className={`inline-flex items-center gap-2 h-10 px-3.5 sq-sm border text-[13.5px] font-medium transition-all ${
+                aria-label="View and display options"
+                title="View and display options"
+                className={`inline-flex items-center justify-center w-11 h-11 sq-sm border transition-all ${
                   viewSettingsOpen
-                    ? 'bg-white border-[#007AFF]/40 text-[#007AFF] shadow-sm'
-                    : 'bg-white/95 border-black/[0.08] text-[#1D1D1F] hover:border-black/20'
+                    ? 'bg-white border-[#007AFF]/45 text-[#007AFF] shadow-sm ring-2 ring-[#007AFF]/15'
+                    : 'bg-white border-black/[0.09] text-[#1D1D1F] shadow-xs hover:border-black/20'
                 }`}
               >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span className="hidden sm:inline capitalize">{space.viewMode}</span>
+                <SlidersHorizontal className="w-5 h-5" />
               </button>
 
               {viewSettingsOpen && (
-                <div className="absolute right-0 top-full mt-2 w-80 sq-lg bg-white/95 backdrop-blur-2xl shadow-2xl border border-black/[0.09] p-4 z-50 animate-fade-up space-y-4">
+                <div className="absolute right-0 top-full mt-2 w-80 apple-popover p-4 z-50 animate-apple-popover space-y-4">
                   {/* View Mode */}
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
@@ -495,46 +532,29 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Search */}
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
-                      Filter
-                    </div>
-                    <div className="relative">
-                      <Search className="w-4 h-4 text-[#86868B] absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder={`Search in ${space.name}...`}
-                        className="w-full h-9 pl-9 pr-3 sq-sm bg-[#F5F5F7] text-[13px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/25"
-                      />
-                    </div>
-                  </div>
-
                   {/* Sort Order or Timeline Grouping */}
                   {space.viewMode !== 'calendar' ? (
                     <div>
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
                         Sort By
                       </div>
-                      <div className="flex items-center gap-2 h-9 px-3 sq-sm bg-[#F5F5F7]">
-                        <ArrowUpDown className="w-3.5 h-3.5 text-[#6E6E73]" />
-                        <select
-                          value={space.sortBy || 'date-desc'}
-                          onChange={(e) => onUpdateSpace({ ...space, sortBy: e.target.value })}
-                          className="flex-1 text-[13px] font-medium text-[#1D1D1F] bg-transparent outline-none"
-                        >
-                          <option value="date-desc">Date (Newest)</option>
-                          <option value="date-asc">Date (Oldest)</option>
-                          <option value="updated-desc">Recently Updated</option>
-                          <option value="title-asc">Title (A–Z)</option>
-                          {aggregatedColumns.map((col) => (
-                            <option key={col.id} value={`col:${col.name}`}>
-                              InfoTable: {col.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <AppleSelect
+                        ariaLabel="Sort By"
+                        leadingIcon={<ArrowUpDown className="w-3.5 h-3.5" />}
+                        triggerClassName="py-2 h-9 bg-[#F4F1EA]"
+                        value={space.sortBy || 'date-desc'}
+                        onChange={(val) => onUpdateSpace({ ...space, sortBy: val })}
+                        options={[
+                          { value: 'date-desc', label: 'Date (Newest)' },
+                          { value: 'date-asc', label: 'Date (Oldest)' },
+                          { value: 'updated-desc', label: 'Recently Updated' },
+                          { value: 'title-asc', label: 'Title (A–Z)' },
+                          ...aggregatedColumns.map((col) => ({
+                            value: `col:${col.name}`,
+                            label: `InfoTable: ${col.name}`,
+                          })),
+                        ]}
+                      />
                     </div>
                   ) : (
                     <div>
@@ -604,7 +624,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
             <button
               onClick={() => onCreateScript(space.id)}
-              className="inline-flex items-center gap-2 h-10 px-4 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
+              className="inline-flex items-center gap-2 h-11 px-5 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>New Script</span>
@@ -627,7 +647,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 className={`grid items-stretch ${
                   (space.displayMode || '').toLowerCase().trim() === 'poster' ||
                   (space.displayMode || '').toLowerCase().trim() === 'poster-only'
-                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5'
+                    ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5'
                     : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5'
                 }`}
               >
@@ -903,7 +923,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F5F5F7] border-b border-black/[0.07] text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  <tr className="bg-[#F4F1EA] border-b border-black/[0.07] text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
                     <th className="py-3.5 px-4">Script</th>
                     <th className="py-3.5 px-4">Date</th>
                     {aggregatedColumns.map((col) => (

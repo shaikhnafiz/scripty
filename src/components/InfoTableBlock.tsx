@@ -19,6 +19,7 @@ import type {
 } from '../types/scripty';
 import { createId } from '../utils/metrics';
 import { OPTION_COLOR_PRESETS, resolveOptionColor } from '../utils/optionColors';
+import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
 
 interface InfoTableBlockProps {
   data: InfoTableData;
@@ -26,23 +27,12 @@ interface InfoTableBlockProps {
   onRemoveTable: () => void;
 }
 
-interface AnchorRect {
-  top: number;
-  left: number;
-  bottom: number;
-  right: number;
-}
-
-function computePopoverPosition(anchor: AnchorRect, width: number, estimatedHeight: number) {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const left = Math.min(Math.max(12, anchor.left), Math.max(12, vw - width - 12));
-  const openUpward = anchor.bottom + estimatedHeight > vh - 16 && anchor.top > estimatedHeight;
-  const top = openUpward
-    ? Math.max(12, anchor.top - estimatedHeight - 6)
-    : Math.min(vh - estimatedHeight - 12, anchor.bottom + 6);
-  return { top, left };
-}
+const COLUMN_TYPE_OPTIONS: { id: InfoColumnType; label: string }[] = [
+  { id: 'normal', label: 'Normal (Text / Number)' },
+  { id: 'dropdown', label: 'Dropdown (Single Select)' },
+  { id: 'multi-select', label: 'Multi-select (Tags)' },
+  { id: 'checkbox', label: 'Checkbox' },
+];
 
 export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
   data,
@@ -57,6 +47,8 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
     colId: string;
     anchor: AnchorRect;
   } | null>(null);
+  const [colTypeHighlightIdx, setColTypeHighlightIdx] = useState(0);
+  const [cellOptionHighlightIdx, setCellOptionHighlightIdx] = useState(0);
   const [colorEditingOption, setColorEditingOption] = useState<string | null>(null);
   const [newOptionText, setNewOptionText] = useState('');
 
@@ -64,27 +56,12 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (portalRef.current && portalRef.current.contains(e.target as Node)) return;
-      setOpenColMenu(null);
-      setOpenCellMenu(null);
-      setColorEditingOption(null);
-    };
-    const handleResize = () => {
-      setOpenColMenu(null);
-      setOpenCellMenu(null);
-      setColorEditingOption(null);
-    };
-    if (openColMenu || openCellMenu) {
-      document.addEventListener('mousedown', handleOutside);
-      window.addEventListener('resize', handleResize);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [openColMenu, openCellMenu]);
+  const activeColForHeader = openColMenu
+    ? data.columns.find((c) => c.id === openColMenu.colId)
+    : null;
+  const activeColForCell = openCellMenu
+    ? data.columns.find((c) => c.id === openCellMenu.colId)
+    : null;
 
   const updateColumn = (colId: string, patch: Partial<InfoColumnDef>) => {
     const nextCols = data.columns.map((c) => (c.id === colId ? { ...c, ...patch } : c));
@@ -192,6 +169,89 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
     });
   };
 
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (portalRef.current && portalRef.current.contains(e.target as Node)) return;
+      setOpenColMenu(null);
+      setOpenCellMenu(null);
+      setColorEditingOption(null);
+    };
+    const handleResize = () => {
+      setOpenColMenu(null);
+      setOpenCellMenu(null);
+      setColorEditingOption(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInputFocused =
+        target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpenColMenu(null);
+        setOpenCellMenu(null);
+        setColorEditingOption(null);
+        return;
+      }
+
+      if (isInputFocused) return;
+
+      if (openColMenu && activeColForHeader) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setColTypeHighlightIdx((i) => (i + 1) % COLUMN_TYPE_OPTIONS.length);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setColTypeHighlightIdx(
+            (i) => (i - 1 + COLUMN_TYPE_OPTIONS.length) % COLUMN_TYPE_OPTIONS.length
+          );
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = COLUMN_TYPE_OPTIONS[colTypeHighlightIdx];
+          if (chosen) {
+            updateColumn(activeColForHeader.id, { type: chosen.id });
+          }
+        }
+      } else if (openCellMenu && activeColForCell) {
+        const opts = activeColForCell.options || [];
+        if (opts.length === 0) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setCellOptionHighlightIdx((i) => (i + 1) % opts.length);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setCellOptionHighlightIdx((i) => (i - 1 + opts.length) % opts.length);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const chosen = opts[cellOptionHighlightIdx];
+          if (!chosen) return;
+          if (activeColForCell.type === 'multi-select') {
+            const currentVal = dataRef.current.values[activeColForCell.id];
+            const selectedList = Array.isArray(currentVal) ? currentVal : [];
+            const nextList = selectedList.includes(chosen)
+              ? selectedList.filter((x) => x !== chosen)
+              : [...selectedList, chosen];
+            setCellValue(activeColForCell.id, nextList);
+          } else {
+            setCellValue(activeColForCell.id, chosen);
+            setOpenCellMenu(null);
+          }
+        }
+      }
+    };
+
+    if (openColMenu || openCellMenu) {
+      document.addEventListener('mousedown', handleOutside);
+      document.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('resize', handleResize);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
+    };
+  });
+
   const addOptionToColumn = (col: InfoColumnDef, opt: string, selectImmediately: boolean) => {
     const trimmed = opt.trim();
     if (!trimmed) return;
@@ -235,16 +295,9 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
     }
   };
 
-  const activeColForHeader = openColMenu
-    ? data.columns.find((c) => c.id === openColMenu.colId)
-    : null;
-  const activeColForCell = openCellMenu
-    ? data.columns.find((c) => c.id === openCellMenu.colId)
-    : null;
-
   return (
-    <div className="my-4 sq-lg border border-black/[0.09] bg-[#FBFBFD] shadow-xs overflow-hidden">
-      <div className="px-4 py-2.5 bg-[#F5F5F7] border-b border-black/[0.07] flex items-center justify-between">
+    <div className="my-4 sq-lg border border-black/[0.09] bg-white shadow-xs overflow-hidden">
+      <div className="px-4 py-2.5 bg-[#F4F1EA] border-b border-black/[0.07] flex items-center justify-between">
         <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1D1D1F]">
           <span className="text-[#007AFF] font-mono">/infotable</span>
           <span className="text-[#6E6E73] font-normal">Script Properties</span>
@@ -277,7 +330,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
             ))}
           </colgroup>
           <thead>
-            <tr className="border-b border-black/[0.06] bg-[#F9F9FB]">
+            <tr className="border-b border-black/[0.06] bg-[#F7F5F0]">
               {data.columns.map((col) => (
                 <th
                   key={col.id}
@@ -290,6 +343,12 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                       const rect = e.currentTarget.getBoundingClientRect();
                       setOpenCellMenu(null);
                       setColorEditingOption(null);
+                      setColTypeHighlightIdx(
+                        Math.max(
+                          0,
+                          COLUMN_TYPE_OPTIONS.findIndex((o) => o.id === col.type)
+                        )
+                      );
                       setOpenColMenu((cur) =>
                         cur?.colId === col.id
                           ? null
@@ -374,6 +433,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           const rect = e.currentTarget.getBoundingClientRect();
                           setOpenColMenu(null);
                           setColorEditingOption(null);
+                          setCellOptionHighlightIdx(0);
                           setOpenCellMenu((cur) =>
                             cur?.colId === col.id
                               ? null
@@ -420,6 +480,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           const rect = e.currentTarget.getBoundingClientRect();
                           setOpenColMenu(null);
                           setColorEditingOption(null);
+                          setCellOptionHighlightIdx(0);
                           setOpenCellMenu((cur) =>
                             cur?.colId === col.id
                               ? null
@@ -468,214 +529,240 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
       {/* PORTAL: Column Header Menu */}
       {openColMenu &&
         activeColForHeader &&
-        createPortal(
-          <div
-            ref={portalRef}
-            style={{
-              position: 'fixed',
-              zIndex: 9999,
-              ...computePopoverPosition(openColMenu.anchor, 260, 300),
-            }}
-            className="w-[260px] sq-lg bg-white shadow-2xl border border-black/[0.1] p-3 animate-fade-up space-y-3"
-          >
-            <div>
-              <label className="block text-[11px] font-semibold uppercase text-[#86868B] mb-1">
-                Column Name
-              </label>
-              <input
-                value={activeColForHeader.name}
-                onChange={(e) =>
-                  updateColumn(activeColForHeader.id, { name: e.target.value })
-                }
-                className="w-full px-3 py-1.5 sq-sm bg-[#F5F5F7] text-[13.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/25"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-semibold uppercase text-[#86868B] mb-1">
-                Column Type
-              </label>
-              <div className="space-y-1">
-                {(
-                  [
-                    { id: 'normal', label: 'Normal (Text / Number)' },
-                    { id: 'dropdown', label: 'Dropdown (Single Select)' },
-                    { id: 'multi-select', label: 'Multi-select (Tags)' },
-                    { id: 'checkbox', label: 'Checkbox' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => updateColumn(activeColForHeader.id, { type: opt.id })}
-                    className={`w-full text-left px-2.5 py-1.5 sq-sm text-[13px] flex items-center justify-between ${
-                      activeColForHeader.type === opt.id
-                        ? 'bg-[#007AFF] text-white'
-                        : 'hover:bg-black/[0.05] text-[#1D1D1F]'
-                    }`}
-                  >
-                    <span>{opt.label}</span>
-                    {activeColForHeader.type === opt.id && <Check className="w-4 h-4" />}
-                  </button>
-                ))}
+        (() => {
+          const pos = computeApplePopoverPosition(openColMenu.anchor, 265, 310);
+          return createPortal(
+            <div
+              ref={portalRef}
+              style={{
+                position: 'fixed',
+                zIndex: 9999,
+                top: pos.top,
+                left: pos.left,
+                maxHeight: pos.maxHeight,
+              }}
+              className="w-[265px] apple-popover p-3 animate-apple-popover space-y-3 overflow-y-auto"
+            >
+              <div>
+                <label className="block text-[11px] font-semibold uppercase text-[#86868B] mb-1">
+                  Column Name
+                </label>
+                <input
+                  value={activeColForHeader.name}
+                  onChange={(e) =>
+                    updateColumn(activeColForHeader.id, { name: e.target.value })
+                  }
+                  className="w-full px-3 py-1.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] text-[13.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/25"
+                />
               </div>
-            </div>
 
-            <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => deleteColumn(activeColForHeader.id)}
-                className="text-[12.5px] text-[#FF3B30] hover:underline font-medium"
-              >
-                Delete Column
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpenColMenu(null)}
-                className="text-[12.5px] font-semibold text-[#007AFF]"
-              >
-                Done
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
+              <div>
+                <label className="block text-[11px] font-semibold uppercase text-[#86868B] mb-1">
+                  Column Type
+                </label>
+                <div className="space-y-0.5">
+                  {COLUMN_TYPE_OPTIONS.map((opt, idx) => {
+                    const isSelected = activeColForHeader.type === opt.id;
+                    const isHighlighted = idx === colTypeHighlightIdx;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onMouseEnter={() => setColTypeHighlightIdx(idx)}
+                        onClick={() => updateColumn(activeColForHeader.id, { type: opt.id })}
+                        className={`w-full text-left px-2.5 py-1.5 sq-xs text-[13px] flex items-center justify-between transition-colors ${
+                          isHighlighted
+                            ? 'bg-[#007AFF] text-white'
+                            : isSelected
+                              ? 'bg-black/[0.045] text-[#1D1D1F]'
+                              : 'hover:bg-black/[0.04] text-[#1D1D1F]'
+                        }`}
+                      >
+                        <span className="font-medium">{opt.label}</span>
+                        {isSelected && (
+                          <Check
+                            className={`w-4 h-4 ${isHighlighted ? 'text-white' : 'text-[#007AFF]'}`}
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => deleteColumn(activeColForHeader.id)}
+                  className="text-[12.5px] text-[#FF3B30] hover:underline font-medium"
+                >
+                  Delete Column
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenColMenu(null)}
+                  className="text-[12.5px] font-semibold text-[#007AFF]"
+                >
+                  Done
+                </button>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
 
       {/* PORTAL: Cell Dropdown / Multi-select Popover with Per-Option Color Picker */}
       {openCellMenu &&
         activeColForCell &&
-        createPortal(
-          <div
-            ref={portalRef}
-            style={{
-              position: 'fixed',
-              zIndex: 9999,
-              ...computePopoverPosition(openCellMenu.anchor, 275, 290),
-            }}
-            className="w-[275px] sq-lg bg-white shadow-2xl border border-black/[0.1] p-2.5 animate-fade-up"
-          >
-            <div className="max-h-52 overflow-y-auto space-y-1">
-              {(activeColForCell.options || []).map((opt) => {
-                const currentVal = data.values[activeColForCell.id];
-                const isMulti = activeColForCell.type === 'multi-select';
-                const selectedList = Array.isArray(currentVal) ? currentVal : [];
-                const isSelected = isMulti
-                  ? selectedList.includes(opt)
-                  : currentVal === opt;
-                const preset = resolveOptionColor(
-                  activeColForCell.optionColors?.[opt],
-                  isMulti ? 'indigo' : 'blue'
-                );
-
-                return (
-                  <div key={opt} className="space-y-1">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isMulti) {
-                            const nextList = isSelected
-                              ? selectedList.filter((x) => x !== opt)
-                              : [...selectedList, opt];
-                            setCellValue(activeColForCell.id, nextList);
-                          } else {
-                            setCellValue(activeColForCell.id, opt);
-                            setOpenCellMenu(null);
-                          }
-                        }}
-                        className={`flex-1 text-left px-2 py-1.5 sq-sm text-[13px] flex items-center justify-between transition-colors ${
-                          isSelected ? 'bg-black/[0.06]' : 'hover:bg-black/[0.04]'
-                        }`}
-                      >
-                        <span
-                          className="px-2.5 py-0.5 sq-xs text-[12.5px] font-medium"
-                          style={{ backgroundColor: preset.bg, color: preset.text }}
-                        >
-                          {opt}
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-[#007AFF]" />}
-                      </button>
-
-                      {/* Option Color Dot Trigger */}
-                      <button
-                        type="button"
-                        title="Change option color"
-                        onClick={() =>
-                          setColorEditingOption((cur) => (cur === opt ? null : opt))
-                        }
-                        className="p-1.5 sq-xs hover:bg-black/[0.05] shrink-0"
-                      >
-                        <span
-                          className="block w-3.5 h-3.5 sq-xs border border-black/15"
-                          style={{ backgroundColor: preset.dot }}
-                        />
-                      </button>
-                    </div>
-
-                    {colorEditingOption === opt && (
-                      <div className="px-2 py-1.5 sq-sm bg-[#F5F5F7] flex items-center justify-between gap-1">
-                        {OPTION_COLOR_PRESETS.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            title={c.label}
-                            onClick={() => {
-                              setOptionColor(activeColForCell.id, opt, c.id);
-                              setColorEditingOption(null);
-                            }}
-                            className={`w-4 h-4 sq-xs transition-transform ${
-                              preset.id === c.id ? 'scale-125 ring-2 ring-black/25' : ''
-                            }`}
-                            style={{ backgroundColor: c.dot }}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                addOptionToColumn(activeColForCell, newOptionText, true);
-                if (activeColForCell.type === 'dropdown') {
-                  setOpenCellMenu(null);
-                }
+        (() => {
+          const pos = computeApplePopoverPosition(openCellMenu.anchor, 280, 300);
+          return createPortal(
+            <div
+              ref={portalRef}
+              style={{
+                position: 'fixed',
+                zIndex: 9999,
+                top: pos.top,
+                left: pos.left,
+                maxHeight: pos.maxHeight,
               }}
-              className="mt-2.5 pt-2 border-t border-black/[0.06] flex gap-1.5"
+              className="w-[280px] apple-popover p-2.5 animate-apple-popover overflow-y-auto"
             >
-              <input
-                value={newOptionText}
-                onChange={(e) => setNewOptionText(e.target.value)}
-                placeholder={
-                  activeColForCell.type === 'multi-select' ? 'Add tag...' : 'New option...'
-                }
-                className="flex-1 px-2.5 py-1.5 sq-sm bg-[#F5F5F7] text-[12.5px] outline-none"
-              />
-              <button
-                type="submit"
-                className="px-3 py-1.5 sq-sm bg-[#007AFF] text-white text-[12px] font-medium"
-              >
-                Add
-              </button>
-            </form>
+              <div className="max-h-52 overflow-y-auto space-y-1">
+                {(activeColForCell.options || []).map((opt, idx) => {
+                  const currentVal = data.values[activeColForCell.id];
+                  const isMulti = activeColForCell.type === 'multi-select';
+                  const selectedList = Array.isArray(currentVal) ? currentVal : [];
+                  const isSelected = isMulti
+                    ? selectedList.includes(opt)
+                    : currentVal === opt;
+                  const isHighlighted = idx === cellOptionHighlightIdx;
+                  const preset = resolveOptionColor(
+                    activeColForCell.optionColors?.[opt],
+                    isMulti ? 'indigo' : 'blue'
+                  );
 
-            {activeColForCell.type === 'multi-select' && (
-              <div className="mt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setOpenCellMenu(null)}
-                  className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]"
-                >
-                  <X className="w-3 h-3" /> Close
-                </button>
+                  return (
+                    <div key={opt} className="space-y-1">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onMouseEnter={() => setCellOptionHighlightIdx(idx)}
+                          onClick={() => {
+                            if (isMulti) {
+                              const nextList = isSelected
+                                ? selectedList.filter((x) => x !== opt)
+                                : [...selectedList, opt];
+                              setCellValue(activeColForCell.id, nextList);
+                            } else {
+                              setCellValue(activeColForCell.id, opt);
+                              setOpenCellMenu(null);
+                            }
+                          }}
+                          className={`flex-1 text-left px-2 py-1.5 sq-xs text-[13px] flex items-center justify-between transition-colors ${
+                            isHighlighted
+                              ? 'bg-[#007AFF]/10 ring-1 ring-[#007AFF]/30'
+                              : isSelected
+                                ? 'bg-black/[0.05]'
+                                : 'hover:bg-black/[0.04]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 sq-xs shrink-0"
+                              style={{ backgroundColor: preset.dot }}
+                            />
+                            <span
+                              className="px-2.5 py-0.5 sq-xs text-[12.5px] font-medium truncate"
+                              style={{ backgroundColor: preset.bg, color: preset.text }}
+                            >
+                              {opt}
+                            </span>
+                          </span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#007AFF] shrink-0" />}
+                        </button>
+
+                        {/* Option Color Dot Trigger */}
+                        <button
+                          type="button"
+                          title="Change option color"
+                          onClick={() =>
+                            setColorEditingOption((cur) => (cur === opt ? null : opt))
+                          }
+                          className="p-1.5 sq-xs hover:bg-black/[0.05] shrink-0"
+                        >
+                          <span
+                            className="block w-3.5 h-3.5 sq-xs border border-black/15"
+                            style={{ backgroundColor: preset.dot }}
+                          />
+                        </button>
+                      </div>
+
+                      {colorEditingOption === opt && (
+                        <div className="px-2 py-1.5 sq-sm bg-[#F4F1EA] flex items-center justify-between gap-1">
+                          {OPTION_COLOR_PRESETS.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              title={c.label}
+                              onClick={() => {
+                                setOptionColor(activeColForCell.id, opt, c.id);
+                                setColorEditingOption(null);
+                              }}
+                              className={`w-4 h-4 sq-xs transition-transform ${
+                                preset.id === c.id ? 'scale-125 ring-2 ring-black/25' : ''
+                              }`}
+                              style={{ backgroundColor: c.dot }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            )}
-          </div>,
-          document.body
-        )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addOptionToColumn(activeColForCell, newOptionText, true);
+                  if (activeColForCell.type === 'dropdown') {
+                    setOpenCellMenu(null);
+                  }
+                }}
+                className="mt-2.5 pt-2 border-t border-black/[0.06] flex gap-1.5"
+              >
+                <input
+                  value={newOptionText}
+                  onChange={(e) => setNewOptionText(e.target.value)}
+                  placeholder={
+                    activeColForCell.type === 'multi-select' ? 'Add tag...' : 'New option...'
+                  }
+                  className="flex-1 px-2.5 py-1.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] text-[12.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/20"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 sq-sm bg-[#007AFF] text-white text-[12px] font-medium"
+                >
+                  Add
+                </button>
+              </form>
+
+              {activeColForCell.type === 'multi-select' && (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setOpenCellMenu(null)}
+                    className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]"
+                  >
+                    <X className="w-3 h-3" /> Close
+                  </button>
+                </div>
+              )}
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 };

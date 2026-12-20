@@ -14,7 +14,9 @@ import { buildDualFontStack, registerFontBuffer } from '../services/fonts/fontLo
 import type { FolderConnectionStatus } from '../services/storage/StorageAdapter';
 import { storageService } from '../services/storage/StorageService';
 import type { AppSettings, CustomFont } from '../types/scripty';
+import { useAppVersion } from '../utils/appVersion';
 import { createId } from '../utils/metrics';
+import { AppleSelect } from './AppleDropdown';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -33,6 +35,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onPickBackupFolder,
   onRunBackupNow,
 }) => {
+  const appVersion = useAppVersion();
   const [backingUp, setBackingUp] = useState(false);
   const banglaFontInputRef = useRef<HTMLInputElement>(null);
   const englishFontInputRef = useRef<HTMLInputElement>(null);
@@ -77,11 +80,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="h-full overflow-y-auto px-8 py-8 max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
-        <p className="text-[15px] text-[#6E6E73] mt-0.5">
-          Manage local workspace folders, debounced auto-backup, and separate Bangla & English typography.
-        </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
+          <p className="text-[15px] text-[#6E6E73] mt-0.5">
+            Manage local workspace folders, debounced auto-backup, and separate Bangla & English typography.
+          </p>
+        </div>
+        <span className="inline-flex items-center px-3 py-1 sq-xs bg-white border border-black/[0.08] shadow-2xs text-[12.5px] font-semibold text-[#6E6E73] tabular-nums">
+          Scripty v{appVersion}
+        </span>
       </div>
 
       {/* Local-First Storage & Backup Folders */}
@@ -105,7 +113,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               await onRunBackupNow();
               setBackingUp(false);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[13.5px] font-medium text-[#1D1D1F] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F4F1EA] hover:bg-[#EAE5DB] text-[13.5px] font-medium text-[#1D1D1F] transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${backingUp ? 'animate-spin' : ''}`} />
             <span>Mirror Backup Now</span>
@@ -113,7 +121,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 sq-md bg-[#F9F9FB] border border-black/[0.06] flex items-center justify-between gap-3">
+          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
                 Main Folder
@@ -135,7 +143,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-          <div className="p-4 sq-md bg-[#F9F9FB] border border-black/[0.06] flex items-center justify-between gap-3">
+          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
                 Backup Folder (Auto-Mirror)
@@ -152,7 +160,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               onClick={onPickBackupFolder}
               disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[13.5px] font-medium hover:bg-[#F5F5F7]"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[13.5px] font-medium hover:bg-[#F4F1EA]"
             >
               <ShieldCheck className="w-4 h-4 text-[#34C759]" />
               <span>Select</span>
@@ -213,7 +221,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Bangla Font Column */}
-          <div className="p-4 sq-md bg-[#F9F9FB] border border-black/[0.06] space-y-3">
+          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-[13px] font-semibold uppercase tracking-wider text-[#5856D6]">
                 Bangla Font (বাংলা)
@@ -227,22 +235,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
 
-            <select
+            <AppleSelect
+              ariaLabel="Bangla Font"
               value={settings.banglaFont}
-              onChange={(e) => onUpdateSettings({ ...settings, banglaFont: e.target.value })}
-              className="w-full px-3.5 py-2.5 sq-sm bg-white border border-black/[0.08] text-[14px] outline-none"
-            >
-              {BUILTIN_BANGLA_FONTS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-              {banglaCustom.map((f) => (
-                <option key={f.id} value={f.family}>
-                  {f.family} (Local .{f.format})
-                </option>
-              ))}
-            </select>
+              onChange={(val) => onUpdateSettings({ ...settings, banglaFont: val })}
+              options={[
+                ...BUILTIN_BANGLA_FONTS.map((f) => ({
+                  value: f.id,
+                  label: f.label,
+                  fontFamily: f.id,
+                })),
+                ...banglaCustom.map((f) => ({
+                  value: f.family,
+                  label: f.family,
+                  hint: `Local .${f.format}`,
+                  fontFamily: f.family,
+                })),
+              ]}
+            />
 
             {banglaCustom.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
@@ -265,7 +275,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* English Font Column */}
-          <div className="p-4 sq-md bg-[#F9F9FB] border border-black/[0.06] space-y-3">
+          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] space-y-3">
             <div className="flex items-center justify-between">
               <label className="text-[13px] font-semibold uppercase tracking-wider text-[#007AFF]">
                 English Font (Latin)
@@ -279,22 +289,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
 
-            <select
+            <AppleSelect
+              ariaLabel="English Font"
               value={settings.englishFont}
-              onChange={(e) => onUpdateSettings({ ...settings, englishFont: e.target.value })}
-              className="w-full px-3.5 py-2.5 sq-sm bg-white border border-black/[0.08] text-[14px] outline-none"
-            >
-              {BUILTIN_ENGLISH_FONTS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.label}
-                </option>
-              ))}
-              {englishCustom.map((f) => (
-                <option key={f.id} value={f.family}>
-                  {f.family} (Local .{f.format})
-                </option>
-              ))}
-            </select>
+              onChange={(val) => onUpdateSettings({ ...settings, englishFont: val })}
+              options={[
+                ...BUILTIN_ENGLISH_FONTS.map((f) => ({
+                  value: f.id,
+                  label: f.label,
+                  fontFamily: f.id,
+                })),
+                ...englishCustom.map((f) => ({
+                  value: f.family,
+                  label: f.family,
+                  hint: `Local .${f.format}`,
+                  fontFamily: f.family,
+                })),
+              ]}
+            />
 
             {englishCustom.length > 0 && (
               <div className="flex flex-wrap gap-1.5">

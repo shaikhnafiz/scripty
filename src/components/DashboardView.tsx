@@ -21,6 +21,7 @@ import type {
   WidgetKind,
 } from '../types/scripty';
 import { createId, getInfoValueByColumnName } from '../utils/metrics';
+import { AppleSelect } from './AppleDropdown';
 import { MediaImage } from './MediaImage';
 import { ScriptyLogo } from './ScriptyLogo';
 
@@ -241,7 +242,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {count} ({pct}%)
                   </span>
                 </div>
-                <div className="h-2.5 rounded-full bg-[#F2F2F7] overflow-hidden">
+                <div className="h-2.5 rounded-full bg-[#EFECE4] overflow-hidden">
                   <div
                     className={`h-full rounded-full ${BAR_COLORS[idx % BAR_COLORS.length]} transition-all duration-500`}
                     style={{ width: `${Math.max(8, pct)}%` }}
@@ -489,7 +490,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onChange={(e) =>
                     setConfiguringWidget({ ...configuringWidget, title: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F5F5F7] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
+                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
                 />
               </div>
 
@@ -498,42 +499,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
                     Widget Type
                   </label>
-                  <select
+                  <AppleSelect
+                    ariaLabel="Widget Type"
                     value={configuringWidget.kind}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setConfiguringWidget({
                         ...configuringWidget,
-                        kind: e.target.value as WidgetKind,
+                        kind: val as WidgetKind,
                       })
                     }
-                    className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
-                  >
-                    <option value="breakdown">Column Breakdown Chart</option>
-                    <option value="weekly-activity">7-Day Activity Count</option>
-                    <option value="monthly-done">30-Day Completion Count</option>
-                    <option value="checkbox-progress">Checkbox Progress %</option>
-                    <option value="script-list">Filtered Script List</option>
-                  </select>
+                    options={[
+                      { value: 'breakdown', label: 'Column Breakdown Chart' },
+                      { value: 'weekly-activity', label: '7-Day Activity Count' },
+                      { value: 'monthly-done', label: '30-Day Completion Count' },
+                      { value: 'checkbox-progress', label: 'Checkbox Progress %' },
+                      { value: 'script-list', label: 'Filtered Script List' },
+                    ]}
+                  />
                 </div>
 
                 <div>
                   <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
                     Width Size
                   </label>
-                  <select
+                  <AppleSelect
+                    ariaLabel="Width Size"
                     value={configuringWidget.size}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setConfiguringWidget({
                         ...configuringWidget,
-                        size: e.target.value as DashboardWidget['size'],
+                        size: val as DashboardWidget['size'],
                       })
                     }
-                    className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
-                  >
-                    <option value="sm">Compact (1/3)</option>
-                    <option value="md">Half Width (1/2)</option>
-                    <option value="lg">Full Width</option>
-                  </select>
+                    options={[
+                      { value: 'sm', label: 'Compact (1/3)' },
+                      { value: 'md', label: 'Half Width (1/2)' },
+                      { value: 'lg', label: 'Full Width' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -542,23 +545,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
                     Data Source (Space)
                   </label>
-                  <select
+                  <AppleSelect
+                    ariaLabel="Data Source (Space)"
                     value={configuringWidget.spaceId}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setConfiguringWidget({
                         ...configuringWidget,
-                        spaceId: e.target.value,
+                        spaceId: val,
                       })
                     }
-                    className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
-                  >
-                    <option value="all">All Spaces</option>
-                    {spaces.map((sp) => (
-                      <option key={sp.id} value={sp.id}>
-                        {sp.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: 'all', label: 'All Spaces' },
+                      ...spaces.map((sp) => ({
+                        value: sp.id,
+                        label: sp.name,
+                        swatchColor: sp.color,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 {configuringWidget.kind !== 'weekly-activity' && (
@@ -566,23 +570,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
                       /infotable Column
                     </label>
-                    <select
+                    <AppleSelect
+                      ariaLabel="/infotable Column"
                       value={configuringWidget.columnName || ''}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setConfiguringWidget({
                           ...configuringWidget,
-                          columnName: e.target.value,
+                          columnName: val,
                         })
                       }
-                      className="w-full px-3 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
-                    >
-                      <option value="">Any / None</option>
-                      {getColumnsForSpace(configuringWidget.spaceId).map((col) => (
-                        <option key={col.id} value={col.name}>
-                          {col.name} ({col.type})
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: '', label: 'Any / None' },
+                        ...getColumnsForSpace(configuringWidget.spaceId).map((col) => ({
+                          value: col.name,
+                          label: col.name,
+                          hint: col.type,
+                        })),
+                      ]}
+                    />
                   </div>
                 )}
               </div>
@@ -602,7 +607,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       })
                     }
                     placeholder="e.g. Completed, Thriller, YouTube..."
-                    className="w-full px-3.5 py-2.5 sq-sm bg-[#F5F5F7] outline-none"
+                    className="w-full px-3.5 py-2.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
                   />
                 </div>
               )}

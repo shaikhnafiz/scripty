@@ -9,6 +9,7 @@ import {
 import { storageService } from '../services/storage/StorageService';
 import type { NavView, Space } from '../types/scripty';
 import { renderSpaceIcon, SPACE_COLORS, SPACE_ICONS } from '../utils/spaceIcons';
+import { useAppVersion } from '../utils/appVersion';
 import { ScriptyLogo } from './ScriptyLogo';
 
 interface SidebarProps {
@@ -45,12 +46,16 @@ const SpaceAvatar: React.FC<{ space: Space }> = ({ space }) => {
       <img
         src={dpUrl}
         alt={space.name}
-        className="w-7 h-7 sq-avatar object-cover shrink-0 ring-1 ring-black/10"
+        className="w-[55px] h-[55px] sq-avatar object-cover shrink-0 ring-1 ring-black/10 shadow-2xs"
       />
     );
   }
 
-  return renderSpaceIcon(space.icon, 'w-[22px] h-[22px] shrink-0', space.color);
+  return (
+    <span className="w-[55px] h-[55px] sq-avatar bg-white/85 ring-1 ring-black/[0.07] shrink-0 flex items-center justify-center shadow-2xs">
+      {renderSpaceIcon(space.icon, 'w-7 h-7 shrink-0', space.color)}
+    </span>
+  );
 };
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -63,6 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCreateSpace,
   onSelectSettings,
 }) => {
+  const appVersion = useAppVersion();
   const [collapsed, setCollapsed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -81,7 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`${
-        collapsed ? 'w-20' : 'w-68'
+        collapsed ? 'w-24' : 'w-72'
       } shrink-0 h-full apple-sidebar-glass border-r border-black/[0.08] flex flex-col select-none transition-all duration-200`}
     >
       {/* Brand + Collapse Toggle (Logo prominent, compact text) */}
@@ -164,7 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Space name..."
-              className="w-full px-3 py-2 text-[14px] sq-sm bg-[#F5F5F7] border border-transparent focus:border-[#007AFF]/40 focus:bg-white outline-none"
+              className="w-full px-3 py-2 text-[14px] sq-sm bg-[#F4F1EA] border border-transparent focus:border-[#007AFF]/40 focus:bg-white outline-none"
             />
             <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1">
@@ -213,7 +219,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </form>
         )}
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {spaces.map((space) => {
             const isSelected =
               (activeView === 'space' || activeView === 'editor') && activeSpaceId === space.id;
@@ -224,14 +230,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={() => onSelectSpace(space.id)}
                 title={`${space.name} (${count})`}
                 className={`w-full flex items-center ${
-                  collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
-                } py-3 sq-sm text-[15px] font-medium transition-all ${
+                  collapsed ? 'justify-center p-2' : 'justify-between p-2 pr-3.5'
+                } sq-md text-[15px] font-medium transition-all ${
                   isSelected
                     ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
                     : 'text-[#3A3A3C] hover:bg-black/[0.05]'
                 }`}
               >
-                <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
                   <SpaceAvatar space={space} />
                   {!collapsed && <span className="truncate">{space.name}</span>}
                 </div>
@@ -246,17 +252,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Bottom: Clean Settings Only */}
-      <div className="p-3 border-t border-black/[0.06]">
+      {/* Bottom: Clean Settings + Dynamic App Version */}
+      <div className="p-3 border-t border-black/[0.07]">
         <button
           onClick={onSelectSettings}
-          title="Settings"
+          title={`Settings · v${appVersion}`}
           className={`w-full flex items-center ${
             collapsed ? 'justify-center px-2' : 'gap-3.5 px-3.5'
           } py-3 sq-sm text-[15px] font-medium transition-all ${
             activeView === 'settings'
-              ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
-              : 'text-[#3A3A3C] hover:bg-black/[0.05]'
+              ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.07]'
+              : 'text-[#3A3A3C] hover:bg-black/[0.045]'
           }`}
         >
           <Settings
@@ -264,7 +270,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               activeView === 'settings' ? 'text-[#007AFF]' : 'text-[#6E6E73]'
             }`}
           />
-          {!collapsed && <span>Settings</span>}
+          {!collapsed && (
+            <>
+              <span>Settings</span>
+              <span className="ml-auto text-[11.5px] text-[#86868B] font-normal tabular-nums">
+                v{appVersion}
+              </span>
+            </>
+          )}
         </button>
       </div>
     </aside>

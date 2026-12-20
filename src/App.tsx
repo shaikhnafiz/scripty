@@ -293,7 +293,7 @@ export function App() {
 
   if (loading || !index) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#F5F5F7] text-[#6E6E73] text-[15px]">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#FBF9F5] text-[#6E6E73] text-[15px]">
         Loading Scripty workspace...
       </div>
     );
@@ -303,7 +303,7 @@ export function App() {
     index.spaces.find((sp) => sp.id === activeSpaceId) || index.spaces[0] || null;
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[#F5F5F7] text-[#1D1D1F] scripty-font">
+    <div className="h-screen w-screen flex overflow-hidden bg-[#FBF9F5] text-[#1D1D1F] scripty-font">
       <Sidebar
         activeView={activeView}
         activeSpaceId={activeSpaceId}
