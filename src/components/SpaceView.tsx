@@ -4,10 +4,8 @@ import {
   Calendar as CalendarIcon,
   Camera,
   Check,
-  Clock,
   Columns2,
   EyeOff,
-  FileText,
   Image as ImageIcon,
   LayoutGrid,
   Plus,
@@ -313,7 +311,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
         </button>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 sm:px-10 pb-14">
+      <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 pb-10">
         {/* Space DP + Title Header */}
         <div className="flex flex-wrap items-end justify-between gap-4 -mt-10 mb-7 relative z-10">
           <div className="flex items-end gap-4">
@@ -491,10 +489,11 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               </div>
             ) : (
               <div
-                className={`grid gap-6 ${
-                  space.displayMode === 'poster'
-                    ? 'grid-cols-1 lg:grid-cols-2'
-                    : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
+                className={`grid items-stretch ${
+                  (space.displayMode || '').toLowerCase().trim() === 'poster' ||
+                  (space.displayMode || '').toLowerCase().trim() === 'poster-only'
+                    ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5'
+                    : 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5'
                 }`}
               >
                 {filteredAndSortedScripts.map((script) => {
@@ -511,17 +510,17 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     script.thumbnailMediaId || script.firstInlineImageId;
                   const posterSlotId = script.posterMediaId;
 
-                  // HORIZONTAL SPLIT CARD FOR "POSTER ONLY" MODE
-                  // Strictly 9:16 vertical Reel cover ratio with zero cropping and NO thumbnail fallback
+                  // UNIFIED VERTICAL POSTER-FIRST CARD FOR "POSTER ONLY" MODE
+                  // 9:16 top poster + white info surface beneath inside rounded-2xl card
                   if (gridMode === 'poster') {
                     return (
                       <div
                         key={script.id}
                         onClick={() => onOpenScript(script.id)}
-                        className="apple-card rounded-3xl overflow-hidden cursor-pointer flex flex-row items-stretch group"
+                        className="apple-card rounded-2xl overflow-hidden flex flex-col h-full cursor-pointer group min-w-0"
                       >
-                        {/* Left: Exact 9:16 vertical poster slot with explicit non-collapsing dimensions */}
-                        <div className="shrink-0 w-[160px] sm:w-[180px] min-h-[284px] aspect-[9/16] overflow-hidden bg-black/[0.03] flex items-center justify-center">
+                        {/* Large Top 9:16 Poster */}
+                        <div className="w-full aspect-[9/16] shrink-0 overflow-hidden bg-black/[0.03] border-b border-black/[0.06] flex items-center justify-center">
                           <MediaImage
                             mediaId={posterSlotId}
                             alt={script.title || 'Poster'}
@@ -532,11 +531,11 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                           />
                         </div>
 
-                        {/* Right: Details panel matching exact 9:16 poster height */}
-                        <div className="flex-1 p-5 flex flex-col justify-between min-w-0">
+                        {/* Matched-Width Bottom Info Card Surface */}
+                        <div className="flex-1 flex flex-col justify-between p-3.5 bg-white min-w-0">
                           <div className="min-w-0">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-[18px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
+                            <div className="flex items-start justify-between gap-1.5">
+                              <h3 className="text-[15px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
                                 {script.title || 'Untitled Script'}
                               </h3>
                               <button
@@ -545,26 +544,20 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                                   onDeleteScript(script.id);
                                 }}
                                 title="Delete script"
-                                className="p-1.5 rounded-xl text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                                className="p-1 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
 
-                            <div className="mt-1.5 text-[12.5px] text-[#86868B]">{script.date}</div>
+                            <div className="mt-1 text-[12px] text-[#86868B]">{script.date}</div>
 
                             {renderCardBadges(script)}
                           </div>
 
-                          <div className="pt-3 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#6E6E73] tabular-nums">
-                            <span className="inline-flex items-center gap-1.5">
-                              <FileText className="w-3.5 h-3.5" />
-                              {script.wordCount}w · {script.pageCount}p
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                              <Clock className="w-3.5 h-3.5" />
-                              {formatDuration(script.durationMinutes)}
-                            </span>
+                          <div className="mt-3 pt-2.5 border-t border-black/[0.05] text-[11.5px] text-[#86868B] tabular-nums">
+                            {script.wordCount}w · {script.pageCount}p ·{' '}
+                            {formatDuration(script.durationMinutes)}
                           </div>
                         </div>
                       </div>
