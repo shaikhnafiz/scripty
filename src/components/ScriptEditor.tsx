@@ -5,13 +5,9 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Clock,
   Columns2,
   Database,
-  Download,
   EyeOff,
-  FileDown,
-  FileText,
   Film,
   Hash,
   Heading1,
@@ -81,6 +77,52 @@ interface SlashItem {
 
 const TEXT_COLORS = ['#1D1D1F', '#007AFF', '#5856D6', '#FF2D55', '#FF9500', '#248A3D'];
 const HIGHLIGHT_COLORS = ['', '#FEF3C7', '#DBEAFE', '#FCE7F3', '#DCFCE7', '#F3E8FF'];
+
+function DocxFileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none">
+      <path
+        d="M6 2.5h8.2L19.5 7.8V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z"
+        fill="#2B579A"
+      />
+      <path d="M14.2 2.5V7.8H19.5L14.2 2.5Z" fill="#7BA0D6" />
+      <text
+        x="12"
+        y="16.8"
+        textAnchor="middle"
+        fill="#FFFFFF"
+        fontSize="8.5"
+        fontWeight="700"
+        fontFamily="Inter, sans-serif"
+      >
+        W
+      </text>
+    </svg>
+  );
+}
+
+function PdfFileIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none">
+      <path
+        d="M6 2.5h8.2L19.5 7.8V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z"
+        fill="#D93829"
+      />
+      <path d="M14.2 2.5V7.8H19.5L14.2 2.5Z" fill="#F29B92" />
+      <text
+        x="12"
+        y="16.5"
+        textAnchor="middle"
+        fill="#FFFFFF"
+        fontSize="6.4"
+        fontWeight="800"
+        fontFamily="Inter, sans-serif"
+      >
+        PDF
+      </text>
+    </svg>
+  );
+}
 
 export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   document: doc,
@@ -197,6 +239,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             columns: b.infoTable.columns.map((c) => ({
               ...c,
               options: c.options ? [...c.options] : undefined,
+              optionColors: c.optionColors ? { ...c.optionColors } : undefined,
             })),
             values: { ...b.infoTable.values },
           }
@@ -536,7 +579,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       }
     }
 
-    // Enter on headings or paragraphs inserts a fresh paragraph block below
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
@@ -547,7 +589,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       return;
     }
 
-    // Backspace on an empty secondary block removes it cleanly
     if (
       e.key === 'Backspace' &&
       block.content === '' &&
@@ -586,7 +627,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   const handleExportDocx = async () => {
-    const blob = await generateDocxBlob(doc, englishFont);
+    const blob = await generateDocxBlob(doc, englishFont, defaultDisplayMode);
     const filename =
       doc.metadata.docxFileName ||
       `${(doc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`;
@@ -597,7 +638,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const handleExportPdf = async () => {
     setExportingPdf(true);
     try {
-      const filename = await generateAndDownloadPdf(doc, fontStack);
+      const filename = await generateAndDownloadPdf(doc, fontStack, defaultDisplayMode);
       showToast(`Exported ${filename}`);
     } finally {
       setExportingPdf(false);
@@ -655,7 +696,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         }}
       />
 
-      {/* Minimal Top Glass Header (Back + Date on Left, ⋮ Menu on Right) */}
+      {/* Minimal Top Glass Header */}
       <header className="apple-glass border-b border-black/[0.07] px-6 py-3 flex items-center justify-between gap-3 z-30">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -684,21 +725,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-full mt-2 w-80 rounded-3xl bg-white/95 backdrop-blur-2xl shadow-2xl border border-black/[0.09] p-3.5 z-50 animate-fade-up space-y-3">
+            <div className="absolute right-0 top-full mt-2 w-[340px] rounded-3xl bg-white/95 backdrop-blur-2xl shadow-2xl border border-black/[0.09] p-4 z-50 animate-fade-up space-y-3.5">
               {/* Visuals */}
               <div>
-                <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
+                <div className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
                   Visuals
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => {
                       setMenuOpen(false);
                       thumbInputRef.current?.click();
                     }}
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[13px] font-medium text-[#1D1D1F]"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[13px] font-medium text-[#1D1D1F] whitespace-nowrap"
                   >
-                    <ImageIcon className="w-4 h-4 text-[#007AFF]" />
+                    <ImageIcon className="w-4 h-4 text-[#007AFF] shrink-0" />
                     <span>{doc.metadata.thumbnailMediaId ? 'Change Thumb' : 'Add Thumbnail'}</span>
                   </button>
                   <button
@@ -706,14 +747,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       posterInputRef.current?.click();
                     }}
-                    className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[13px] font-medium text-[#1D1D1F]"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[13px] font-medium text-[#1D1D1F] whitespace-nowrap"
                   >
-                    <Film className="w-4 h-4 text-[#5856D6]" />
+                    <Film className="w-4 h-4 text-[#5856D6] shrink-0" />
                     <span>{doc.metadata.posterMediaId ? 'Change Poster' : 'Add Poster'}</span>
                   </button>
                 </div>
 
-                <div className="mt-2 grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F5F5F7]">
+                <div className="mt-2.5 grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#F5F5F7]">
                   {(
                     [
                       { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
@@ -740,23 +781,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-black/[0.06]" />
 
-              {/* Focus Mode inside ⋮ menu */}
+              {/* Large Clear Focus Mode Toggle */}
               <button
+                type="button"
                 onClick={onToggleWritingEffects}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-black/[0.04] text-[13.5px] font-medium text-[#1D1D1F]"
+                className="w-full flex items-center justify-between px-2 py-1.5 rounded-xl hover:bg-black/[0.03] transition-colors"
               >
-                <span className="flex items-center gap-2.5">
+                <span className="flex items-center gap-2.5 text-[14px] font-semibold text-[#1D1D1F]">
                   <Sparkles className="w-4 h-4 text-[#5856D6]" />
                   <span>Focus Mode</span>
                 </span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold ${
-                    writingEffectsEnabled
-                      ? 'bg-[#5856D6]/15 text-[#5856D6]'
-                      : 'bg-black/[0.06] text-[#6E6E73]'
+                  className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center ${
+                    writingEffectsEnabled ? 'bg-[#5856D6] justify-end' : 'bg-black/[0.16] justify-start'
                   }`}
                 >
-                  {writingEffectsEnabled ? 'ON' : 'OFF'}
+                  <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
                 </span>
               </button>
 
@@ -764,7 +804,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               {/* Make it a Template + Saved Templates */}
               <div>
-                <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
+                <div className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
                   Templates
                 </div>
                 <button
@@ -776,9 +816,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     );
                     setTplModalOpen(true);
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[#5856D6]/10 text-[13.5px] font-semibold text-[#5856D6]"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-[#5856D6]/10 text-[13.5px] font-semibold text-[#5856D6] whitespace-nowrap"
                 >
-                  <BookmarkPlus className="w-4 h-4" />
+                  <BookmarkPlus className="w-4 h-4 shrink-0" />
                   <span>Make it a Template</span>
                 </button>
 
@@ -818,21 +858,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-black/[0.06]" />
 
-              {/* Real Export: DOCX & PDF */}
+              {/* Export: Clean DOCX & PDF buttons with authentic file icons */}
               <div>
-                <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
-                  Export Document
+                <div className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
+                  Export
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     onClick={() => {
                       setMenuOpen(false);
                       void handleExportDocx();
                     }}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#007AFF] hover:bg-[#0066D6] text-white text-[13px] font-medium"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-[13.5px] font-semibold whitespace-nowrap transition-colors"
                   >
-                    <Download className="w-4 h-4" />
-                    <span>Real .DOCX</span>
+                    <DocxFileIcon />
+                    <span>DOCX</span>
                   </button>
                   <button
                     onClick={() => {
@@ -840,10 +880,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       void handleExportPdf();
                     }}
                     disabled={exportingPdf}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#1D1D1F] hover:bg-black text-white text-[13px] font-medium disabled:opacity-50"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[#1D1D1F] text-[13.5px] font-semibold whitespace-nowrap disabled:opacity-50 transition-colors"
                   >
-                    <FileDown className="w-4 h-4" />
-                    <span>{exportingPdf ? 'Rendering...' : 'Real .PDF'}</span>
+                    <PdfFileIcon />
+                    <span>{exportingPdf ? 'Exporting...' : 'PDF'}</span>
                   </button>
                 </div>
               </div>
@@ -917,110 +957,110 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         </div>
       )}
 
-      {/* Main Writing Canvas */}
+      {/* Main Writing Canvas + Optional Left Docked 9:16 Poster Panel */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-8">
         <div
-          className="max-w-4xl mx-auto bg-white rounded-3xl shadow-sm border border-black/[0.06] px-8 sm:px-14 py-10 min-h-[78vh]"
-          style={{ fontFamily: fontStack }}
+          className={`mx-auto flex flex-col lg:flex-row items-start justify-center gap-7 ${
+            effectiveDisplayMode === 'poster' && !writingEffectsEnabled
+              ? 'max-w-7xl'
+              : 'max-w-4xl'
+          }`}
         >
-          {/* Top Thumbnail / Poster Area (Full uncropped height, equal height side-by-side) */}
-          {effectiveDisplayMode !== 'hidden' && hasAssignedVisuals && (
-            <div className="mb-6">
-              {effectiveDisplayMode === 'thumbnail' && doc.metadata.thumbnailMediaId && (
-                <div className="w-full rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.08] flex items-center justify-center">
+          {/* Left Docked 9:16 Poster Column (Outside White Paper; hidden in Focus Mode) */}
+          {effectiveDisplayMode === 'poster' && !writingEffectsEnabled && (
+            <div className="w-56 sm:w-64 lg:w-72 shrink-0 lg:sticky lg:top-0 aspect-[9/16] rounded-3xl overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
+              <MediaImage
+                mediaId={doc.metadata.posterMediaId}
+                alt="Script poster"
+                variant="poster"
+                fit="contain"
+                fadedPlaceholder={!doc.metadata.posterMediaId}
+                className="w-full h-full"
+              />
+            </div>
+          )}
+
+          {/* Right Editor Column: Full White Script Paper */}
+          <div
+            className="flex-1 min-w-0 w-full max-w-4xl bg-white rounded-3xl shadow-sm border border-black/[0.06] px-8 sm:px-14 py-10 min-h-[78vh]"
+            style={{ fontFamily: fontStack }}
+          >
+            {/* Top Visuals for Thumbnail-Only & Both Modes */}
+            {effectiveDisplayMode === 'thumbnail' && hasAssignedVisuals && doc.metadata.thumbnailMediaId && (
+              <div className="mb-7 w-full">
+                <div className="w-full rounded-2xl overflow-hidden border border-black/[0.08]">
                   <MediaImage
                     mediaId={doc.metadata.thumbnailMediaId}
                     alt="Script thumbnail"
                     variant="thumbnail"
                     fit="contain"
-                    className="max-h-80 w-full"
+                    className="w-full h-auto block"
                   />
                 </div>
-              )}
+              </div>
+            )}
 
-              {effectiveDisplayMode === 'poster' && doc.metadata.posterMediaId && (
-                <div className="flex justify-center">
-                  <div className="h-72 rounded-2xl overflow-hidden shadow-sm border border-black/[0.08] flex items-center justify-center bg-black/[0.03]">
-                    <MediaImage
-                      mediaId={doc.metadata.posterMediaId}
-                      alt="Script poster"
-                      variant="poster"
-                      fit="contain"
-                      className="h-full w-auto"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {effectiveDisplayMode === 'both' && (
-                <div className="flex items-stretch justify-center gap-4 h-60">
-                  <div className="flex-1 min-w-0 h-full rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.08] flex items-center justify-center">
-                    <MediaImage
-                      mediaId={doc.metadata.thumbnailMediaId}
-                      alt="Script thumbnail"
-                      variant="thumbnail"
-                      fit="contain"
-                      className="h-full w-full"
-                    />
-                  </div>
-                  <div className="aspect-[2/3] h-full shrink-0 rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.08] flex items-center justify-center">
-                    <MediaImage
-                      mediaId={doc.metadata.posterMediaId}
-                      alt="Script poster"
-                      variant="poster"
-                      fit="contain"
-                      className="h-full w-full"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Word, Page & Duration Stats Right Below Thumbnail/Poster */}
-          <div className="flex flex-wrap items-center gap-4 text-[13.5px] text-[#6E6E73] tabular-nums mb-3">
-            <span className="inline-flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-[#007AFF]" />
-              <strong className="text-[#1D1D1F] font-semibold">{doc.metadata.wordCount}</strong> words
-            </span>
-            <span>·</span>
-            <span>
-              <strong className="text-[#1D1D1F] font-semibold">{doc.metadata.pageCount}</strong> pages
-            </span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-[#5856D6]" />
-              <strong className="text-[#1D1D1F] font-semibold">
-                {formatDuration(doc.metadata.durationMinutes)}
-              </strong>
-            </span>
-          </div>
-
-          {/* Script Title */}
-          <input
-            value={doc.metadata.title}
-            onChange={(e) => updateMetadata({ title: e.target.value })}
-            placeholder="Untitled Script"
-            className="w-full text-[34px] font-bold tracking-tight text-[#1D1D1F] placeholder:text-[#C7C7CC] outline-none bg-transparent mb-6 pb-4 border-b border-black/[0.06]"
-          />
-
-          {/* Blocks List */}
-          <div className="space-y-3.5">
-            {doc.blocks.map((block, index) => {
-              const isFocused = focusedBlockId === block.id;
-              const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
-
-              return (
+            {effectiveDisplayMode === 'both' && hasAssignedVisuals && (
+              <div className="mb-7 w-full flex items-stretch gap-3.5">
                 <div
-                  key={block.id}
-                  className={`script-block-row relative group rounded-2xl px-2.5 py-1 ${
-                    isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''
-                  }`}
-                  style={{
-                    backgroundColor: block.highlightColor || undefined,
-                  }}
-                  onFocus={() => setFocusedBlockId(block.id)}
+                  className="min-w-0 aspect-video rounded-2xl overflow-hidden border border-black/[0.08] bg-black/[0.02] flex items-center justify-center"
+                  style={{ flex: '1.7778 1 0%' }}
                 >
+                  <MediaImage
+                    mediaId={doc.metadata.thumbnailMediaId}
+                    alt="Script thumbnail"
+                    variant="thumbnail"
+                    fit="contain"
+                    fadedPlaceholder={!doc.metadata.thumbnailMediaId}
+                    className="w-full h-full"
+                  />
+                </div>
+                <div
+                  className="min-w-0 aspect-[9/16] rounded-2xl overflow-hidden border border-black/[0.08] bg-black/[0.02] flex items-center justify-center"
+                  style={{ flex: '0.5625 1 0%' }}
+                >
+                  <MediaImage
+                    mediaId={doc.metadata.posterMediaId}
+                    alt="Script poster"
+                    variant="poster"
+                    fit="contain"
+                    fadedPlaceholder={!doc.metadata.posterMediaId}
+                    className="w-full h-full"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Script Title + Subtle Faded Stats */}
+            <input
+              value={doc.metadata.title}
+              onChange={(e) => updateMetadata({ title: e.target.value })}
+              placeholder="Untitled Script"
+              className="w-full text-[34px] font-bold tracking-tight text-[#1D1D1F] placeholder:text-[#C7C7CC] outline-none bg-transparent"
+            />
+
+            <div className="mt-1.5 mb-6 pb-4 border-b border-black/[0.06] text-[13px] text-[#AEAEB2] tabular-nums">
+              {doc.metadata.wordCount} words · {doc.metadata.pageCount} pages ·{' '}
+              {formatDuration(doc.metadata.durationMinutes)}
+            </div>
+
+            {/* Blocks List */}
+            <div className="space-y-3.5">
+              {doc.blocks.map((block, index) => {
+                const isFocused = focusedBlockId === block.id;
+                const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
+
+                return (
+                  <div
+                    key={block.id}
+                    className={`script-block-row relative group rounded-2xl px-2.5 py-1 ${
+                      isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''
+                    }`}
+                    style={{
+                      backgroundColor: block.highlightColor || undefined,
+                    }}
+                    onFocus={() => setFocusedBlockId(block.id)}
+                  >
                   {block.type !== 'infotable' && (
                     <>
                       <div className="absolute -left-11 top-2 opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity">
@@ -1307,13 +1347,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'image' && (
                     <div className="rounded-2xl border border-black/[0.08] p-3.5 bg-[#F9F9FB]">
-                      <div className="w-full max-h-80 rounded-xl overflow-hidden bg-black/5 flex items-center justify-center">
+                      <div className="w-full rounded-xl overflow-hidden flex items-center justify-center">
                         <MediaImage
                           mediaId={block.imageId}
                           alt={block.imageCaption || 'Script image'}
                           variant="thumbnail"
                           fit="contain"
-                          className="max-h-80 w-full"
+                          className="w-full h-auto block"
                         />
                       </div>
                       <input
@@ -1348,7 +1388,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     />
                   )}
 
-                  {/* Clean, Scannable Slash (/) Command Palette */}
+                  {/* Clean Slash (/) Command Palette */}
                   {slashState && slashState.blockId === block.id && (
                     <div className="mt-2 w-72 max-h-84 overflow-y-auto rounded-2xl bg-white/95 backdrop-blur-xl shadow-2xl border border-black/[0.09] p-2 z-40 animate-fade-up">
                       {groupedSlashItems.length === 0 ? (
@@ -1442,6 +1482,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               );
             })}
+            </div>
           </div>
         </div>
       </div>

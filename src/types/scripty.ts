@@ -24,6 +24,8 @@ export interface InfoColumnDef {
   name: string;
   type: InfoColumnType;
   options?: string[];
+  optionColors?: Record<string, string>;
+  width?: number;
 }
 
 export type InfoCellValue = string | string[] | boolean;

@@ -31,6 +31,7 @@ import {
   formatDuration,
   getInfoValueByColumnName,
 } from '../utils/metrics';
+import { resolveOptionColor } from '../utils/optionColors';
 import { renderSpaceIcon } from '../utils/spaceIcons';
 import { MediaImage } from './MediaImage';
 
@@ -48,7 +49,7 @@ type TimelineGroupBy = 'date' | 'week' | 'month';
 function getWeekBounds(dateStr: string): { key: string; label: string } {
   const d = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(d.getTime())) return { key: dateStr, label: dateStr };
-  const day = d.getDay(); // 0 = Sun
+  const day = d.getDay();
   const start = new Date(d);
   start.setDate(d.getDate() - day);
   const end = new Date(start);
@@ -70,18 +71,18 @@ function getMonthGroup(dateStr: string): { key: string; label: string } {
   return { key, label };
 }
 
-function renderCellBadge(val: InfoCellValue | undefined, colType?: string) {
+function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
   if (val === undefined || val === '') {
     return <span className="text-[#AEAEB2]">—</span>;
   }
   if (typeof val === 'boolean') {
     return (
       <span
-        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] font-medium ${
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-medium ${
           val ? 'bg-[#34C759]/15 text-[#248A3D]' : 'bg-black/[0.05] text-[#6E6E73]'
         }`}
       >
-        {val && <Check className="w-3.5 h-3.5" />}
+        {val && <Check className="w-3 h-3" />}
         {val ? 'Yes' : 'No'}
       </span>
     );
@@ -89,26 +90,34 @@ function renderCellBadge(val: InfoCellValue | undefined, colType?: string) {
   if (Array.isArray(val)) {
     if (val.length === 0) return <span className="text-[#AEAEB2]">—</span>;
     return (
-      <div className="flex flex-wrap gap-1.5">
-        {val.map((item) => (
-          <span
-            key={item}
-            className="px-2.5 py-0.5 rounded-md bg-[#5856D6]/12 text-[#5856D6] text-[12px] font-medium"
-          >
-            {item}
-          </span>
-        ))}
+      <div className="flex flex-wrap gap-1">
+        {val.map((item) => {
+          const preset = resolveOptionColor(col?.optionColors?.[item], 'indigo');
+          return (
+            <span
+              key={item}
+              className="px-2 py-0.5 rounded-md text-[11.5px] font-medium"
+              style={{ backgroundColor: preset.bg, color: preset.text }}
+            >
+              {item}
+            </span>
+          );
+        })}
       </div>
     );
   }
-  if (colType === 'dropdown') {
+  if (col?.type === 'dropdown') {
+    const preset = resolveOptionColor(col?.optionColors?.[String(val)], 'blue');
     return (
-      <span className="px-2.5 py-0.5 rounded-md bg-[#007AFF]/10 text-[#007AFF] text-[12px] font-medium">
+      <span
+        className="px-2 py-0.5 rounded-md text-[11.5px] font-medium"
+        style={{ backgroundColor: preset.bg, color: preset.text }}
+      >
         {val}
       </span>
     );
   }
-  return <span className="text-[13px] text-[#1D1D1F]">{val}</span>;
+  return <span className="text-[12.5px] text-[#3A3A3C]">{val}</span>;
 }
 
 export const SpaceView: React.FC<SpaceViewProps> = ({
@@ -201,7 +210,6 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     });
   }, [scripts, search, space.sortBy]);
 
-  // Vertical Timeline Groups (Date / Week / Month)
   const timelineGroups = useMemo(() => {
     const sortedByDate = [...filteredAndSortedScripts].sort((a, b) =>
       b.date.localeCompare(a.date)
@@ -248,10 +256,10 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     });
     if (visibleBadges.length === 0) return null;
     return (
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {visibleBadges.map((col) => (
           <span key={col.id} title={col.name}>
-            {renderCellBadge(vals[col.id], col.type)}
+            {renderCellBadge(vals[col.id], col)}
           </span>
         ))}
       </div>
@@ -283,8 +291,8 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
         }}
       />
 
-      {/* Space Cover Photo Banner */}
-      <div className="relative h-44 sm:h-48 w-full overflow-hidden group border-b border-black/[0.06]">
+      {/* Tall Space Cover Photo Banner (reveals more artwork) */}
+      <div className="relative h-64 sm:h-72 w-full overflow-hidden group border-b border-black/[0.06]">
         {resolvedCoverUrl ? (
           <img src={resolvedCoverUrl} alt={space.name} className="w-full h-full object-cover" />
         ) : (
@@ -307,12 +315,12 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
       <div className="max-w-7xl mx-auto px-6 sm:px-10 pb-14">
         {/* Space DP + Title Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4 -mt-9 mb-7 relative z-10">
+        <div className="flex flex-wrap items-end justify-between gap-4 -mt-10 mb-7 relative z-10">
           <div className="flex items-end gap-4">
             <button
               onClick={() => dpInputRef.current?.click()}
               title="Change Space DP"
-              className="relative w-20 h-20 rounded-full bg-white shadow-lg border-4 border-white overflow-hidden group shrink-0 flex items-center justify-center"
+              className="relative w-22 h-22 rounded-full bg-white shadow-lg border-4 border-white overflow-hidden group shrink-0 flex items-center justify-center"
             >
               {resolvedDpUrl ? (
                 <img
@@ -490,60 +498,63 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 }`}
               >
                 {filteredAndSortedScripts.map((script) => {
-                  const effectiveMode = script.displayModeOverride || space.displayMode;
-                  const effectiveThumbId =
+                  const gridMode = space.displayMode;
+                  const thumbSlotId =
                     script.thumbnailMediaId || script.firstInlineImageId;
-                  const effectivePosterId =
-                    script.posterMediaId || script.firstInlineImageId;
+                  const posterSlotId = script.posterMediaId;
 
                   // HORIZONTAL SPLIT CARD FOR "POSTER ONLY" MODE
-                  if (effectiveMode === 'poster') {
+                  // Strictly 9:16 vertical Reel cover ratio with zero cropping and NO thumbnail fallback
+                  if (gridMode === 'poster') {
                     return (
                       <div
                         key={script.id}
                         onClick={() => onOpenScript(script.id)}
-                        className="apple-card rounded-3xl overflow-hidden cursor-pointer flex flex-row items-stretch min-h-[250px] group"
+                        className="apple-card rounded-3xl overflow-hidden cursor-pointer flex flex-row items-stretch group"
                       >
-                        {/* Left: Full-height vertical poster with zero outer padding */}
-                        <div className="w-40 sm:w-44 shrink-0 bg-[#1D1D1F]/5 overflow-hidden flex items-center justify-center">
+                        {/* Left: Exact 9:16 vertical poster slot with zero cropping */}
+                        <div className="w-40 sm:w-44 shrink-0 aspect-[9/16] overflow-hidden bg-black/[0.03] flex items-center justify-center">
                           <MediaImage
-                            mediaId={effectivePosterId}
+                            mediaId={posterSlotId}
                             alt={script.title || 'Poster'}
                             variant="poster"
-                            fit={effectivePosterId ? 'cover' : 'contain'}
+                            fit="contain"
+                            fadedPlaceholder={!posterSlotId}
                             className="w-full h-full"
                           />
                         </div>
 
-                        {/* Right: Script details matching exact height */}
-                        <div className="flex-1 p-5 flex flex-col min-w-0">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-[18px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
-                              {script.title || 'Untitled Script'}
-                            </h3>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onDeleteScript(script.id);
-                              }}
-                              title="Delete script"
-                              className="p-1.5 rounded-xl text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                        {/* Right: Details panel matching exact 9:16 poster height */}
+                        <div className="flex-1 p-5 flex flex-col justify-between min-w-0">
+                          <div className="min-w-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="text-[18px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
+                                {script.title || 'Untitled Script'}
+                              </h3>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeleteScript(script.id);
+                                }}
+                                title="Delete script"
+                                className="p-1.5 rounded-xl text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="mt-1.5 text-[12.5px] text-[#86868B]">{script.date}</div>
+
+                            {renderCardBadges(script)}
                           </div>
 
-                          <div className="mt-1.5 text-[13px] text-[#86868B]">{script.date}</div>
-
-                          {renderCardBadges(script)}
-
-                          <div className="mt-auto pt-4 border-t border-black/[0.06] flex items-center justify-between text-[13px] text-[#6E6E73] tabular-nums">
+                          <div className="pt-3 border-t border-black/[0.06] flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#6E6E73] tabular-nums">
                             <span className="inline-flex items-center gap-1.5">
-                              <FileText className="w-4 h-4" />
-                              {script.wordCount} words · {script.pageCount}p
+                              <FileText className="w-3.5 h-3.5" />
+                              {script.wordCount}w · {script.pageCount}p
                             </span>
                             <span className="inline-flex items-center gap-1.5">
-                              <Clock className="w-4 h-4" />
+                              <Clock className="w-3.5 h-3.5" />
                               {formatDuration(script.durationMinutes)}
                             </span>
                           </div>
@@ -552,45 +563,54 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     );
                   }
 
-                  // STANDARD VERTICAL CARD (Thumbnail / Both / Hidden)
+                  // BIG VISUALS + COMPACT INFO CARD (Thumbnail / Both / Hidden)
                   return (
                     <div
                       key={script.id}
                       onClick={() => onOpenScript(script.id)}
                       className="apple-card rounded-3xl overflow-hidden cursor-pointer flex flex-col group"
                     >
-                      {effectiveMode !== 'hidden' && (
-                        <div className="p-4 pb-0">
-                          {effectiveMode === 'thumbnail' && (
-                            <div className="w-full h-48 rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center">
+                      {gridMode !== 'hidden' && (
+                        <div className="w-full overflow-hidden">
+                          {gridMode === 'thumbnail' && (
+                            <div className="w-full aspect-video bg-black/[0.03] border-b border-black/[0.05] flex items-center justify-center">
                               <MediaImage
-                                mediaId={effectiveThumbId}
+                                mediaId={thumbSlotId}
                                 alt={script.title || 'Thumbnail'}
                                 variant="thumbnail"
                                 fit="contain"
+                                fadedPlaceholder={!thumbSlotId}
                                 className="w-full h-full"
                               />
                             </div>
                           )}
 
-                          {effectiveMode === 'both' && (
-                            <div className="flex items-stretch gap-2.5 h-40">
-                              <div className="flex-1 min-w-0 h-full rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center">
+                          {gridMode === 'both' && (
+                            <div className="flex items-stretch gap-2 p-2.5 pb-0">
+                              <div
+                                className="min-w-0 aspect-video rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center"
+                                style={{ flex: '1.7778 1 0%' }}
+                              >
                                 <MediaImage
-                                  mediaId={effectiveThumbId}
+                                  mediaId={thumbSlotId}
                                   alt="Thumbnail"
                                   variant="thumbnail"
                                   fit="contain"
-                                  className="h-full w-full"
+                                  fadedPlaceholder={!thumbSlotId}
+                                  className="w-full h-full"
                                 />
                               </div>
-                              <div className="aspect-[2/3] h-full shrink-0 rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center">
+                              <div
+                                className="min-w-0 aspect-[9/16] rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center"
+                                style={{ flex: '0.5625 1 0%' }}
+                              >
                                 <MediaImage
-                                  mediaId={effectivePosterId}
+                                  mediaId={posterSlotId}
                                   alt="Poster"
                                   variant="poster"
                                   fit="contain"
-                                  className="h-full w-full"
+                                  fadedPlaceholder={!posterSlotId}
+                                  className="w-full h-full"
                                 />
                               </div>
                             </div>
@@ -598,34 +618,32 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         </div>
                       )}
 
-                      <div className="p-5 flex-1 flex flex-col">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
-                            {script.title || 'Untitled Script'}
-                          </h3>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteScript(script.id);
-                            }}
-                            title="Delete script"
-                            className="p-1.5 rounded-xl text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                      {/* Compact Info Area */}
+                      <div className="p-4 flex-1 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-[16px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
+                              {script.title || 'Untitled Script'}
+                            </h3>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteScript(script.id);
+                              }}
+                              title="Delete script"
+                              className="p-1 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {renderCardBadges(script)}
                         </div>
 
-                        <div className="mt-1 text-[13px] text-[#86868B]">{script.date}</div>
-
-                        {renderCardBadges(script)}
-
-                        <div className="mt-auto pt-4 mt-4 border-t border-black/[0.06] flex items-center justify-between text-[13px] text-[#6E6E73] tabular-nums">
-                          <span className="inline-flex items-center gap-1.5">
-                            <FileText className="w-4 h-4" />
-                            {script.wordCount} words · {script.pageCount}p
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="w-4 h-4" />
+                        <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex items-center justify-between text-[12px] text-[#86868B] tabular-nums">
+                          <span>{script.date}</span>
+                          <span>
+                            {script.wordCount}w · {script.pageCount}p ·{' '}
                             {formatDuration(script.durationMinutes)}
                           </span>
                         </div>
@@ -690,7 +708,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                           </div>
 
                           <div className="flex-1 min-w-0">
-                            <h3 className="text-[16px] font-semibold text-[#1D1D1F] truncate group-hover:text-[#007AFF] transition-colors">
+                            <h3 className="text-[16px] font-semibold text-[#1D1D1F] whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
                               {sc.title || 'Untitled Script'}
                             </h3>
                             <div className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-[#6E6E73]">
@@ -762,9 +780,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       </td>
                       {aggregatedColumns.map((col) => {
                         const val = getInfoValueByColumnName(script.infoTable, col.name);
+                        const actualCol =
+                          script.infoTable?.columns.find(
+                            (c) => c.name.trim().toLowerCase() === col.name.trim().toLowerCase()
+                          ) || col;
                         return (
                           <td key={col.id} className="py-3.5 px-4 whitespace-nowrap">
-                            {renderCellBadge(val, col.type)}
+                            {renderCellBadge(val, actualCol)}
                           </td>
                         );
                       })}

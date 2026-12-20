@@ -18,6 +18,7 @@ import type {
   InfoTableData,
 } from '../types/scripty';
 import { createId } from '../utils/metrics';
+import { OPTION_COLOR_PRESETS, resolveOptionColor } from '../utils/optionColors';
 
 interface InfoTableBlockProps {
   data: InfoTableData;
@@ -56,27 +57,32 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
     colId: string;
     anchor: AnchorRect;
   } | null>(null);
+  const [colorEditingOption, setColorEditingOption] = useState<string | null>(null);
   const [newOptionText, setNewOptionText] = useState('');
 
   const portalRef = useRef<HTMLDivElement>(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (portalRef.current && portalRef.current.contains(e.target as Node)) return;
       setOpenColMenu(null);
       setOpenCellMenu(null);
+      setColorEditingOption(null);
     };
-    const handleScrollOrResize = () => {
+    const handleResize = () => {
       setOpenColMenu(null);
       setOpenCellMenu(null);
+      setColorEditingOption(null);
     };
     if (openColMenu || openCellMenu) {
       document.addEventListener('mousedown', handleOutside);
-      window.addEventListener('resize', handleScrollOrResize);
+      window.addEventListener('resize', handleResize);
     }
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('resize', handleResize);
     };
   }, [openColMenu, openCellMenu]);
 
@@ -108,12 +114,62 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
     onChange({ columns: nextCols, values: nextVals });
   };
 
+  const setOptionColor = (colId: string, optionName: string, colorId: string) => {
+    const nextCols = data.columns.map((c) => {
+      if (c.id !== colId) return c;
+      return {
+        ...c,
+        optionColors: {
+          ...(c.optionColors || {}),
+          [optionName]: colorId,
+        },
+      };
+    });
+    onChange({ ...data, columns: nextCols });
+  };
+
+  const startColumnResize = (e: React.MouseEvent, col: InfoColumnDef) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startWidth = col.width || 150;
+
+    const onMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientX - startX;
+      const nextWidth = Math.max(85, Math.min(480, Math.round(startWidth + delta)));
+      const latest = dataRef.current;
+      onChange({
+        ...latest,
+        columns: latest.columns.map((c) =>
+          c.id === col.id ? { ...c, width: nextWidth } : c
+        ),
+      });
+    };
+
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+    };
+
+    document.body.style.cursor = 'col-resize';
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  };
+
   const addColumn = () => {
     const colId = createId('col');
     onChange({
       columns: [
         ...data.columns,
-        { id: colId, name: `Field ${data.columns.length + 1}`, type: 'normal', options: [] },
+        {
+          id: colId,
+          name: `Field ${data.columns.length + 1}`,
+          type: 'normal',
+          options: [],
+          optionColors: {},
+          width: 145,
+        },
       ],
       values: { ...data.values, [colId]: '' },
     });
@@ -141,9 +197,15 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
     if (!trimmed) return;
     const existing = col.options || [];
     const updatedOpts = existing.includes(trimmed) ? existing : [...existing, trimmed];
+    const nextColors = { ...(col.optionColors || {}) };
+    if (!nextColors[trimmed]) {
+      const preset =
+        OPTION_COLOR_PRESETS[updatedOpts.length % OPTION_COLOR_PRESETS.length];
+      nextColors[trimmed] = preset.id;
+    }
 
     const nextCols = data.columns.map((c) =>
-      c.id === col.id ? { ...c, options: updatedOpts } : c
+      c.id === col.id ? { ...c, options: updatedOpts, optionColors: nextColors } : c
     );
     const nextVals = { ...data.values };
 
@@ -208,13 +270,18 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
       </div>
 
       <div className="overflow-x-auto rounded-b-2xl">
-        <table className="w-full text-left border-collapse">
+        <table className="table-fixed text-left border-collapse w-max min-w-full">
+          <colgroup>
+            {data.columns.map((col) => (
+              <col key={col.id} style={{ width: `${col.width || 150}px` }} />
+            ))}
+          </colgroup>
           <thead>
             <tr className="border-b border-black/[0.06] bg-[#F9F9FB]">
               {data.columns.map((col) => (
                 <th
                   key={col.id}
-                  className="min-w-[140px] px-3 py-2.5 border-r last:border-r-0 border-black/[0.06]"
+                  className="relative px-3 py-2.5 border-r last:border-r-0 border-black/[0.06] select-none"
                 >
                   <button
                     type="button"
@@ -222,6 +289,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                     onClick={(e) => {
                       const rect = e.currentTarget.getBoundingClientRect();
                       setOpenCellMenu(null);
+                      setColorEditingOption(null);
                       setOpenColMenu((cur) =>
                         cur?.colId === col.id
                           ? null
@@ -236,7 +304,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                             }
                       );
                     }}
-                    className="w-full flex items-center justify-between gap-1.5 text-[13.5px] font-semibold text-[#3A3A3C] hover:text-[#007AFF]"
+                    className="w-full flex items-center justify-between gap-1.5 text-[13.5px] font-semibold text-[#3A3A3C] hover:text-[#007AFF] pr-1.5"
                   >
                     <span className="flex items-center gap-1.5 truncate">
                       {typeIcon(col.type)}
@@ -244,6 +312,13 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                     </span>
                     <ChevronDown className="w-4 h-4 opacity-60 shrink-0" />
                   </button>
+
+                  {/* Drag Resize Handle */}
+                  <div
+                    onMouseDown={(e) => startColumnResize(e, col)}
+                    title="Drag to resize column"
+                    className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-[#007AFF]/40 active:bg-[#007AFF] transition-colors"
+                  />
                 </th>
               ))}
             </tr>
@@ -257,7 +332,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                 return (
                   <td
                     key={col.id}
-                    className="px-3 py-3 border-r last:border-r-0 border-black/[0.06] align-middle"
+                    className="px-3 py-3 border-r last:border-r-0 border-black/[0.06] align-middle overflow-hidden"
                   >
                     {col.type === 'normal' && (
                       <input
@@ -298,6 +373,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                         onClick={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();
                           setOpenColMenu(null);
+                          setColorEditingOption(null);
                           setOpenCellMenu((cur) =>
                             cur?.colId === col.id
                               ? null
@@ -312,16 +388,27 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                                 }
                           );
                         }}
-                        className="w-full text-left flex items-center justify-between gap-1 px-2 py-1 rounded-lg hover:bg-black/[0.04]"
+                        className="w-full text-left flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.04]"
                       >
                         {val ? (
-                          <span className="px-2.5 py-0.5 rounded-md bg-[#007AFF]/12 text-[#007AFF] text-[13px] font-medium">
-                            {String(val)}
-                          </span>
+                          (() => {
+                            const preset = resolveOptionColor(
+                              col.optionColors?.[String(val)],
+                              'blue'
+                            );
+                            return (
+                              <span
+                                className="px-2.5 py-0.5 rounded-md text-[13px] font-medium truncate"
+                                style={{ backgroundColor: preset.bg, color: preset.text }}
+                              >
+                                {String(val)}
+                              </span>
+                            );
+                          })()
                         ) : (
                           <span className="text-[13px] text-[#AEAEB2]">Select...</span>
                         )}
-                        <ChevronDown className="w-3.5 h-3.5 text-[#86868B]" />
+                        <ChevronDown className="w-3.5 h-3.5 text-[#86868B] shrink-0" />
                       </button>
                     )}
 
@@ -332,6 +419,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                         onClick={(e) => {
                           const rect = e.currentTarget.getBoundingClientRect();
                           setOpenColMenu(null);
+                          setColorEditingOption(null);
                           setOpenCellMenu((cur) =>
                             cur?.colId === col.id
                               ? null
@@ -346,17 +434,24 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                                 }
                           );
                         }}
-                        className="w-full text-left flex flex-wrap items-center gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.04]"
+                        className="w-full text-left flex flex-wrap items-center gap-1 px-1 py-1 rounded-lg hover:bg-black/[0.04]"
                       >
                         {Array.isArray(val) && val.length > 0 ? (
-                          val.map((tag) => (
-                            <span
-                              key={tag}
-                              className="px-2 py-0.5 rounded-md bg-[#5856D6]/12 text-[#5856D6] text-[12px] font-medium"
-                            >
-                              {tag}
-                            </span>
-                          ))
+                          val.map((tag) => {
+                            const preset = resolveOptionColor(
+                              col.optionColors?.[tag],
+                              'indigo'
+                            );
+                            return (
+                              <span
+                                key={tag}
+                                className="px-2 py-0.5 rounded-md text-[12px] font-medium"
+                                style={{ backgroundColor: preset.bg, color: preset.text }}
+                              >
+                                {tag}
+                              </span>
+                            );
+                          })
                         ) : (
                           <span className="text-[13px] text-[#AEAEB2]">Pick tags...</span>
                         )}
@@ -370,7 +465,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
         </table>
       </div>
 
-      {/* PORTAL: Column Header Menu (never clipped by overflow!) */}
+      {/* PORTAL: Column Header Menu */}
       {openColMenu &&
         activeColForHeader &&
         createPortal(
@@ -379,9 +474,9 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
             style={{
               position: 'fixed',
               zIndex: 9999,
-              ...computePopoverPosition(openColMenu.anchor, 250, 290),
+              ...computePopoverPosition(openColMenu.anchor, 260, 300),
             }}
-            className="w-[250px] rounded-2xl bg-white shadow-2xl border border-black/[0.1] p-3 animate-fade-up space-y-3"
+            className="w-[260px] rounded-2xl bg-white shadow-2xl border border-black/[0.1] p-3 animate-fade-up space-y-3"
           >
             <div>
               <label className="block text-[11px] font-semibold uppercase text-[#86868B] mb-1">
@@ -446,7 +541,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
           document.body
         )}
 
-      {/* PORTAL: Cell Dropdown / Multi-select Popover */}
+      {/* PORTAL: Cell Dropdown / Multi-select Popover with Per-Option Color Picker */}
       {openCellMenu &&
         activeColForCell &&
         createPortal(
@@ -455,121 +550,128 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
             style={{
               position: 'fixed',
               zIndex: 9999,
-              ...computePopoverPosition(openCellMenu.anchor, 250, 260),
+              ...computePopoverPosition(openCellMenu.anchor, 275, 290),
             }}
-            className="w-[250px] rounded-2xl bg-white shadow-2xl border border-black/[0.1] p-2.5 animate-fade-up"
+            className="w-[275px] rounded-2xl bg-white shadow-2xl border border-black/[0.1] p-2.5 animate-fade-up"
           >
-            {activeColForCell.type === 'dropdown' && (
-              <>
-                <div className="max-h-44 overflow-y-auto space-y-1">
-                  {(activeColForCell.options || []).map((opt) => {
-                    const currentVal = data.values[activeColForCell.id];
-                    return (
+            <div className="max-h-52 overflow-y-auto space-y-1">
+              {(activeColForCell.options || []).map((opt) => {
+                const currentVal = data.values[activeColForCell.id];
+                const isMulti = activeColForCell.type === 'multi-select';
+                const selectedList = Array.isArray(currentVal) ? currentVal : [];
+                const isSelected = isMulti
+                  ? selectedList.includes(opt)
+                  : currentVal === opt;
+                const preset = resolveOptionColor(
+                  activeColForCell.optionColors?.[opt],
+                  isMulti ? 'indigo' : 'blue'
+                );
+
+                return (
+                  <div key={opt} className="space-y-1">
+                    <div className="flex items-center gap-1.5">
                       <button
-                        key={opt}
                         type="button"
                         onClick={() => {
-                          setCellValue(activeColForCell.id, opt);
-                          setOpenCellMenu(null);
+                          if (isMulti) {
+                            const nextList = isSelected
+                              ? selectedList.filter((x) => x !== opt)
+                              : [...selectedList, opt];
+                            setCellValue(activeColForCell.id, nextList);
+                          } else {
+                            setCellValue(activeColForCell.id, opt);
+                            setOpenCellMenu(null);
+                          }
                         }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[13px] flex items-center justify-between ${
-                          currentVal === opt
-                            ? 'bg-[#007AFF] text-white'
-                            : 'hover:bg-black/[0.05] text-[#1D1D1F]'
+                        className={`flex-1 text-left px-2 py-1.5 rounded-xl text-[13px] flex items-center justify-between transition-colors ${
+                          isSelected ? 'bg-black/[0.06]' : 'hover:bg-black/[0.04]'
                         }`}
                       >
-                        <span>{opt}</span>
-                        {currentVal === opt && <Check className="w-3.5 h-3.5" />}
+                        <span
+                          className="px-2.5 py-0.5 rounded-md text-[12.5px] font-medium"
+                          style={{ backgroundColor: preset.bg, color: preset.text }}
+                        >
+                          {opt}
+                        </span>
+                        {isSelected && <Check className="w-3.5 h-3.5 text-[#007AFF]" />}
                       </button>
-                    );
-                  })}
-                </div>
 
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    addOptionToColumn(activeColForCell, newOptionText, true);
-                    setOpenCellMenu(null);
-                  }}
-                  className="mt-2 pt-2 border-t border-black/[0.06] flex gap-1.5"
-                >
-                  <input
-                    value={newOptionText}
-                    onChange={(e) => setNewOptionText(e.target.value)}
-                    placeholder="New option..."
-                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F5F5F7] text-[12.5px] outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="px-2.5 py-1.5 rounded-xl bg-[#007AFF] text-white text-[12px] font-medium"
-                  >
-                    Add
-                  </button>
-                </form>
-              </>
-            )}
+                      {/* Option Color Dot Trigger */}
+                      <button
+                        type="button"
+                        title="Change option color"
+                        onClick={() =>
+                          setColorEditingOption((cur) => (cur === opt ? null : opt))
+                        }
+                        className="p-1.5 rounded-lg hover:bg-black/[0.05] shrink-0"
+                      >
+                        <span
+                          className="block w-3.5 h-3.5 rounded-full border border-black/15"
+                          style={{ backgroundColor: preset.dot }}
+                        />
+                      </button>
+                    </div>
+
+                    {colorEditingOption === opt && (
+                      <div className="px-2 py-1.5 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-1">
+                        {OPTION_COLOR_PRESETS.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            title={c.label}
+                            onClick={() => {
+                              setOptionColor(activeColForCell.id, opt, c.id);
+                              setColorEditingOption(null);
+                            }}
+                            className={`w-4 h-4 rounded-full transition-transform ${
+                              preset.id === c.id ? 'scale-125 ring-2 ring-black/25' : ''
+                            }`}
+                            style={{ backgroundColor: c.dot }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                addOptionToColumn(activeColForCell, newOptionText, true);
+                if (activeColForCell.type === 'dropdown') {
+                  setOpenCellMenu(null);
+                }
+              }}
+              className="mt-2.5 pt-2 border-t border-black/[0.06] flex gap-1.5"
+            >
+              <input
+                value={newOptionText}
+                onChange={(e) => setNewOptionText(e.target.value)}
+                placeholder={
+                  activeColForCell.type === 'multi-select' ? 'Add tag...' : 'New option...'
+                }
+                className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F5F5F7] text-[12.5px] outline-none"
+              />
+              <button
+                type="submit"
+                className="px-3 py-1.5 rounded-xl bg-[#007AFF] text-white text-[12px] font-medium"
+              >
+                Add
+              </button>
+            </form>
 
             {activeColForCell.type === 'multi-select' && (
-              <>
-                <div className="max-h-44 overflow-y-auto space-y-1">
-                  {(activeColForCell.options || []).map((opt) => {
-                    const rawVal = data.values[activeColForCell.id];
-                    const selectedList = Array.isArray(rawVal) ? rawVal : [];
-                    const isSelected = selectedList.includes(opt);
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => {
-                          const nextList = isSelected
-                            ? selectedList.filter((x) => x !== opt)
-                            : [...selectedList, opt];
-                          setCellValue(activeColForCell.id, nextList);
-                        }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-[13px] flex items-center justify-between ${
-                          isSelected
-                            ? 'bg-[#5856D6]/12 text-[#5856D6] font-medium'
-                            : 'hover:bg-black/[0.05] text-[#1D1D1F]'
-                        }`}
-                      >
-                        <span>{opt}</span>
-                        {isSelected && <Check className="w-3.5 h-3.5" />}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    addOptionToColumn(activeColForCell, newOptionText, true);
-                  }}
-                  className="mt-2 pt-2 border-t border-black/[0.06] flex gap-1.5"
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setOpenCellMenu(null)}
+                  className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]"
                 >
-                  <input
-                    value={newOptionText}
-                    onChange={(e) => setNewOptionText(e.target.value)}
-                    placeholder="Add tag..."
-                    className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#F5F5F7] text-[12.5px] outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="px-2.5 py-1.5 rounded-xl bg-[#5856D6] text-white text-[12px] font-medium"
-                  >
-                    Add
-                  </button>
-                </form>
-
-                <div className="mt-2 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setOpenCellMenu(null)}
-                    className="inline-flex items-center gap-1 text-[12px] text-[#6E6E73]"
-                  >
-                    <X className="w-3 h-3" /> Close
-                  </button>
-                </div>
-              </>
+                  <X className="w-3 h-3" /> Close
+                </button>
+              </div>
             )}
           </div>,
           document.body

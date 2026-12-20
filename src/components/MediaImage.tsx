@@ -8,6 +8,7 @@ interface MediaImageProps {
   variant: 'thumbnail' | 'poster' | 'cover';
   className?: string;
   fit?: 'contain' | 'cover';
+  fadedPlaceholder?: boolean;
 }
 
 const GRADIENTS = [
@@ -32,6 +33,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   variant,
   className = '',
   fit = 'contain',
+  fadedPlaceholder = false,
 }) => {
   const [url, setUrl] = useState<string | null>(null);
 
@@ -61,6 +63,29 @@ export const MediaImage: React.FC<MediaImageProps> = ({
           fit === 'contain' ? 'object-contain' : 'object-cover'
         } ${className}`}
       />
+    );
+  }
+
+  if (fadedPlaceholder) {
+    const label =
+      variant === 'poster'
+        ? 'No Poster'
+        : variant === 'thumbnail'
+          ? 'No Thumbnail'
+          : 'No Cover';
+    return (
+      <div
+        className={`w-full h-full bg-gradient-to-b from-black/[0.025] to-black/[0.055] flex flex-col items-center justify-center p-3 text-[#AEAEB2] select-none ${className}`}
+      >
+        {variant === 'poster' ? (
+          <Film className="w-7 h-7 opacity-50" />
+        ) : (
+          <ImageIcon className="w-7 h-7 opacity-50" />
+        )}
+        <span className="mt-2 text-[10.5px] font-semibold uppercase tracking-wider opacity-70 text-center">
+          {label}
+        </span>
+      </div>
     );
   }
 

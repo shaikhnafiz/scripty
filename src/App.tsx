@@ -235,7 +235,14 @@ export function App() {
 
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(async () => {
-      const docxBlob = await generateDocxBlob(updatedDoc, index.settings.englishFont);
+      const spaceMode =
+        nextIndex.spaces.find((sp) => sp.id === updatedDoc.metadata.spaceId)?.displayMode ||
+        nextIndex.settings.defaultDisplayMode;
+      const docxBlob = await generateDocxBlob(
+        updatedDoc,
+        index.settings.englishFont,
+        spaceMode
+      );
       await storageService.saveIndex(nextIndex, nextIndex.settings.backupDebounceMs);
       await storageService.saveScript(
         updatedDoc,

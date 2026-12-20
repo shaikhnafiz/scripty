@@ -13,7 +13,14 @@ import {
   TextRun,
   WidthType,
 } from 'docx';
-import type { InfoCellValue, ScriptBlock, ScriptDocument } from '../../types/scripty';
+import type {
+  CardDisplayMode,
+  InfoCellValue,
+  InfoColumnDef,
+  ScriptBlock,
+  ScriptDocument,
+} from '../../types/scripty';
+import { resolveOptionColor } from '../../utils/optionColors';
 import { storageService } from '../storage/StorageService';
 
 function mapHeading(type: ScriptBlock['type']) {
@@ -46,12 +53,182 @@ function formatInfoValue(val: InfoCellValue | undefined): string {
   return val ?? '';
 }
 
+async function loadImageRunFromMedia(
+  mediaId: string | undefined,
+  maxWidth: number,
+  fixedHeight?: number
+): Promise<ImageRun | null> {
+  if (!mediaId) return null;
+  try {
+    const blob = await storageService.getMediaBlob(mediaId);
+    if (!blob) return null;
+    const buffer = await blob.arrayBuffer();
+    const mime = blob.type.toLowerCase();
+    const imgType = mime.includes('png')
+      ? 'png'
+      : mime.includes('gif')
+        ? 'gif'
+        : 'jpg';
+
+    let natW = 800;
+    let natH = 450;
+    try {
+      const bitmap = await createImageBitmap(blob);
+      natW = bitmap.width || 800;
+      natH = bitmap.height || 450;
+      bitmap.close();
+    } catch {
+      // keep default aspect
+    }
+
+    let width = maxWidth;
+    let height = Math.round((natH / natW) * width);
+
+    if (fixedHeight) {
+      height = fixedHeight;
+      width = Math.round((natW / natH) * height);
+      if (width > maxWidth) {
+        width = maxWidth;
+        height = Math.round((natH / natW) * width);
+      }
+    }
+
+    return new ImageRun({
+      data: buffer,
+      transformation: { width, height },
+      type: imgType,
+    });
+  } catch {
+    return null;
+  }
+}
+
+function buildInfoCellRuns(
+  col: InfoColumnDef,
+  val: InfoCellValue | undefined,
+  fontName: string
+): { runs: TextRun[]; fill?: string } {
+  if (col.type === 'dropdown' && typeof val === 'string' && val) {
+    const preset = resolveOptionColor(col.optionColors?.[val], 'blue');
+    return {
+      runs: [
+        new TextRun({
+          text: val,
+          bold: true,
+          color: preset.docxText,
+          font: fontName,
+          size: 20,
+        }),
+      ],
+      fill: preset.docxFill,
+    };
+  }
+
+  if (col.type === 'multi-select' && Array.isArray(val) && val.length > 0) {
+    const firstPreset = resolveOptionColor(col.optionColors?.[val[0]], 'indigo');
+    return {
+      runs: val.map((item, idx) => {
+        const preset = resolveOptionColor(col.optionColors?.[item], 'indigo');
+        return new TextRun({
+          text: idx < val.length - 1 ? `${item}, ` : item,
+          bold: true,
+          color: preset.docxText,
+          font: fontName,
+          size: 20,
+        });
+      }),
+      fill: firstPreset.docxFill,
+    };
+  }
+
+  return {
+    runs: [
+      new TextRun({
+        text: formatInfoValue(val),
+        font: fontName,
+        size: 20,
+      }),
+    ],
+  };
+}
+
 export async function generateDocxBlob(
   doc: ScriptDocument,
-  primaryFontName = 'Inter'
+  primaryFontName = 'Inter',
+  defaultDisplayMode: CardDisplayMode = 'both'
 ): Promise<Blob> {
   const { metadata, blocks } = doc;
-  const children: (Paragraph | Table)[] = [
+  const displayMode = metadata.displayModeOverride || defaultDisplayMode;
+  const children: (Paragraph | Table)[] = [];
+
+  // Embed Thumbnail & Poster at top of DOCX matching visual display mode
+  if (displayMode !== 'hidden') {
+    if (displayMode === 'both' && (metadata.thumbnailMediaId || metadata.posterMediaId)) {
+      const thumbRun = await loadImageRunFromMedia(metadata.thumbnailMediaId, 380, 210);
+      const posterRun = await loadImageRunFromMedia(metadata.posterMediaId, 160, 210);
+
+      if (thumbRun && posterRun) {
+        const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+        children.push(
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            borders: {
+              top: noBorder,
+              bottom: noBorder,
+              left: noBorder,
+              right: noBorder,
+              insideHorizontal: noBorder,
+              insideVertical: noBorder,
+            },
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({
+                    children: [new Paragraph({ children: [thumbRun] })],
+                  }),
+                  new TableCell({
+                    children: [
+                      new Paragraph({
+                        alignment: AlignmentType.RIGHT,
+                        children: [posterRun],
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          })
+        );
+        children.push(new Paragraph({ spacing: { after: 160 } }));
+      } else if (thumbRun || posterRun) {
+        children.push(
+          new Paragraph({
+            spacing: { after: 160 },
+            children: [thumbRun || posterRun!],
+          })
+        );
+      }
+    } else if (displayMode === 'thumbnail' && metadata.thumbnailMediaId) {
+      const run = await loadImageRunFromMedia(metadata.thumbnailMediaId, 560);
+      if (run) {
+        children.push(new Paragraph({ spacing: { after: 160 }, children: [run] }));
+      }
+    } else if (displayMode === 'poster' && metadata.posterMediaId) {
+      const run = await loadImageRunFromMedia(metadata.posterMediaId, 260);
+      if (run) {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 160 },
+            children: [run],
+          })
+        );
+      }
+    }
+  }
+
+  // Title + Subtle Stats beneath Title
+  children.push(
     new Paragraph({
       heading: HeadingLevel.TITLE,
       children: [
@@ -67,14 +244,14 @@ export async function generateDocxBlob(
       spacing: { after: 220 },
       children: [
         new TextRun({
-          text: `Date: ${metadata.date}  |  Words: ${metadata.wordCount}  |  Pages: ${metadata.pageCount}  |  Est. ${metadata.durationMinutes}m`,
-          color: '6E6E73',
-          size: 20,
+          text: `${metadata.wordCount} words  ·  ${metadata.pageCount} pages  ·  ${metadata.durationMinutes}m  ·  ${metadata.date}`,
+          color: '8E8E93',
+          size: 18,
           font: primaryFontName,
         }),
       ],
-    }),
-  ];
+    })
+  );
 
   for (const block of blocks) {
     if (block.type === 'divider') {
@@ -117,22 +294,13 @@ export async function generateDocxBlob(
               ),
             }),
             new TableRow({
-              children: cols.map(
-                (col) =>
-                  new TableCell({
-                    children: [
-                      new Paragraph({
-                        children: [
-                          new TextRun({
-                            text: formatInfoValue(values[col.id]),
-                            font: primaryFontName,
-                            size: 20,
-                          }),
-                        ],
-                      }),
-                    ],
-                  })
-              ),
+              children: cols.map((col) => {
+                const { runs, fill } = buildInfoCellRuns(col, values[col.id], primaryFontName);
+                return new TableCell({
+                  shading: fill ? { type: ShadingType.CLEAR, fill } : undefined,
+                  children: [new Paragraph({ children: runs })],
+                });
+              }),
             }),
           ],
         })
@@ -191,6 +359,9 @@ export async function generateDocxBlob(
         new Paragraph({
           heading: headingLevel,
           spacing: { before: 200, after: 100 },
+          shading: block.highlightColor
+            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+            : undefined,
           children: [
             new TextRun({
               text: block.content,
@@ -264,37 +435,16 @@ export async function generateDocxBlob(
     }
 
     if (block.type === 'image') {
-      let imageAdded = false;
-      if (block.imageId) {
-        try {
-          const blob = await storageService.getMediaBlob(block.imageId);
-          if (blob) {
-            const buffer = await blob.arrayBuffer();
-            const mime = blob.type.toLowerCase();
-            const imgType = mime.includes('png')
-              ? 'png'
-              : mime.includes('gif')
-                ? 'gif'
-                : 'jpg';
-            children.push(
-              new Paragraph({
-                spacing: { before: 140, after: 60 },
-                children: [
-                  new ImageRun({
-                    data: buffer,
-                    transformation: { width: 460, height: 260 },
-                    type: imgType,
-                  }),
-                ],
-              })
-            );
-            imageAdded = true;
-          }
-        } catch {
-          // Fallback to caption text if unsupported format
-        }
+      const imgRun = await loadImageRunFromMedia(block.imageId, 520);
+      if (imgRun) {
+        children.push(
+          new Paragraph({
+            spacing: { before: 140, after: 60 },
+            children: [imgRun],
+          })
+        );
       }
-      if (!imageAdded || block.imageCaption) {
+      if (!imgRun || block.imageCaption) {
         children.push(
           new Paragraph({
             spacing: { before: 40, after: 120 },
