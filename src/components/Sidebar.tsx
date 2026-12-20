@@ -3,7 +3,6 @@ import {
   FolderPlus,
   HardDrive,
   LayoutDashboard,
-  Layers,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -12,6 +11,7 @@ import {
 import { storageService } from '../services/storage/StorageService';
 import type { NavView, Space } from '../types/scripty';
 import { renderSpaceIcon, SPACE_COLORS, SPACE_ICONS } from '../utils/spaceIcons';
+import { ScriptyLogo } from './ScriptyLogo';
 
 interface SidebarProps {
   activeView: NavView;
@@ -97,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         <div className="flex items-center gap-3 min-w-0" title="Scripty — Local Script Studio">
-          <Layers className="w-7 h-7 text-[#007AFF] shrink-0" />
+          <ScriptyLogo className={collapsed ? 'w-8 h-8' : 'w-9 h-9'} />
           {!collapsed && (
             <div className="truncate">
               <div className="text-[18px] font-bold tracking-tight text-[#1D1D1F] leading-tight">

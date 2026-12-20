@@ -23,6 +23,7 @@ import type {
 } from '../types/scripty';
 import { createId, getInfoValueByColumnName } from '../utils/metrics';
 import { MediaImage } from './MediaImage';
+import { ScriptyLogo } from './ScriptyLogo';
 
 interface DashboardViewProps {
   scripts: ScriptMetadata[];
@@ -328,13 +329,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   return (
     <div className="h-full overflow-y-auto px-8 py-7 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">
-            Dashboard
-          </h1>
-          <p className="text-[15px] text-[#6E6E73] mt-0.5">
-            Modular analytics powered by each Space’s <code className="px-1.5 py-0.5 rounded bg-black/[0.05]">/infotable</code> properties.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <ScriptyLogo className="w-10 h-10" />
+          <div>
+            <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+              Dashboard
+            </h1>
+            <p className="text-[15px] text-[#6E6E73] mt-0.5">
+              Modular analytics powered by each Space’s <code className="px-1.5 py-0.5 rounded bg-black/[0.05]">/infotable</code> properties.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">

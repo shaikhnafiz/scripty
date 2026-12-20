@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookmarkPlus,
@@ -85,6 +85,52 @@ function normalizeDisplayMode(mode?: string): CardDisplayMode {
   if (m === 'hidden' || m === 'hide') return 'hidden';
   return 'both';
 }
+
+interface AutoResizeTextareaProps
+  extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange'> {
+  value: string;
+  onChangeValue: (val: string) => void;
+  resizeKey?: string;
+}
+
+const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
+  value,
+  onChangeValue,
+  resizeKey,
+  className = '',
+  style,
+  ...rest
+}) => {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  const syncHeight = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    syncHeight();
+  }, [value, resizeKey, syncHeight]);
+
+  useEffect(() => {
+    window.addEventListener('resize', syncHeight);
+    return () => window.removeEventListener('resize', syncHeight);
+  }, [syncHeight]);
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(e) => onChangeValue(e.target.value)}
+      style={{ ...style }}
+      className={`w-full resize-none break-words whitespace-normal overflow-visible bg-transparent outline-none pb-0.5 ${className}`}
+      {...rest}
+    />
+  );
+};
 
 function DocxFileIcon() {
   return (
@@ -1048,11 +1094,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             )}
 
             {/* Script Title + Subtle Faded Stats */}
-            <input
+            <AutoResizeTextarea
               value={doc.metadata.title}
-              onChange={(e) => updateMetadata({ title: e.target.value })}
+              onChangeValue={(val) => updateMetadata({ title: val.replace(/\r?\n/g, ' ') })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (doc.blocks[0]) setFocusedBlockId(doc.blocks[0].id);
+                }
+              }}
+              resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}`}
               placeholder="Untitled Script"
-              className="w-full text-[34px] font-bold tracking-tight text-[#1D1D1F] placeholder:text-[#C7C7CC] outline-none bg-transparent"
+              className="text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight text-[#1D1D1F] placeholder:text-[#C7C7CC]"
             />
 
             <div className="mt-1.5 mb-6 pb-4 border-b border-black/[0.06] text-[13px] text-[#AEAEB2] tabular-nums">
@@ -1183,14 +1236,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type.startsWith('heading') && (
-                    <input
+                    <AutoResizeTextarea
                       autoFocus={isFocused}
                       value={block.content}
-                      onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
+                      onChangeValue={(val) =>
+                        handleBlockTextChange(block.id, val.replace(/\r?\n/g, ' '))
+                      }
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                      resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${block.type}`}
                       placeholder={`Heading ${block.type.replace('heading', '')}...`}
                       style={{ color: block.textColor || '#1D1D1F' }}
-                      className={`w-full bg-transparent outline-none font-bold tracking-tight ${
+                      className={`font-bold leading-snug tracking-tight ${
                         block.type === 'heading1'
                           ? 'text-[28px]'
                           : block.type === 'heading2'

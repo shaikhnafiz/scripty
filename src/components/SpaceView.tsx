@@ -76,11 +76,11 @@ function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
   if (typeof val === 'boolean') {
     return (
       <span
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11.5px] font-medium ${
+        className={`inline-flex items-center gap-1 h-6 px-2.5 rounded-[6px] text-xs font-medium ${
           val ? 'bg-[#34C759]/15 text-[#248A3D]' : 'bg-black/[0.05] text-[#6E6E73]'
         }`}
       >
-        {val && <Check className="w-3 h-3" />}
+        {val && <Check className="w-3.5 h-3.5" />}
         {val ? 'Yes' : 'No'}
       </span>
     );
@@ -88,13 +88,13 @@ function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
   if (Array.isArray(val)) {
     if (val.length === 0) return <span className="text-[#AEAEB2]">—</span>;
     return (
-      <div className="flex flex-wrap gap-1">
+      <div className="inline-flex flex-wrap gap-1.5">
         {val.map((item) => {
           const preset = resolveOptionColor(col?.optionColors?.[item], 'indigo');
           return (
             <span
               key={item}
-              className="px-2 py-0.5 rounded-md text-[11.5px] font-medium"
+              className="inline-flex items-center h-6 px-2.5 rounded-[6px] text-xs font-medium"
               style={{ backgroundColor: preset.bg, color: preset.text }}
             >
               {item}
@@ -108,14 +108,18 @@ function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
     const preset = resolveOptionColor(col?.optionColors?.[String(val)], 'blue');
     return (
       <span
-        className="px-2 py-0.5 rounded-md text-[11.5px] font-medium"
+        className="inline-flex items-center h-6 px-2.5 rounded-[6px] text-xs font-medium"
         style={{ backgroundColor: preset.bg, color: preset.text }}
       >
         {val}
       </span>
     );
   }
-  return <span className="text-[12.5px] text-[#3A3A3C]">{val}</span>;
+  return (
+    <span className="inline-flex items-center h-6 px-2.5 rounded-[6px] bg-black/[0.05] text-[#3A3A3C] text-xs font-medium">
+      {val}
+    </span>
+  );
 }
 
 export const SpaceView: React.FC<SpaceViewProps> = ({
@@ -313,12 +317,12 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
       <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 pb-10">
         {/* Space DP + Title Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4 -mt-10 mb-7 relative z-10">
-          <div className="flex items-end gap-4">
+        <div className="mt-5 sm:mt-6 mb-7 flex flex-wrap items-center justify-between gap-4 relative z-10">
+          <div className="flex items-center gap-4">
             <button
               onClick={() => dpInputRef.current?.click()}
               title="Change Space DP"
-              className="relative w-22 h-22 rounded-full bg-white shadow-lg border-4 border-white overflow-hidden group shrink-0 flex items-center justify-center"
+              className="relative -mt-12 w-22 h-22 rounded-full bg-white shadow-lg border-4 border-[#F5F5F7] overflow-hidden group shrink-0 flex items-center justify-center"
             >
               {resolvedDpUrl ? (
                 <img
@@ -334,21 +338,19 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               </div>
             </button>
 
-            <div className="pb-1">
-              <div className="flex items-center gap-3">
-                <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-                  {space.name}
-                </h1>
-                <span className="px-3 py-1 rounded-full text-[13px] font-medium bg-black/[0.06] text-[#6E6E73]">
-                  {scripts.length} scripts
-                </span>
-              </div>
+            <div className="flex flex-wrap items-center gap-3.5">
+              <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+                {space.name}
+              </h1>
+              <span className="inline-flex items-center h-7 px-3 rounded-[8px] text-[13px] font-medium bg-black/[0.06] text-[#6E6E73]">
+                {scripts.length} scripts
+              </span>
             </div>
           </div>
 
           <button
             onClick={() => onCreateScript(space.id)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#007AFF] text-white text-[14.5px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#007AFF] text-white text-[14.5px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
           >
             <Plus className="w-5 h-5" />
             <span>New Script</span>
