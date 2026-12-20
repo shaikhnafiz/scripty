@@ -338,28 +338,24 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               </div>
             </button>
 
-            <div className="flex flex-wrap items-center gap-3.5">
-              <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-                {space.name}
-              </h1>
-              <span className="inline-flex items-center h-7 px-3 rounded-[8px] text-[13px] font-medium bg-black/[0.06] text-[#6E6E73]">
-                {scripts.length} scripts
-              </span>
-            </div>
+            <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+              {space.name}
+            </h1>
           </div>
 
           <button
             onClick={() => onCreateScript(space.id)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#007AFF] text-white text-[14.5px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
           >
-            <Plus className="w-5 h-5" />
+            <Plus className="w-4 h-4" />
             <span>New Script</span>
           </button>
         </div>
 
         {/* View Switcher + Sort + Visual Mode Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-7">
-          <div className="inline-flex items-center p-1 rounded-2xl bg-black/[0.05] border border-black/[0.05]">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-7">
+          <div>
+            <div className="inline-flex items-center p-1 rounded-2xl bg-black/[0.05] border border-black/[0.05]">
             <button
               onClick={() => setViewMode('gallery')}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] font-medium transition-all ${
@@ -393,6 +389,10 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               <Table2 className="w-4 h-4" />
               <span>Table</span>
             </button>
+            </div>
+            <div className="mt-2 pl-1 text-[12.5px] text-[#AEAEB2] font-medium tabular-nums">
+              {scripts.length} {scripts.length === 1 ? 'script' : 'scripts'}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 flex-1 justify-end">
@@ -537,7 +537,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         <div className="flex-1 flex flex-col justify-between p-3.5 bg-white min-w-0">
                           <div className="min-w-0">
                             <div className="flex items-start justify-between gap-1.5">
-                              <h3 className="text-[15px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
+                              <h3 className="text-sm sm:text-[15.5px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
                                 {script.title || 'Untitled Script'}
                               </h3>
                               <button

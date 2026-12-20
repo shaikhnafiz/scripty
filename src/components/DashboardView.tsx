@@ -266,16 +266,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
 
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {list.slice(0, 6).map((sc) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 auto-rows-fr">
+        {list.slice(0, 6).map((sc, idx) => {
           const sp = spaceMap.get(sc.spaceId);
+          const isFeatured = idx === 0 && list.length > 2;
           return (
             <button
               key={sc.id}
               onClick={() => onOpenScript(sc.id)}
-              className="group text-left p-3.5 rounded-2xl bg-[#F9F9FB] hover:bg-white border border-black/[0.06] hover:border-[#007AFF]/30 hover:shadow-sm transition-all flex items-center gap-3.5"
+              className={`group text-left p-3.5 rounded-xl bg-white/85 hover:bg-white border border-black/10 hover:border-[#007AFF]/35 hover:shadow-sm transition-all flex items-center gap-3.5 h-full min-w-0 ${
+                isFeatured ? 'lg:col-span-2' : ''
+              }`}
             >
-              <div className="w-22 h-14 rounded-xl overflow-hidden bg-black/[0.03] shrink-0 border border-black/[0.06] flex items-center justify-center">
+              <div
+                className={`${
+                  isFeatured ? 'w-32 sm:w-40 h-22' : 'w-24 h-16'
+                } rounded-lg overflow-hidden bg-black/[0.03] shrink-0 border border-black/[0.07] flex items-center justify-center`}
+              >
                 <MediaImage
                   mediaId={
                     sc.thumbnailMediaId || sc.posterMediaId || sc.firstInlineImageId
@@ -286,21 +293,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="w-full h-full"
                 />
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[14.5px] font-semibold text-[#1D1D1F] truncate group-hover:text-[#007AFF]">
+              <div className="min-w-0 flex-1 flex flex-col justify-between h-full py-0.5">
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className={`${
+                      isFeatured ? 'text-[16px]' : 'text-[14.5px]'
+                    } font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors`}
+                  >
                     {sc.title || 'Untitled Script'}
                   </span>
-                  <ArrowUpRight className="w-4 h-4 text-[#86868B] opacity-0 group-hover:opacity-100 shrink-0" />
+                  <ArrowUpRight className="w-4 h-4 text-[#86868B] opacity-0 group-hover:opacity-100 shrink-0 mt-0.5" />
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E6E73]">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E6E73] tabular-nums">
                   {sp && (
-                    <span className="px-2 py-0.5 rounded-md bg-black/[0.05] font-medium">
+                    <span className="inline-flex items-center h-5 px-2 rounded-[6px] bg-black/[0.05] text-[#3A3A3C] font-medium">
                       {sp.name}
                     </span>
                   )}
                   <span>{sc.date}</span>
-                  <span>•</span>
+                  <span>·</span>
                   <span>{sc.wordCount}w</span>
                 </div>
               </div>
