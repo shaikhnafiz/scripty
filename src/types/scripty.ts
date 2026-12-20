@@ -1,0 +1,169 @@
+export type CardDisplayMode = 'thumbnail' | 'poster' | 'both' | 'hidden';
+export type SpaceViewMode = 'gallery' | 'calendar' | 'table';
+export type NavView = 'dashboard' | 'space' | 'editor' | 'settings';
+
+export type BlockType =
+  | 'paragraph'
+  | 'heading1'
+  | 'heading2'
+  | 'heading3'
+  | 'heading4'
+  | 'heading5'
+  | 'heading6'
+  | 'toggle'
+  | 'quote'
+  | 'table'
+  | 'infotable'
+  | 'image'
+  | 'divider';
+
+export type InfoColumnType = 'normal' | 'dropdown' | 'multi-select' | 'checkbox';
+
+export interface InfoColumnDef {
+  id: string;
+  name: string;
+  type: InfoColumnType;
+  options?: string[];
+}
+
+export type InfoCellValue = string | string[] | boolean;
+
+export interface InfoTableData {
+  columns: InfoColumnDef[];
+  values: Record<string, InfoCellValue>;
+}
+
+export interface ScriptBlock {
+  id: string;
+  type: BlockType;
+  content: string;
+  label?: string;
+  textColor?: string;
+  highlightColor?: string;
+  collapsed?: boolean;
+  tableData?: string[][];
+  infoTable?: InfoTableData;
+  imageId?: string;
+  imageCaption?: string;
+}
+
+export interface Space {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  coverMediaId?: string;
+  dpMediaId?: string;
+  viewMode: SpaceViewMode;
+  displayMode: CardDisplayMode;
+  sortBy: string; // 'date-desc' | 'date-asc' | 'updated-desc' | 'title-asc' | 'col:<columnName>'
+  createdAt: string;
+}
+
+export interface ScriptMetadata {
+  id: string;
+  spaceId: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  thumbnailMediaId?: string;
+  posterMediaId?: string;
+  firstInlineImageId?: string; // Smart fallback when neither thumbnail nor poster is set
+  displayModeOverride?: CardDisplayMode;
+  infoTable?: InfoTableData;
+  wordCount: number;
+  pageCount: number;
+  durationMinutes: number;
+  createdAt: string;
+  updatedAt: string;
+  docxFileName?: string;
+}
+
+export interface ScriptDocument {
+  metadata: ScriptMetadata;
+  blocks: ScriptBlock[];
+}
+
+export interface TemplateBlockDraft {
+  type: BlockType;
+  content: string;
+  label?: string;
+  textColor?: string;
+  highlightColor?: string;
+  collapsed?: boolean;
+  tableData?: string[][];
+  infoTable?: InfoTableData;
+}
+
+export interface ScriptTemplate {
+  id: string;
+  name: string;
+  keyword: string; // saved with #keyword shortcut (without leading #)
+  blocks: TemplateBlockDraft[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CustomFont {
+  id: string;
+  family: string;
+  fileName: string;
+  mediaId: string;
+  format: 'ttf' | 'otf' | 'woff2';
+  scriptTarget: 'bangla' | 'english';
+  addedAt: string;
+}
+
+export type WidgetKind =
+  | 'breakdown'
+  | 'weekly-activity'
+  | 'monthly-done'
+  | 'checkbox-progress'
+  | 'script-list';
+
+export interface DashboardWidget {
+  id: string;
+  title: string;
+  kind: WidgetKind;
+  spaceId: string; // 'all' or specific space id
+  columnName?: string;
+  matchValue?: string;
+  size: 'sm' | 'md' | 'lg';
+}
+
+export interface FutureCloudSyncHook {
+  enabled: false;
+  provider: 'google-drive' | null;
+  note: string;
+}
+
+export interface AppSettings {
+  mainFolderName?: string;
+  backupFolderName?: string;
+  defaultDisplayMode: CardDisplayMode;
+  writingEffectsEnabled: boolean;
+  banglaFont: string;
+  englishFont: string;
+  customFonts: CustomFont[];
+  dashboardWidgets: DashboardWidget[];
+  backupDebounceMs: number;
+  lastBackupAt?: string;
+  /** Reserved unused hook for future Google Drive sync; intentionally disabled. */
+  futureCloudSync: FutureCloudSyncHook;
+}
+
+export interface MediaAssetRef {
+  id: string;
+  relativePath: string;
+  mimeType: string;
+  fileName: string;
+  createdAt: string;
+}
+
+export interface WorkspaceIndex {
+  version: number;
+  spaces: Space[];
+  scripts: ScriptMetadata[];
+  media: Record<string, MediaAssetRef>;
+  settings: AppSettings;
+  updatedAt: string;
+}

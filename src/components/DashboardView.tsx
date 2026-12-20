@@ -1,0 +1,595 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  BarChart3,
+  Calendar,
+  CheckCircle2,
+  CheckSquare,
+  Flame,
+  ListFilter,
+  Plus,
+  Settings2,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type {
+  DashboardWidget,
+  InfoColumnDef,
+  ScriptMetadata,
+  Space,
+  WidgetKind,
+} from '../types/scripty';
+import { createId, getInfoValueByColumnName } from '../utils/metrics';
+import { MediaImage } from './MediaImage';
+
+interface DashboardViewProps {
+  scripts: ScriptMetadata[];
+  spaces: Space[];
+  widgets: DashboardWidget[];
+  onUpdateWidgets: (widgets: DashboardWidget[]) => void;
+  onOpenScript: (scriptId: string) => void;
+  onNewScript: () => void;
+}
+
+const BAR_COLORS = [
+  'bg-[#007AFF]',
+  'bg-[#5856D6]',
+  'bg-[#34C759]',
+  'bg-[#FF9500]',
+  'bg-[#FF2D55]',
+  'bg-[#AF52DE]',
+];
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  scripts,
+  spaces,
+  widgets,
+  onUpdateWidgets,
+  onOpenScript,
+  onNewScript,
+}) => {
+  const [configuringWidget, setConfiguringWidget] = useState<DashboardWidget | null>(null);
+  const [nowTs] = useState(() => Date.now());
+
+  const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
+
+  const getColumnsForSpace = (spaceId: string): InfoColumnDef[] => {
+    const relevant =
+      spaceId === 'all' ? scripts : scripts.filter((s) => s.spaceId === spaceId);
+    const map = new Map<string, InfoColumnDef>();
+    for (const s of relevant) {
+      if (!s.infoTable) continue;
+      for (const col of s.infoTable.columns) {
+        const key = col.name.trim().toLowerCase();
+        if (!map.has(key)) map.set(key, col);
+      }
+    }
+    return Array.from(map.values());
+  };
+
+  const moveWidget = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= widgets.length) return;
+    const next = [...widgets];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    onUpdateWidgets(next);
+  };
+
+  const removeWidget = (id: string) => {
+    onUpdateWidgets(widgets.filter((w) => w.id !== id));
+  };
+
+  const openAddWidget = () => {
+    const defaultSpace = spaces[0]?.id || 'all';
+    const cols = getColumnsForSpace(defaultSpace);
+    setConfiguringWidget({
+      id: createId('wgt'),
+      title: 'New Analytics Block',
+      kind: 'breakdown',
+      spaceId: defaultSpace,
+      columnName: cols[0]?.name || 'Status',
+      matchValue: '',
+      size: 'md',
+    });
+  };
+
+  const saveConfiguredWidget = () => {
+    if (!configuringWidget) return;
+    const exists = widgets.some((w) => w.id === configuringWidget.id);
+    if (exists) {
+      onUpdateWidgets(
+        widgets.map((w) => (w.id === configuringWidget.id ? configuringWidget : w))
+      );
+    } else {
+      onUpdateWidgets([...widgets, configuringWidget]);
+    }
+    setConfiguringWidget(null);
+  };
+
+  const renderWidgetBody = (widget: DashboardWidget) => {
+    const scopedScripts =
+      widget.spaceId === 'all'
+        ? scripts
+        : scripts.filter((s) => s.spaceId === widget.spaceId);
+
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
+    if (widget.kind === 'weekly-activity') {
+      const count = scopedScripts.filter((s) => {
+        const dTime = new Date(s.date + 'T00:00:00').getTime();
+        const uTime = new Date(s.updatedAt).getTime();
+        return nowTs - dTime <= sevenDaysMs || nowTs - uTime <= sevenDaysMs;
+      }).length;
+      const totalWords = scopedScripts.reduce((acc, s) => acc + s.wordCount, 0);
+
+      return (
+        <div>
+          <div className="flex items-baseline gap-3">
+            <span className="text-[36px] font-bold tracking-tight text-[#1D1D1F] tabular-nums">
+              {count}
+            </span>
+            <span className="text-[14px] text-[#6E6E73]">scripts this week</span>
+          </div>
+          <div className="mt-2 text-[13px] text-[#86868B]">
+            {totalWords.toLocaleString()} total words across {scopedScripts.length} scripts
+          </div>
+        </div>
+      );
+    }
+
+    if (widget.kind === 'monthly-done') {
+      const colName = widget.columnName || 'Status';
+      const targetVal = (widget.matchValue || 'Completed').trim().toLowerCase();
+      const count = scopedScripts.filter((s) => {
+        const in30 =
+          nowTs - new Date(s.updatedAt).getTime() <= thirtyDaysMs ||
+          nowTs - new Date(s.date + 'T00:00:00').getTime() <= thirtyDaysMs;
+        if (!in30) return false;
+        const val = getInfoValueByColumnName(s.infoTable, colName);
+        if (typeof val === 'boolean') return val === true;
+        if (Array.isArray(val)) return val.some((v) => v.toLowerCase() === targetVal);
+        return String(val ?? '').toLowerCase() === targetVal;
+      }).length;
+
+      return (
+        <div>
+          <div className="flex items-baseline gap-3">
+            <span className="text-[36px] font-bold tracking-tight text-[#34C759] tabular-nums">
+              {count}
+            </span>
+            <span className="text-[14px] text-[#6E6E73]">last 30 days</span>
+          </div>
+          <div className="mt-2 text-[13px] text-[#86868B]">
+            Matching <strong>{colName}</strong> = {widget.matchValue || 'Completed'}
+          </div>
+        </div>
+      );
+    }
+
+    if (widget.kind === 'checkbox-progress') {
+      const colName = widget.columnName || 'Uploaded';
+      const checkedCount = scopedScripts.filter(
+        (s) => getInfoValueByColumnName(s.infoTable, colName) === true
+      ).length;
+      const pct = scopedScripts.length
+        ? Math.round((checkedCount / scopedScripts.length) * 100)
+        : 0;
+
+      return (
+        <div>
+          <div className="flex items-baseline justify-between mb-2">
+            <span className="text-[32px] font-bold tracking-tight text-[#007AFF] tabular-nums">
+              {pct}%
+            </span>
+            <span className="text-[13.5px] text-[#6E6E73] tabular-nums">
+              {checkedCount} / {scopedScripts.length} checked
+            </span>
+          </div>
+          <div className="h-2.5 rounded-full bg-[#F2F2F7] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#007AFF] transition-all duration-500"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+      );
+    }
+
+    if (widget.kind === 'breakdown') {
+      const colName = widget.columnName || 'Genre';
+      const counts = new Map<string, number>();
+
+      for (const s of scopedScripts) {
+        const val = getInfoValueByColumnName(s.infoTable, colName);
+        if (val === undefined || val === '') continue;
+        if (Array.isArray(val)) {
+          for (const item of val) {
+            counts.set(item, (counts.get(item) || 0) + 1);
+          }
+        } else if (typeof val === 'boolean') {
+          const label = val ? 'Yes' : 'No';
+          counts.set(label, (counts.get(label) || 0) + 1);
+        } else {
+          counts.set(String(val), (counts.get(String(val)) || 0) + 1);
+        }
+      }
+
+      const entries = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+      const total = entries.reduce((acc, [, c]) => acc + c, 0);
+
+      if (entries.length === 0) {
+        return (
+          <div className="text-[13.5px] text-[#86868B] py-6 text-center">
+            No values recorded for "{colName}" yet.
+          </div>
+        );
+      }
+
+      return (
+        <div className="space-y-3">
+          {entries.map(([label, count], idx) => {
+            const pct = total ? Math.round((count / total) * 100) : 0;
+            return (
+              <div key={label}>
+                <div className="flex items-center justify-between text-[13.5px] mb-1">
+                  <span className="font-medium text-[#1D1D1F]">{label}</span>
+                  <span className="text-[#6E6E73] tabular-nums">
+                    {count} ({pct}%)
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full bg-[#F2F2F7] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${BAR_COLORS[idx % BAR_COLORS.length]} transition-all duration-500`}
+                    style={{ width: `${Math.max(8, pct)}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    let list = [...scopedScripts].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (widget.columnName && widget.matchValue?.trim()) {
+      const target = widget.matchValue.trim().toLowerCase();
+      list = list.filter((s) => {
+        const val = getInfoValueByColumnName(s.infoTable, widget.columnName!);
+        if (Array.isArray(val)) return val.some((v) => v.toLowerCase().includes(target));
+        return String(val ?? '').toLowerCase().includes(target);
+      });
+    }
+
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {list.slice(0, 6).map((sc) => {
+          const sp = spaceMap.get(sc.spaceId);
+          return (
+            <button
+              key={sc.id}
+              onClick={() => onOpenScript(sc.id)}
+              className="group text-left p-3.5 rounded-2xl bg-[#F9F9FB] hover:bg-white border border-black/[0.06] hover:border-[#007AFF]/30 hover:shadow-sm transition-all flex items-center gap-3.5"
+            >
+              <div className="w-22 h-14 rounded-xl overflow-hidden bg-black/[0.03] shrink-0 border border-black/[0.06] flex items-center justify-center">
+                <MediaImage
+                  mediaId={
+                    sc.thumbnailMediaId || sc.posterMediaId || sc.firstInlineImageId
+                  }
+                  alt={sc.title || 'Script'}
+                  variant="thumbnail"
+                  fit="contain"
+                  className="w-full h-full"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[14.5px] font-semibold text-[#1D1D1F] truncate group-hover:text-[#007AFF]">
+                    {sc.title || 'Untitled Script'}
+                  </span>
+                  <ArrowUpRight className="w-4 h-4 text-[#86868B] opacity-0 group-hover:opacity-100 shrink-0" />
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E6E73]">
+                  {sp && (
+                    <span className="px-2 py-0.5 rounded-md bg-black/[0.05] font-medium">
+                      {sp.name}
+                    </span>
+                  )}
+                  <span>{sc.date}</span>
+                  <span>•</span>
+                  <span>{sc.wordCount}w</span>
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const widgetIcon = (kind: WidgetKind) => {
+    switch (kind) {
+      case 'weekly-activity':
+        return <Flame className="w-6 h-6 text-[#FF9500] shrink-0" />;
+      case 'monthly-done':
+        return <CheckCircle2 className="w-6 h-6 text-[#34C759] shrink-0" />;
+      case 'checkbox-progress':
+        return <CheckSquare className="w-6 h-6 text-[#007AFF] shrink-0" />;
+      case 'breakdown':
+        return <BarChart3 className="w-6 h-6 text-[#5856D6] shrink-0" />;
+      case 'script-list':
+        return <Calendar className="w-6 h-6 text-[#007AFF] shrink-0" />;
+    }
+  };
+
+  return (
+    <div className="h-full overflow-y-auto px-8 py-7 max-w-7xl mx-auto">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">
+            Dashboard
+          </h1>
+          <p className="text-[15px] text-[#6E6E73] mt-0.5">
+            Modular analytics powered by each Space’s <code className="px-1.5 py-0.5 rounded bg-black/[0.05]">/infotable</code> properties.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={openAddWidget}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white border border-black/[0.09] hover:border-[#007AFF]/40 text-[#1D1D1F] text-[14px] font-semibold shadow-xs transition-all"
+          >
+            <Plus className="w-4 h-4 text-[#007AFF]" />
+            <span>Add Widget</span>
+          </button>
+
+          <button
+            onClick={onNewScript}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Script</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {widgets.map((widget, idx) => {
+          const spanClass =
+            widget.size === 'lg'
+              ? 'lg:col-span-12'
+              : widget.size === 'md'
+                ? 'lg:col-span-6'
+                : 'lg:col-span-4';
+
+          const sourceName =
+            widget.spaceId === 'all'
+              ? 'All Spaces'
+              : spaceMap.get(widget.spaceId)?.name || 'Space';
+
+          return (
+            <div key={widget.id} className={`apple-card rounded-3xl p-6 flex flex-col ${spanClass}`}>
+              <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  {widgetIcon(widget.kind)}
+                  <div className="min-w-0">
+                    <h2 className="text-[16.5px] font-semibold text-[#1D1D1F] truncate">
+                      {widget.title}
+                    </h2>
+                    <div className="text-[12.5px] text-[#86868B] truncate">
+                      Source: {sourceName}
+                      {widget.columnName ? ` · ${widget.columnName}` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => moveWidget(idx, -1)}
+                    disabled={idx === 0}
+                    title="Move earlier"
+                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
+                  >
+                    <ArrowUp className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => moveWidget(idx, 1)}
+                    disabled={idx === widgets.length - 1}
+                    title="Move later"
+                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setConfiguringWidget({ ...widget })}
+                    title="Configure data source"
+                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#007AFF] hover:bg-black/[0.05]"
+                  >
+                    <Settings2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => removeWidget(widget.id)}
+                    title="Remove widget"
+                    className="p-1.5 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1">{renderWidgetBody(widget)}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {configuringWidget && (
+        <div className="fixed inset-0 bg-black/25 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl border border-black/[0.08] animate-fade-up">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2.5">
+                <ListFilter className="w-5 h-5 text-[#007AFF]" />
+                <h3 className="text-[19px] font-bold text-[#1D1D1F]">
+                  Configure Dashboard Widget
+                </h3>
+              </div>
+              <button
+                onClick={() => setConfiguringWidget(null)}
+                className="p-1.5 rounded-full hover:bg-black/[0.06] text-[#6E6E73]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-[14px]">
+              <div>
+                <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                  Widget Title
+                </label>
+                <input
+                  value={configuringWidget.title}
+                  onChange={(e) =>
+                    setConfiguringWidget({ ...configuringWidget, title: e.target.value })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F5F7] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                    Widget Type
+                  </label>
+                  <select
+                    value={configuringWidget.kind}
+                    onChange={(e) =>
+                      setConfiguringWidget({
+                        ...configuringWidget,
+                        kind: e.target.value as WidgetKind,
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                  >
+                    <option value="breakdown">Column Breakdown Chart</option>
+                    <option value="weekly-activity">7-Day Activity Count</option>
+                    <option value="monthly-done">30-Day Completion Count</option>
+                    <option value="checkbox-progress">Checkbox Progress %</option>
+                    <option value="script-list">Filtered Script List</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                    Width Size
+                  </label>
+                  <select
+                    value={configuringWidget.size}
+                    onChange={(e) =>
+                      setConfiguringWidget({
+                        ...configuringWidget,
+                        size: e.target.value as DashboardWidget['size'],
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                  >
+                    <option value="sm">Compact (1/3)</option>
+                    <option value="md">Half Width (1/2)</option>
+                    <option value="lg">Full Width</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                    Data Source (Space)
+                  </label>
+                  <select
+                    value={configuringWidget.spaceId}
+                    onChange={(e) =>
+                      setConfiguringWidget({
+                        ...configuringWidget,
+                        spaceId: e.target.value,
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                  >
+                    <option value="all">All Spaces</option>
+                    {spaces.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        {sp.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {configuringWidget.kind !== 'weekly-activity' && (
+                  <div>
+                    <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                      /infotable Column
+                    </label>
+                    <select
+                      value={configuringWidget.columnName || ''}
+                      onChange={(e) =>
+                        setConfiguringWidget({
+                          ...configuringWidget,
+                          columnName: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                    >
+                      <option value="">Any / None</option>
+                      {getColumnsForSpace(configuringWidget.spaceId).map((col) => (
+                        <option key={col.id} value={col.name}>
+                          {col.name} ({col.type})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {(configuringWidget.kind === 'monthly-done' ||
+                configuringWidget.kind === 'script-list') && (
+                <div>
+                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                    Match Value (Optional filter)
+                  </label>
+                  <input
+                    value={configuringWidget.matchValue || ''}
+                    onChange={(e) =>
+                      setConfiguringWidget({
+                        ...configuringWidget,
+                        matchValue: e.target.value,
+                      })
+                    }
+                    placeholder="e.g. Completed, Thriller, YouTube..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F5F7] outline-none"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2.5">
+              <button
+                onClick={() => setConfiguringWidget(null)}
+                className="px-4 py-2 rounded-xl text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveConfiguredWidget}
+                className="px-5 py-2 rounded-xl bg-[#007AFF] text-white text-[14px] font-semibold hover:bg-[#0066D6]"
+              >
+                Save Widget
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

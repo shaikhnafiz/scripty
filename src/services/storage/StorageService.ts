@@ -1,0 +1,196 @@
+import type { ScriptDocument, ScriptTemplate, WorkspaceIndex } from '../../types/scripty';
+import { FileSystemAdapter } from './FileSystemAdapter';
+import { IndexedDbAdapter } from './IndexedDbAdapter';
+import type { FolderConnectionStatus } from './StorageAdapter';
+
+/**
+ * Unified StorageService that persists immediately to IndexedDB (zero-lag local store),
+ * syncs to the selected Main Folder via File System Access API when connected,
+ * and runs debounced auto-mirroring to the Backup Folder.
+ */
+class StorageService {
+  private idb = new IndexedDbAdapter();
+  private fs = new FileSystemAdapter();
+  private backupTimer: ReturnType<typeof setTimeout> | null = null;
+  private mediaUrlCache = new Map<string, string>();
+  private docxCache = new Map<string, Blob>();
+  private onBackupComplete?: (timestamp: string) => void;
+
+  async init(): Promise<void> {
+    await this.idb.init();
+  }
+
+  setOnBackupComplete(cb: (timestamp: string) => void): void {
+    this.onBackupComplete = cb;
+  }
+
+  getStatus(): FolderConnectionStatus {
+    const fsStatus = this.fs.getStatus();
+    return fsStatus;
+  }
+
+  async pickMainFolder(): Promise<string | null> {
+    const name = await this.fs.pickMainFolder();
+    if (name) {
+      // Sync current workspace data into newly selected Main Folder
+      const index = await this.loadIndex();
+      const templates = await this.loadTemplates();
+      if (index) await this.fs.saveIndex(index);
+      if (templates) await this.fs.saveTemplates(templates);
+      if (index) {
+        for (const meta of index.scripts) {
+          const doc = await this.idb.loadScript(meta.id);
+          if (doc) await this.fs.saveScript(doc, this.docxCache.get(meta.id));
+        }
+      }
+    }
+    return name;
+  }
+
+  async pickBackupFolder(): Promise<string | null> {
+    const name = await this.fs.pickBackupFolder();
+    if (name) {
+      await this.runBackupNow();
+    }
+    return name;
+  }
+
+  async loadIndex(): Promise<WorkspaceIndex | null> {
+    if (this.fs.hasMainFolder) {
+      const fromFs = await this.fs.loadIndex();
+      if (fromFs) {
+        await this.idb.saveIndex(fromFs);
+        return fromFs;
+      }
+    }
+    return this.idb.loadIndex();
+  }
+
+  async saveIndex(index: WorkspaceIndex, debounceMs = 1200): Promise<void> {
+    await this.idb.saveIndex(index);
+    if (this.fs.hasMainFolder) {
+      await this.fs.saveIndex(index);
+    }
+    this.scheduleBackup(debounceMs);
+  }
+
+  async loadScript(scriptId: string): Promise<ScriptDocument | null> {
+    if (this.fs.hasMainFolder) {
+      const fromFs = await this.fs.loadScript(scriptId);
+      if (fromFs) {
+        await this.idb.saveScript(fromFs);
+        return fromFs;
+      }
+    }
+    return this.idb.loadScript(scriptId);
+  }
+
+  async saveScript(doc: ScriptDocument, docxBlob?: Blob, debounceMs = 1200): Promise<void> {
+    if (docxBlob) {
+      this.docxCache.set(doc.metadata.id, docxBlob);
+    }
+    await this.idb.saveScript(doc, docxBlob);
+    if (this.fs.hasMainFolder) {
+      await this.fs.saveScript(doc, docxBlob);
+    }
+    this.scheduleBackup(debounceMs);
+  }
+
+  async deleteScript(scriptId: string): Promise<void> {
+    this.docxCache.delete(scriptId);
+    await this.idb.deleteScript(scriptId);
+    if (this.fs.hasMainFolder) {
+      await this.fs.deleteScript(scriptId);
+    }
+    this.scheduleBackup(1200);
+  }
+
+  async loadTemplates(): Promise<ScriptTemplate[] | null> {
+    if (this.fs.hasMainFolder) {
+      const fromFs = await this.fs.loadTemplates();
+      if (fromFs) {
+        await this.idb.saveTemplates(fromFs);
+        return fromFs;
+      }
+    }
+    return this.idb.loadTemplates();
+  }
+
+  async saveTemplates(templates: ScriptTemplate[], debounceMs = 1200): Promise<void> {
+    await this.idb.saveTemplates(templates);
+    if (this.fs.hasMainFolder) {
+      await this.fs.saveTemplates(templates);
+    }
+    this.scheduleBackup(debounceMs);
+  }
+
+  async saveMedia(mediaId: string, blob: Blob, relativePath: string): Promise<string> {
+    await this.idb.saveMedia(mediaId, blob, relativePath);
+    if (this.fs.hasMainFolder) {
+      await this.fs.saveMedia(mediaId, blob, relativePath);
+    }
+    const existing = this.mediaUrlCache.get(mediaId);
+    if (existing) URL.revokeObjectURL(existing);
+    const url = URL.createObjectURL(blob);
+    this.mediaUrlCache.set(mediaId, url);
+    return url;
+  }
+
+  async getMediaUrl(mediaId?: string): Promise<string | null> {
+    if (!mediaId) return null;
+    const cached = this.mediaUrlCache.get(mediaId);
+    if (cached) return cached;
+    const blob = await this.idb.loadMediaBlob(mediaId);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    this.mediaUrlCache.set(mediaId, url);
+    return url;
+  }
+
+  async getMediaBlob(mediaId?: string): Promise<Blob | null> {
+    if (!mediaId) return null;
+    return this.idb.loadMediaBlob(mediaId);
+  }
+
+  async saveFontFile(fontId: string, blob: Blob, fileName: string): Promise<ArrayBuffer> {
+    await this.idb.saveFontFile(fontId, blob, fileName);
+    if (this.fs.hasMainFolder) {
+      await this.fs.saveFontFile(fontId, blob, fileName);
+    }
+    return blob.arrayBuffer();
+  }
+
+  async loadFontBuffer(fontId: string): Promise<ArrayBuffer | null> {
+    return this.idb.loadFontBuffer(fontId);
+  }
+
+  scheduleBackup(debounceMs = 1200): void {
+    if (this.backupTimer) clearTimeout(this.backupTimer);
+    this.backupTimer = setTimeout(() => {
+      void this.runBackupNow();
+    }, debounceMs);
+  }
+
+  async runBackupNow(): Promise<string | null> {
+    const index = await this.idb.loadIndex();
+    const templates = (await this.idb.loadTemplates()) ?? [];
+    if (!index) return null;
+
+    let timestamp: string | null = await this.idb.runBackupNow();
+    if (this.fs.hasBackupFolder) {
+      const scripts: ScriptDocument[] = [];
+      for (const meta of index.scripts) {
+        const doc = await this.idb.loadScript(meta.id);
+        if (doc) scripts.push(doc);
+      }
+      timestamp = await this.fs.mirrorFilesToBackup(index, templates, scripts, this.docxCache);
+    }
+
+    if (timestamp && this.onBackupComplete) {
+      this.onBackupComplete(timestamp);
+    }
+    return timestamp;
+  }
+}
+
+export const storageService = new StorageService();

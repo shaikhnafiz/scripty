@@ -1,0 +1,338 @@
+import React, { useRef, useState } from 'react';
+import {
+  CloudOff,
+  FolderOpen,
+  HardDrive,
+  RefreshCw,
+  ShieldCheck,
+  Type,
+  Upload,
+  X,
+} from 'lucide-react';
+import { BUILTIN_BANGLA_FONTS, BUILTIN_ENGLISH_FONTS } from '../data/seedData';
+import { buildDualFontStack, registerFontBuffer } from '../services/fonts/fontLoader';
+import type { FolderConnectionStatus } from '../services/storage/StorageAdapter';
+import { storageService } from '../services/storage/StorageService';
+import type { AppSettings, CustomFont } from '../types/scripty';
+import { createId } from '../utils/metrics';
+
+interface SettingsViewProps {
+  settings: AppSettings;
+  folderStatus: FolderConnectionStatus;
+  onUpdateSettings: (next: AppSettings) => void;
+  onPickMainFolder: () => Promise<void>;
+  onPickBackupFolder: () => Promise<void>;
+  onRunBackupNow: () => Promise<void>;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  settings,
+  folderStatus,
+  onUpdateSettings,
+  onPickMainFolder,
+  onPickBackupFolder,
+  onRunBackupNow,
+}) => {
+  const [backingUp, setBackingUp] = useState(false);
+  const banglaFontInputRef = useRef<HTMLInputElement>(null);
+  const englishFontInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFontUpload = async (file: File, scriptTarget: 'bangla' | 'english') => {
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    if (ext !== 'ttf' && ext !== 'otf' && ext !== 'woff2') return;
+
+    const fontId = createId('font');
+    const family = file.name.replace(/\.(ttf|otf|woff2)$/i, '').replace(/[_-]+/g, ' ');
+    const buffer = await storageService.saveFontFile(fontId, file, file.name);
+    await registerFontBuffer(family, buffer, scriptTarget);
+
+    const newFont: CustomFont = {
+      id: fontId,
+      family,
+      fileName: file.name,
+      mediaId: fontId,
+      format: ext,
+      scriptTarget,
+      addedAt: new Date().toISOString(),
+    };
+
+    onUpdateSettings({
+      ...settings,
+      customFonts: [...settings.customFonts, newFont],
+      banglaFont: scriptTarget === 'bangla' ? family : settings.banglaFont,
+      englishFont: scriptTarget === 'english' ? family : settings.englishFont,
+    });
+  };
+
+  const removeCustomFont = (fontId: string) => {
+    onUpdateSettings({
+      ...settings,
+      customFonts: settings.customFonts.filter((f) => f.id !== fontId),
+    });
+  };
+
+  const banglaCustom = settings.customFonts.filter((f) => f.scriptTarget === 'bangla');
+  const englishCustom = settings.customFonts.filter((f) => f.scriptTarget === 'english');
+  const previewStack = buildDualFontStack(settings.englishFont, settings.banglaFont);
+
+  return (
+    <div className="h-full overflow-y-auto px-8 py-8 max-w-5xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
+        <p className="text-[15px] text-[#6E6E73] mt-0.5">
+          Manage local workspace folders, debounced auto-backup, and separate Bangla & English typography.
+        </p>
+      </div>
+
+      {/* Local-First Storage & Backup Folders */}
+      <section className="apple-card rounded-3xl p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <HardDrive className="w-6 h-6 text-[#007AFF] shrink-0" />
+            <div>
+              <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
+                Local Folders & Debounced Backup
+              </h2>
+              <p className="text-[13.5px] text-[#6E6E73]">
+                Browser File System Access API with IndexedDB fallback (Tauri v2 migration-ready).
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={async () => {
+              setBackingUp(true);
+              await onRunBackupNow();
+              setBackingUp(false);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E5E5EA] text-[13.5px] font-medium text-[#1D1D1F] transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 ${backingUp ? 'animate-spin' : ''}`} />
+            <span>Mirror Backup Now</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 rounded-2xl bg-[#F9F9FB] border border-black/[0.06] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+                Main Folder
+              </div>
+              <div className="text-[15px] font-semibold text-[#1D1D1F] truncate mt-0.5">
+                {folderStatus.mainFolderName || settings.mainFolderName || 'Browser IndexedDB (Default)'}
+              </div>
+              <div className="text-[12px] text-[#6E6E73] mt-0.5">
+                Stores spaces, covers, DPs, scripts (.json + .docx), templates, media & fonts
+              </div>
+            </div>
+            <button
+              onClick={onPickMainFolder}
+              disabled={!folderStatus.fsSupported}
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#007AFF] disabled:opacity-40 text-white text-[13.5px] font-medium hover:bg-[#0066D6]"
+            >
+              <FolderOpen className="w-4 h-4" />
+              <span>Select</span>
+            </button>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-[#F9F9FB] border border-black/[0.06] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+                Backup Folder (Auto-Mirror)
+              </div>
+              <div className="text-[15px] font-semibold text-[#1D1D1F] truncate mt-0.5">
+                {folderStatus.backupFolderName || settings.backupFolderName || 'Not connected'}
+              </div>
+              <div className="text-[12px] text-[#6E6E73] mt-0.5">
+                {settings.lastBackupAt
+                  ? `Last mirrored: ${new Date(settings.lastBackupAt).toLocaleTimeString()}`
+                  : `Debounced (${settings.backupDebounceMs}ms) auto-mirror on save`}
+              </div>
+            </div>
+            <button
+              onClick={onPickBackupFolder}
+              disabled={!folderStatus.fsSupported}
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[13.5px] font-medium hover:bg-[#F5F5F7]"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#34C759]" />
+              <span>Select</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Clean Disabled Future Google Drive Hook */}
+        <div className="p-4 rounded-2xl bg-black/[0.025] border border-dashed border-black/[0.1] flex items-center justify-between gap-3 text-[13.5px] text-[#6E6E73]">
+          <div className="flex items-center gap-2.5">
+            <CloudOff className="w-4 h-4 text-[#86868B]" />
+            <span>
+              <strong className="text-[#3A3A3C]">Google Drive Sync:</strong> Disabled in local-first prototype (reserved future hook).
+            </span>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full bg-black/[0.05] text-[11.5px] font-medium">
+            Future Hook
+          </span>
+        </div>
+      </section>
+
+      {/* Dual Font Settings: Separate Bangla & English */}
+      <section className="apple-card rounded-3xl p-6 space-y-6">
+        <div className="flex items-center gap-3">
+          <Type className="w-6 h-6 text-[#FF9500] shrink-0" />
+          <div>
+            <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
+              Dual Typography (Separate Bangla & English Fonts)
+            </h2>
+            <p className="text-[13.5px] text-[#6E6E73]">
+              Bengali characters automatically use your Bangla font while Latin text uses your English font.
+            </p>
+          </div>
+        </div>
+
+        <input
+          ref={banglaFontInputRef}
+          type="file"
+          accept=".ttf,.otf,.woff2"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleFontUpload(f, 'bangla');
+            e.target.value = '';
+          }}
+        />
+        <input
+          ref={englishFontInputRef}
+          type="file"
+          accept=".ttf,.otf,.woff2"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleFontUpload(f, 'english');
+            e.target.value = '';
+          }}
+        />
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Bangla Font Column */}
+          <div className="p-4 rounded-2xl bg-[#F9F9FB] border border-black/[0.06] space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[13px] font-semibold uppercase tracking-wider text-[#5856D6]">
+                Bangla Font (বাংলা)
+              </label>
+              <button
+                onClick={() => banglaFontInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-black/[0.08] hover:border-[#5856D6]/40 text-[12.5px] font-medium text-[#1D1D1F]"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#5856D6]" />
+                <span>Load .ttf/.otf/.woff2</span>
+              </button>
+            </div>
+
+            <select
+              value={settings.banglaFont}
+              onChange={(e) => onUpdateSettings({ ...settings, banglaFont: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/[0.08] text-[14px] outline-none"
+            >
+              {BUILTIN_BANGLA_FONTS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+              {banglaCustom.map((f) => (
+                <option key={f.id} value={f.family}>
+                  {f.family} (Local .{f.format})
+                </option>
+              ))}
+            </select>
+
+            {banglaCustom.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {banglaCustom.map((f) => (
+                  <span
+                    key={f.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-black/[0.08] text-[12px]"
+                  >
+                    {f.family}
+                    <button
+                      onClick={() => removeCustomFont(f.id)}
+                      className="text-[#86868B] hover:text-[#FF3B30]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* English Font Column */}
+          <div className="p-4 rounded-2xl bg-[#F9F9FB] border border-black/[0.06] space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-[13px] font-semibold uppercase tracking-wider text-[#007AFF]">
+                English Font (Latin)
+              </label>
+              <button
+                onClick={() => englishFontInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-black/[0.08] hover:border-[#007AFF]/40 text-[12.5px] font-medium text-[#1D1D1F]"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#007AFF]" />
+                <span>Load .ttf/.otf/.woff2</span>
+              </button>
+            </div>
+
+            <select
+              value={settings.englishFont}
+              onChange={(e) => onUpdateSettings({ ...settings, englishFont: e.target.value })}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-black/[0.08] text-[14px] outline-none"
+            >
+              {BUILTIN_ENGLISH_FONTS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+              {englishCustom.map((f) => (
+                <option key={f.id} value={f.family}>
+                  {f.family} (Local .{f.format})
+                </option>
+              ))}
+            </select>
+
+            {englishCustom.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {englishCustom.map((f) => (
+                  <span
+                    key={f.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-black/[0.08] text-[12px]"
+                  >
+                    {f.family}
+                    <button
+                      onClick={() => removeCustomFont(f.id)}
+                      className="text-[#86868B] hover:text-[#FF3B30]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Live Bilingual Preview */}
+        <div
+          className="p-5 rounded-2xl bg-white border border-black/[0.08] space-y-1.5"
+          style={{ fontFamily: previewStack }}
+        >
+          <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#86868B]">
+            Live Dual-Font Preview
+          </div>
+          <div className="text-[18px] font-semibold text-[#1D1D1F]">
+            Shutter Island (2010) — রহস্যময় টাইম লুপ এবং সম্পূর্ণ গল্প ব্যাখ্যা
+          </div>
+          <div className="text-[15px] text-[#3A3A3C]">
+            Every English word uses <strong>{settings.englishFont}</strong>, এবং প্রতিটি বাংলা শব্দ স্বয়ংক্রিয়ভাবে <strong>{settings.banglaFont}</strong> ফন্টে দেখাবে।
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
