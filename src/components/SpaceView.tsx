@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  BookOpen,
   Calendar as CalendarIcon,
   Camera,
   Check,
+  Clock,
   Columns2,
   EyeOff,
+  FileText,
   Image as ImageIcon,
   LayoutGrid,
+  MoveVertical,
   Plus,
   RectangleVertical,
   Search,
@@ -26,7 +30,7 @@ import type {
 import {
   createId,
   formatDateHeading,
-  formatDuration,
+  formatFullDuration,
   getInfoValueByColumnName,
 } from '../utils/metrics';
 import { resolveOptionColor } from '../utils/optionColors';
@@ -134,9 +138,12 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [dpUrl, setDpUrl] = useState<string | null>(null);
   const [timelineGroupBy, setTimelineGroupBy] = useState<TimelineGroupBy>('date');
+  const [repositioningCover, setRepositioningCover] = useState(false);
+  const [draftCoverY, setDraftCoverY] = useState<number>(space.coverPositionY ?? 50);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
   const dpInputRef = useRef<HTMLInputElement>(null);
+  const coverContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -293,10 +300,43 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
         }}
       />
 
-      {/* Tall Space Cover Photo Banner (reveals more artwork) */}
-      <div className="relative h-64 sm:h-72 w-full overflow-hidden group border-b border-black/[0.06]">
+      {/* Tall Space Cover Photo Banner (with Reposition Cover support) */}
+      <div
+        ref={coverContainerRef}
+        onMouseDown={(e) => {
+          if (!repositioningCover || !resolvedCoverUrl) return;
+          e.preventDefault();
+          const startClientY = e.clientY;
+          const startPos = draftCoverY;
+          const boxHeight = coverContainerRef.current?.clientHeight || 280;
+
+          const onMove = (moveEvent: MouseEvent) => {
+            const deltaY = moveEvent.clientY - startClientY;
+            const deltaPct = (deltaY / boxHeight) * 100;
+            const nextPos = Math.max(0, Math.min(100, Math.round(startPos - deltaPct)));
+            setDraftCoverY(nextPos);
+          };
+          const onUp = () => {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+          };
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        }}
+        className={`relative h-64 sm:h-72 w-full overflow-hidden group border-b border-black/[0.06] ${
+          repositioningCover ? 'cursor-ns-resize select-none' : ''
+        }`}
+      >
         {resolvedCoverUrl ? (
-          <img src={resolvedCoverUrl} alt={space.name} className="w-full h-full object-cover" />
+          <img
+            src={resolvedCoverUrl}
+            alt={space.name}
+            draggable={false}
+            style={{
+              objectPosition: `50% ${repositioningCover ? draftCoverY : (space.coverPositionY ?? 50)}%`,
+            }}
+            className="w-full h-full object-cover"
+          />
         ) : (
           <div
             className="w-full h-full"
@@ -306,13 +346,56 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
           />
         )}
 
-        <button
-          onClick={() => coverInputRef.current?.click()}
-          className="absolute top-4 right-5 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-black/50 backdrop-blur-md text-white text-[13px] font-medium opacity-80 group-hover:opacity-100 hover:bg-black/70 transition-all shadow-sm"
-        >
-          <Camera className="w-4 h-4" />
-          <span>{resolvedCoverUrl ? 'Change Cover' : 'Add Cover Photo'}</span>
-        </button>
+        {repositioningCover ? (
+          <div className="absolute top-4 right-5 flex items-center gap-2 px-3 py-1.5 rounded-[10px] bg-black/65 backdrop-blur-md text-white text-[13px] font-medium shadow-md">
+            <MoveVertical className="w-4 h-4 opacity-85" />
+            <span>Drag vertically</span>
+            <button
+              type="button"
+              onClick={() => {
+                onUpdateSpace({ ...space, coverPositionY: draftCoverY });
+                setRepositioningCover(false);
+              }}
+              className="ml-2 px-2.5 py-1 rounded-[7px] bg-[#007AFF] hover:bg-[#0066D6] text-white text-[12px] font-semibold"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftCoverY(space.coverPositionY ?? 50);
+                setRepositioningCover(false);
+              }}
+              className="px-2 py-1 rounded-[7px] bg-white/15 hover:bg-white/25 text-white text-[12px]"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <div className="absolute top-4 right-5 flex items-center gap-2 opacity-85 group-hover:opacity-100 transition-opacity">
+            {resolvedCoverUrl && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftCoverY(space.coverPositionY ?? 50);
+                  setRepositioningCover(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[9px] bg-black/50 backdrop-blur-md text-white text-[13px] font-medium hover:bg-black/70 transition-all shadow-sm"
+              >
+                <MoveVertical className="w-4 h-4" />
+                <span>Reposition Cover</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => coverInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[9px] bg-black/50 backdrop-blur-md text-white text-[13px] font-medium hover:bg-black/70 transition-all shadow-sm"
+            >
+              <Camera className="w-4 h-4" />
+              <span>{resolvedCoverUrl ? 'Change Cover' : 'Add Cover Photo'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-10 pb-10">
@@ -345,74 +428,74 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
           <button
             onClick={() => onCreateScript(space.id)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[9px] bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>New Script</span>
           </button>
         </div>
 
-        {/* View Switcher + Sort + Visual Mode Controls */}
+        {/* Consistent Toolbar Row (uniform h-10 height, rounded-[10px] controls, gap-2.5) */}
         <div className="flex flex-wrap items-start justify-between gap-3 mb-7">
           <div>
-            <div className="inline-flex items-center p-1 rounded-2xl bg-black/[0.05] border border-black/[0.05]">
-            <button
-              onClick={() => setViewMode('gallery')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] font-medium transition-all ${
-                space.viewMode === 'gallery'
-                  ? 'bg-white text-[#1D1D1F] shadow-sm'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-              }`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-              <span>Gallery</span>
-            </button>
-            <button
-              onClick={() => setViewMode('calendar')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] font-medium transition-all ${
-                space.viewMode === 'calendar'
-                  ? 'bg-white text-[#1D1D1F] shadow-sm'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-              }`}
-            >
-              <CalendarIcon className="w-4 h-4" />
-              <span>Calendar</span>
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] font-medium transition-all ${
-                space.viewMode === 'table'
-                  ? 'bg-white text-[#1D1D1F] shadow-sm'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-              }`}
-            >
-              <Table2 className="w-4 h-4" />
-              <span>Table</span>
-            </button>
+            <div className="inline-flex items-center h-10 p-1 rounded-[10px] bg-black/[0.05] border border-black/[0.05] gap-1">
+              <button
+                onClick={() => setViewMode('gallery')}
+                className={`inline-flex items-center gap-2 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
+                  space.viewMode === 'gallery'
+                    ? 'bg-white text-[#1D1D1F] shadow-sm'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+                <span>Gallery</span>
+              </button>
+              <button
+                onClick={() => setViewMode('calendar')}
+                className={`inline-flex items-center gap-2 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
+                  space.viewMode === 'calendar'
+                    ? 'bg-white text-[#1D1D1F] shadow-sm'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <CalendarIcon className="w-4 h-4" />
+                <span>Calendar</span>
+              </button>
+              <button
+                onClick={() => setViewMode('table')}
+                className={`inline-flex items-center gap-2 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
+                  space.viewMode === 'table'
+                    ? 'bg-white text-[#1D1D1F] shadow-sm'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                <Table2 className="w-4 h-4" />
+                <span>Table</span>
+              </button>
             </div>
             <div className="mt-2 pl-1 text-[12.5px] text-[#AEAEB2] font-medium tabular-nums">
               {scripts.length} {scripts.length === 1 ? 'script' : 'scripts'}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 flex-1 justify-end">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
             <div className="relative min-w-[200px] max-w-xs flex-1">
-              <Search className="w-4 h-4 text-[#86868B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#86868B] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search in ${space.name}...`}
-                className="w-full pl-10 pr-3.5 py-2 rounded-2xl bg-white/95 border border-black/[0.08] text-[14px] outline-none focus:border-[#007AFF]/50"
+                className="w-full h-10 pl-9 pr-3.5 rounded-[10px] bg-white/95 border border-black/[0.08] text-[13.5px] outline-none focus:border-[#007AFF]/50"
               />
             </div>
 
             {space.viewMode !== 'calendar' && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/95 border border-black/[0.08]">
+              <div className="inline-flex items-center gap-2 h-10 px-3 rounded-[10px] bg-white/95 border border-black/[0.08]">
                 <ArrowUpDown className="w-4 h-4 text-[#6E6E73]" />
                 <select
                   value={space.sortBy || 'date-desc'}
                   onChange={(e) => onUpdateSpace({ ...space, sortBy: e.target.value })}
-                  className="text-[13.5px] text-[#1D1D1F] bg-transparent outline-none"
+                  className="text-[13.5px] font-medium text-[#1D1D1F] bg-transparent outline-none"
                 >
                   <option value="date-desc">Date (Newest)</option>
                   <option value="date-asc">Date (Oldest)</option>
@@ -428,7 +511,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             )}
 
             {space.viewMode === 'gallery' && (
-              <div className="inline-flex items-center p-1 rounded-2xl bg-black/[0.05] border border-black/[0.05]">
+              <div className="inline-flex items-center h-10 p-1 rounded-[10px] bg-black/[0.05] border border-black/[0.05] gap-1">
                 {(
                   [
                     { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
@@ -440,7 +523,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   <button
                     key={id}
                     onClick={() => setDisplayMode(id)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] font-medium transition-all ${
+                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
                       space.displayMode === id
                         ? 'bg-white text-[#1D1D1F] shadow-sm'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -454,7 +537,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             )}
 
             {space.viewMode === 'calendar' && (
-              <div className="inline-flex items-center p-1 rounded-2xl bg-black/[0.05] border border-black/[0.05]">
+              <div className="inline-flex items-center h-10 p-1 rounded-[10px] bg-black/[0.05] border border-black/[0.05] gap-1">
                 {(
                   [
                     { id: 'date', label: 'Date' },
@@ -465,7 +548,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   <button
                     key={tab.id}
                     onClick={() => setTimelineGroupBy(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-xl text-[13px] font-medium transition-all ${
+                    className={`inline-flex items-center h-8 px-3 rounded-[7px] text-[13.5px] font-medium transition-all ${
                       timelineGroupBy === tab.id
                         ? 'bg-white text-[#1D1D1F] shadow-sm'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
@@ -483,7 +566,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
         {space.viewMode === 'gallery' && (
           <>
             {filteredAndSortedScripts.length === 0 ? (
-              <div className="apple-card rounded-3xl p-14 text-center">
+              <div className="apple-card rounded-[10px] p-14 text-center">
                 <p className="text-[17px] font-semibold text-[#1D1D1F]">No scripts found</p>
                 <p className="text-[14px] text-[#6E6E73] mt-1">
                   Click New Script to start writing in {space.name}.
@@ -513,13 +596,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   const posterSlotId = script.posterMediaId;
 
                   // UNIFIED VERTICAL POSTER-FIRST CARD FOR "POSTER ONLY" MODE
-                  // 9:16 top poster + white info surface beneath inside rounded-2xl card
+                  // Tighter rounded-[10px] radius + full stats labels with icons
                   if (gridMode === 'poster') {
                     return (
                       <div
                         key={script.id}
                         onClick={() => onOpenScript(script.id)}
-                        className="apple-card rounded-2xl overflow-hidden flex flex-col h-full cursor-pointer group min-w-0"
+                        className="apple-card rounded-[10px] overflow-hidden flex flex-col h-full cursor-pointer group min-w-0"
                       >
                         {/* Large Top 9:16 Poster */}
                         <div className="w-full aspect-[9/16] shrink-0 overflow-hidden bg-black/[0.03] border-b border-black/[0.06] flex items-center justify-center">
@@ -546,7 +629,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                                   onDeleteScript(script.id);
                                 }}
                                 title="Delete script"
-                                className="p-1 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                                className="p-1 rounded-[6px] text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -557,9 +640,21 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             {renderCardBadges(script)}
                           </div>
 
-                          <div className="mt-3 pt-2.5 border-t border-black/[0.05] text-[11.5px] text-[#86868B] tabular-nums">
-                            {script.wordCount}w · {script.pageCount}p ·{' '}
-                            {formatDuration(script.durationMinutes)}
+                          <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6E6E73] tabular-nums">
+                            <span className="inline-flex items-center gap-1">
+                              <FileText className="w-4 h-4 text-[#86868B]" />
+                              <span>{script.wordCount} words</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <BookOpen className="w-4 h-4 text-[#86868B]" />
+                              <span>
+                                {script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}
+                              </span>
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="w-4 h-4 text-[#86868B]" />
+                              <span>{formatFullDuration(script.durationMinutes)}</span>
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -571,7 +666,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     <div
                       key={script.id}
                       onClick={() => onOpenScript(script.id)}
-                      className="apple-card rounded-3xl overflow-hidden cursor-pointer flex flex-col group"
+                      className="apple-card rounded-[10px] overflow-hidden cursor-pointer flex flex-col group"
                     >
                       {gridMode !== 'hidden' && (
                         <div className="w-full overflow-hidden">
@@ -591,7 +686,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                           {gridMode === 'both' && (
                             <div className="flex items-stretch gap-2 p-2.5 pb-0">
                               <div
-                                className="min-w-0 aspect-video rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center"
+                                className="min-w-0 aspect-video rounded-[8px] overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center"
                                 style={{ flex: '1.7778 1 0%' }}
                               >
                                 <MediaImage
@@ -604,7 +699,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                                 />
                               </div>
                               <div
-                                className="min-w-0 aspect-[9/16] rounded-2xl overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center"
+                                className="min-w-0 aspect-[9/16] rounded-[8px] overflow-hidden bg-black/[0.03] border border-black/[0.06] flex items-center justify-center"
                                 style={{ flex: '0.5625 1 0%' }}
                               >
                                 <MediaImage
@@ -634,20 +729,31 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                                 onDeleteScript(script.id);
                               }}
                               title="Delete script"
-                              className="p-1 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                              className="p-1 rounded-[6px] text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
 
+                          <div className="mt-1 text-[12px] text-[#86868B]">{script.date}</div>
+
                           {renderCardBadges(script)}
                         </div>
 
-                        <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex items-center justify-between text-[12px] text-[#86868B] tabular-nums">
-                          <span>{script.date}</span>
-                          <span>
-                            {script.wordCount}w · {script.pageCount}p ·{' '}
-                            {formatDuration(script.durationMinutes)}
+                        <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-[#6E6E73] tabular-nums">
+                          <span className="inline-flex items-center gap-1.5">
+                            <FileText className="w-4 h-4 text-[#86868B]" />
+                            <span>{script.wordCount} words</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <BookOpen className="w-4 h-4 text-[#86868B]" />
+                            <span>
+                              {script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="w-4 h-4 text-[#86868B]" />
+                            <span>{formatFullDuration(script.durationMinutes)}</span>
                           </span>
                         </div>
                       </div>
@@ -663,7 +769,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
         {space.viewMode === 'calendar' && (
           <div className="space-y-6">
             {timelineGroups.length === 0 ? (
-              <div className="apple-card rounded-3xl p-14 text-center">
+              <div className="apple-card rounded-[10px] p-14 text-center">
                 <p className="text-[17px] font-semibold text-[#1D1D1F]">No scripts in timeline</p>
               </div>
             ) : (
@@ -677,13 +783,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2.5">
                       <h2 className="text-[17px] font-bold text-[#1D1D1F]">{group.label}</h2>
-                      <span className="px-2.5 py-0.5 rounded-full bg-black/[0.05] text-[12px] font-medium text-[#6E6E73]">
+                      <span className="px-2.5 py-0.5 rounded-[6px] bg-black/[0.05] text-[12px] font-medium text-[#6E6E73]">
                         {group.items.length}
                       </span>
                     </div>
                     <button
                       onClick={() => onCreateScript(space.id, group.defaultDate)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white border border-black/[0.08] hover:border-[#007AFF]/40 text-[12.5px] font-medium text-[#007AFF]"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-[8px] bg-white border border-black/[0.08] hover:border-[#007AFF]/40 text-[12.5px] font-medium text-[#007AFF]"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add</span>
@@ -698,9 +804,9 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         <div
                           key={sc.id}
                           onClick={() => onOpenScript(sc.id)}
-                          className="apple-card rounded-2xl p-4 cursor-pointer flex flex-wrap sm:flex-nowrap items-center gap-4 group"
+                          className="apple-card rounded-[10px] p-4 cursor-pointer flex flex-wrap sm:flex-nowrap items-center gap-4 group"
                         >
-                          <div className="w-28 h-16 rounded-xl overflow-hidden bg-black/[0.03] border border-black/[0.06] shrink-0 flex items-center justify-center">
+                          <div className="w-28 h-16 rounded-[8px] overflow-hidden bg-black/[0.03] border border-black/[0.06] shrink-0 flex items-center justify-center">
                             <MediaImage
                               mediaId={previewId}
                               alt={sc.title || 'Preview'}
@@ -714,12 +820,20 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             <h3 className="text-[16px] font-semibold text-[#1D1D1F] whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
                               {sc.title || 'Untitled Script'}
                             </h3>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-[#6E6E73]">
+                            <div className="mt-1 flex flex-wrap items-center gap-3 text-[12.5px] text-[#6E6E73]">
                               <span>{sc.date}</span>
-                              <span>·</span>
-                              <span>{sc.wordCount} words</span>
-                              <span>·</span>
-                              <span>{formatDuration(sc.durationMinutes)}</span>
+                              <span className="inline-flex items-center gap-1">
+                                <FileText className="w-4 h-4 text-[#86868B]" />
+                                {sc.wordCount} words
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <BookOpen className="w-4 h-4 text-[#86868B]" />
+                                {sc.pageCount} {sc.pageCount === 1 ? 'page' : 'pages'}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-4 h-4 text-[#86868B]" />
+                                {formatFullDuration(sc.durationMinutes)}
+                              </span>
                             </div>
                             {renderCardBadges(sc)}
                           </div>
@@ -735,7 +849,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
         {/* VIEW 3: DATABASE TABLE VIEW */}
         {space.viewMode === 'table' && (
-          <div className="apple-card rounded-3xl overflow-hidden">
+          <div className="apple-card rounded-[10px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
@@ -797,7 +911,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         {script.wordCount}
                       </td>
                       <td className="py-3.5 px-4 text-[#6E6E73] tabular-nums">
-                        {formatDuration(script.durationMinutes)}
+                        {formatFullDuration(script.durationMinutes)}
                       </td>
                     </tr>
                   ))}

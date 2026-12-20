@@ -55,6 +55,7 @@ export interface Space {
   icon: string;
   color: string;
   coverMediaId?: string;
+  coverPositionY?: number; // 0..100 vertical object-position percentage
   dpMediaId?: string;
   viewMode: SpaceViewMode;
   displayMode: CardDisplayMode;

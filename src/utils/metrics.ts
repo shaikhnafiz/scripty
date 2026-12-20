@@ -63,6 +63,16 @@ export function formatDuration(minutes: number): string {
   return `${mins}m ${secs}s`;
 }
 
+export function formatFullDuration(minutes: number): string {
+  if (minutes <= 0) return '0 sec';
+  const totalSeconds = Math.round(minutes * 60);
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  if (mins === 0) return `${secs} sec`;
+  if (secs === 0) return `${mins} min`;
+  return `${mins} min ${secs} sec`;
+}
+
 export function normalizeTemplateKeyword(input: string): string {
   return input
     .replace(/^#+/, '')
