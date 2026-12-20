@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUpRight,
   BarChart3,
   Calendar,
   CheckCircle2,
@@ -265,54 +264,75 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       });
     }
 
+    const bentoItems = list.slice(0, 6);
+
+    if (bentoItems.length === 0) {
+      return (
+        <div className="text-[13.5px] text-[#86868B] py-8 text-center">
+          No scripts match this filter yet.
+        </div>
+      );
+    }
+
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 auto-rows-fr">
-        {list.slice(0, 6).map((sc, idx) => {
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 auto-rows-[190px] sm:auto-rows-[220px] grid-flow-dense">
+        {bentoItems.map((sc, idx) => {
           const sp = spaceMap.get(sc.spaceId);
-          const isFeatured = idx === 0 && list.length > 2;
+          const hasPoster = Boolean(sc.posterMediaId);
+          const hasThumb = Boolean(sc.thumbnailMediaId || sc.firstInlineImageId);
+          const isVerticalTile = idx > 0 && hasPoster && !hasThumb;
+          const isFeaturedHero = idx === 0 && bentoItems.length >= 3;
+          const isWideSecondary = idx === 5 && bentoItems.length === 6;
+
+          const tileSpanClass = isFeaturedHero
+            ? 'sm:col-span-2 lg:col-span-2 lg:row-span-2'
+            : isVerticalTile
+              ? 'lg:row-span-2'
+              : isWideSecondary
+                ? 'sm:col-span-2 lg:col-span-2'
+                : '';
+
+          const mediaId = isVerticalTile
+            ? sc.posterMediaId
+            : sc.thumbnailMediaId || sc.firstInlineImageId || sc.posterMediaId;
+          const variant = isVerticalTile ? 'poster' : 'thumbnail';
+
           return (
             <button
               key={sc.id}
+              type="button"
               onClick={() => onOpenScript(sc.id)}
-              className={`group text-left p-3.5 rounded-xl bg-white/85 hover:bg-white border border-black/10 hover:border-[#007AFF]/35 hover:shadow-sm transition-all flex items-center gap-3.5 h-full min-w-0 ${
-                isFeatured ? 'lg:col-span-2' : ''
-              }`}
+              aria-label={sc.title || 'Untitled Script'}
+              className={`group relative rounded-[12px] overflow-hidden border border-black/[0.08] bg-black/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] cursor-pointer ${tileSpanClass}`}
             >
-              <div
-                className={`${
-                  isFeatured ? 'w-32 sm:w-40 h-22' : 'w-24 h-16'
-                } rounded-lg overflow-hidden bg-black/[0.03] shrink-0 border border-black/[0.07] flex items-center justify-center`}
-              >
-                <MediaImage
-                  mediaId={
-                    sc.thumbnailMediaId || sc.posterMediaId || sc.firstInlineImageId
-                  }
-                  alt={sc.title || 'Script'}
-                  variant="thumbnail"
-                  fit="contain"
-                  className="w-full h-full"
-                />
-              </div>
-              <div className="min-w-0 flex-1 flex flex-col justify-between h-full py-0.5">
-                <div className="flex items-start justify-between gap-2">
-                  <span
-                    className={`${
-                      isFeatured ? 'text-[16px]' : 'text-[14.5px]'
-                    } font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors`}
-                  >
-                    {sc.title || 'Untitled Script'}
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-[#86868B] opacity-0 group-hover:opacity-100 shrink-0 mt-0.5" />
+              {/* Full-Bleed Visual Only by Default */}
+              <MediaImage
+                mediaId={mediaId}
+                alt={sc.title || 'Script preview'}
+                variant={variant}
+                fit="cover"
+                fadedPlaceholder={!mediaId}
+                className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+
+              {/* Hover / Focus Scrim Overlay */}
+              <div className="absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 bg-gradient-to-t from-black/85 via-black/35 to-transparent flex flex-col justify-end p-4 text-left pointer-events-none">
+                <div
+                  className={`${
+                    isFeaturedHero ? 'text-[18px]' : 'text-[15px]'
+                  } font-semibold text-white leading-snug line-clamp-2 drop-shadow-xs`}
+                >
+                  {sc.title || 'Untitled Script'}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-[#6E6E73] tabular-nums">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/85 tabular-nums">
                   {sp && (
-                    <span className="inline-flex items-center h-5 px-2 rounded-[6px] bg-black/[0.05] text-[#3A3A3C] font-medium">
+                    <span className="inline-flex items-center h-5 px-2 rounded-[5px] bg-white/20 backdrop-blur-sm text-white font-medium">
                       {sp.name}
                     </span>
                   )}
                   <span>{sc.date}</span>
                   <span>·</span>
-                  <span>{sc.wordCount}w</span>
+                  <span>{sc.wordCount} words</span>
                 </div>
               </div>
             </button>
