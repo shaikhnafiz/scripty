@@ -108,7 +108,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
         ) : (
           <ImageIcon className="w-7 h-7 opacity-50" />
         )}
-        <span className="mt-2 text-[10.5px] font-semibold uppercase tracking-wider opacity-70 text-center">
+        <span className="mt-2 text-[13px] font-semibold uppercase tracking-wider opacity-75 text-center">
           {label}
         </span>
       </div>
@@ -125,7 +125,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
       ) : (
         <ImageIcon className="w-7 h-7 opacity-75" />
       )}
-      <span className="mt-1.5 text-[11px] font-medium uppercase tracking-wider opacity-60">
+      <span className="mt-1.5 text-[13px] font-medium uppercase tracking-wider opacity-65">
         {variant === 'poster' ? 'Poster' : variant === 'cover' ? 'Cover' : 'Thumbnail'}
       </span>
     </div>

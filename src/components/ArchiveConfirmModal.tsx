@@ -43,18 +43,18 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
         className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover"
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <span className="w-10 h-10 sq-sm bg-[#D45060]/12 text-[#800020] flex items-center justify-center shrink-0">
               <Archive className="w-5 h-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <h3
                 id="archive-modal-title"
-                className="text-[19px] font-bold text-[#1D1D1F] leading-tight"
+                className="text-[20px] font-bold text-[#1D1D1F] leading-tight"
               >
-                Move Script to Archive?
+                Move to Archive?
               </h3>
-              <p className="text-[13px] text-[#6E6E73] mt-0.5 line-clamp-1">
+              <p className="text-[15px] font-medium text-[#6E6E73] mt-0.5 truncate">
                 {script.title || 'Untitled Script'}
               </p>
             </div>
@@ -63,19 +63,14 @@ export const ArchiveConfirmModal: React.FC<ArchiveConfirmModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label="Close modal"
-            className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70"
+            className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="mt-4 text-[14px] text-[#6E6E73] leading-relaxed">
-          This script will be moved to Archive and can be restored anytime before it is
-          automatically deleted after your configured{' '}
-          <strong className="text-[#1D1D1F]">
-            {effectiveDays}-{effectiveDays === 1 ? 'day' : 'days'}
-          </strong>{' '}
-          retention period (adjustable in Settings).
+        <p className="mt-4 text-[14px] text-[#6E6E73]">
+          Auto-deletes after {effectiveDays} {effectiveDays === 1 ? 'day' : 'days'}.
         </p>
 
         <div className="mt-6 flex items-center justify-end gap-2.5">

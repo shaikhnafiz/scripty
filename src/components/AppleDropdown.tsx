@@ -190,7 +190,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
             />
           )}
           <span
-            className={`truncate text-[13.5px] font-medium ${
+            className={`truncate text-[14px] font-medium ${
               selectedOption ? 'text-[#1D1D1F]' : 'text-[#86868B]'
             }`}
             style={selectedOption?.fontFamily ? { fontFamily: selectedOption.fontFamily } : undefined}
@@ -226,7 +226,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
             className="apple-popover p-1.5 overflow-y-auto animate-apple-popover outline-none"
           >
             {options.length === 0 ? (
-              <div className="px-3 py-2.5 text-[13px] text-[#86868B] text-center">No options</div>
+              <div className="px-3 py-2.5 text-[14px] text-[#86868B] text-center">No options</div>
             ) : (
               <div className="space-y-0.5">
                 {options.map((opt, idx) => {
@@ -244,7 +244,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                         if (!opt.disabled) setActiveIndex(idx);
                       }}
                       onClick={() => commitOption(opt)}
-                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 sq-xs text-left text-[13.5px] transition-colors ${
+                      className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 sq-xs text-left text-[14px] transition-colors ${
                         opt.disabled
                           ? 'opacity-40 cursor-not-allowed'
                           : isActive
@@ -271,7 +271,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                         </span>
                         {opt.hint && (
                           <span
-                            className={`text-[11.5px] truncate ${
+                            className={`text-[13px] truncate ${
                               isActive ? 'text-white/80' : 'text-[#86868B]'
                             }`}
                           >

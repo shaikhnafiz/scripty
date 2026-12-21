@@ -85,7 +85,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[12.5px] font-medium text-[#1D1D1F] shadow-2xs">
+        <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[14px] font-medium text-[#1D1D1F] shadow-2xs">
           <CalendarClock className="w-4 h-4 text-[#800020] shrink-0" />
           <span>
             Auto-purge: <strong className="text-[#800020]">{normalizedDefault} days</strong>{' '}
@@ -141,7 +141,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         {sc.title || 'Untitled Script'}
                       </h3>
                       {originSpace && (
-                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 sq-xs bg-[#F3E6D5] text-[12px] font-medium text-[#3A3A3C]">
+                        <span className="inline-flex items-center gap-1.5 h-7 px-2.5 sq-xs bg-[#F3E6D5] text-[14px] font-medium text-[#3A3A3C]">
                           <span
                             className="w-2 h-2 sq-xs"
                             style={{ backgroundColor: originSpace.color }}
@@ -151,7 +151,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       )}
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#6E6E73] tabular-nums">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-[#6E6E73] tabular-nums">
                       <span>{sc.wordCount} words</span>
                       <span>·</span>
                       <span>{formatFullDuration(sc.durationMinutes)}</span>
@@ -195,7 +195,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onRestoreScript(sc.id)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[13px] font-semibold shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-2xs transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Restore</span>
@@ -204,7 +204,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openPermanentPurgeDialog(sc)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-white border border-[#D45060]/40 text-[#800020] hover:bg-[#D45060]/12 text-[13px] font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-white border border-[#D45060]/40 text-[#800020] hover:bg-[#D45060]/12 text-[14px] font-semibold transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete Permanently</span>
@@ -235,7 +235,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[13.5px] text-[#6E6E73]">
+            <p className="text-[14px] text-[#6E6E73]">
               Choose how many days ({MIN_RETENTION_DAYS}–{MAX_RETENTION_DAYS}) before permanent
               deletion runs.
             </p>
@@ -271,13 +271,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCustomModalTarget(null)}
-                  className="px-4 py-2 sq-sm text-[13.5px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[13.5px] font-semibold transition-colors"
+                  className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
                 >
                   Apply
                 </button>
@@ -307,10 +307,10 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <AlertTriangle className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 id="purge-modal-title" className="text-[19px] font-bold text-[#1D1D1F]">
+                  <h3 id="purge-modal-title" className="text-[20px] font-bold text-[#1D1D1F]">
                     Delete Permanently Now?
                   </h3>
-                  <p className="text-[13px] text-[#6E6E73] line-clamp-1">
+                  <p className="text-[15px] font-medium text-[#6E6E73] line-clamp-1">
                     {purgeCandidate.title || 'Untitled Script'}
                   </p>
                 </div>
@@ -324,7 +324,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               </button>
             </div>
 
-            <div className="mt-4 p-3.5 sq-md bg-[#D45060]/[0.09] border border-[#D45060]/25 text-[13px] text-[#800020] leading-relaxed">
+            <div className="mt-4 p-3.5 sq-md bg-[#D45060]/[0.09] border border-[#D45060]/25 text-[14px] text-[#800020] leading-relaxed">
               This action is <strong>irreversible</strong>. The script file, its saved DOCX copy,
               and its unshared thumbnails/posters/images will be permanently erased from local
               storage and your backup folder and cannot be retrieved.
@@ -337,7 +337,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 onChange={(e) => setPurgeConfirmedCheckbox(e.target.checked)}
                 className="mt-0.5 w-4 h-4 accent-[#800020] sq-xs"
               />
-              <span className="text-[13.5px] text-[#1D1D1F] leading-snug">
+              <span className="text-[14px] text-[#1D1D1F] leading-snug">
                 I understand that this script and its files will be permanently deleted forever.
               </span>
             </label>

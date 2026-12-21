@@ -105,10 +105,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
           {!collapsed && (
             <div className="truncate">
-              <div className="text-[14.5px] font-semibold tracking-tight text-[#1D1D1F] leading-tight">
+              <div className="text-[16px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
                 Scripty
               </div>
-              <div className="text-[10.5px] text-[#86868B] leading-tight">Local Studio</div>
+              <div className="text-[13px] text-[#86868B] leading-tight">Local Studio</div>
             </div>
           )}
         </div>
@@ -152,7 +152,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="px-3 pt-6 flex-1 overflow-y-auto">
         {!collapsed && (
           <div className="px-2.5 pb-2 flex items-center justify-between">
-            <span className="text-[11.5px] font-semibold uppercase tracking-wider text-[#86868B]">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
               Spaces
             </span>
             <button
@@ -210,13 +210,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={() => setCreating(false)}
-                className="px-2.5 py-1 text-[12.5px] sq-xs text-[#6E6E73] hover:text-[#1D1D1F]"
+                className="px-2.5 py-1 text-[14px] sq-xs text-[#6E6E73] hover:text-[#1D1D1F]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-3 py-1 text-[12.5px] font-medium sq-sm bg-[#800020] text-white hover:bg-[#D45060] transition-colors"
+                className="px-3.5 py-1 text-[14px] font-medium sq-sm bg-[#800020] text-white hover:bg-[#D45060] transition-colors"
               >
                 Create
               </button>
@@ -247,7 +247,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {!collapsed && <span className="truncate">{space.name}</span>}
                 </div>
                 {!collapsed && (
-                  <span className="text-[13px] text-[#86868B] font-normal tabular-nums ml-2">
+                  <span className="text-[14px] text-[#86868B] font-normal tabular-nums ml-2">
                     {count}
                   </span>
                 )}
@@ -279,7 +279,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {!collapsed && <span>Archive</span>}
           </span>
           {!collapsed && archivedCount > 0 && (
-            <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[12px] text-[#800020] font-semibold tabular-nums">
+            <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[14px] text-[#800020] font-semibold tabular-nums">
               {archivedCount}
             </span>
           )}
@@ -307,7 +307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!collapsed && (
             <>
               <span>Settings</span>
-              <span className="ml-auto text-[11.5px] text-[#86868B] font-normal tabular-nums">
+              <span className="ml-auto text-[14px] text-[#86868B] font-normal tabular-nums">
                 v{appVersion}
               </span>
             </>

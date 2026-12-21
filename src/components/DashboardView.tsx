@@ -135,7 +135,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <span className="text-[14px] text-[#6E6E73]">scripts this week</span>
           </div>
-          <div className="mt-2 text-[13px] text-[#86868B]">
+          <div className="mt-2 text-[14px] text-[#86868B]">
             {totalWords.toLocaleString()} total words across {scopedScripts.length} scripts
           </div>
         </div>
@@ -164,7 +164,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
             <span className="text-[14px] text-[#6E6E73]">last 30 days</span>
           </div>
-          <div className="mt-2 text-[13px] text-[#86868B]">
+          <div className="mt-2 text-[14px] text-[#86868B]">
             Matching <strong>{colName}</strong> = {widget.matchValue || 'Completed'}
           </div>
         </div>
@@ -186,7 +186,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span className="text-[32px] font-bold tracking-tight text-[#800020] tabular-nums">
               {pct}%
             </span>
-            <span className="text-[13.5px] text-[#6E6E73] tabular-nums">
+            <span className="text-[14px] text-[#6E6E73] tabular-nums">
               {checkedCount} / {scopedScripts.length} checked
             </span>
           </div>
@@ -224,7 +224,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       if (entries.length === 0) {
         return (
-          <div className="text-[13.5px] text-[#86868B] py-6 text-center">
+          <div className="text-[14px] text-[#86868B] py-6 text-center">
             No values recorded for "{colName}" yet.
           </div>
         );
@@ -236,7 +236,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             const pct = total ? Math.round((count / total) * 100) : 0;
             return (
               <div key={label}>
-                <div className="flex items-center justify-between text-[13.5px] mb-1">
+                <div className="flex items-center justify-between text-[14px] mb-1">
                   <span className="font-medium text-[#1D1D1F]">{label}</span>
                   <span className="text-[#6E6E73] tabular-nums">
                     {count} ({pct}%)
@@ -269,7 +269,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     if (bentoItems.length === 0) {
       return (
-        <div className="text-[13.5px] text-[#86868B] py-8 text-center">
+        <div className="text-[14px] text-[#86868B] py-8 text-center">
           No scripts match this filter yet.
         </div>
       );
@@ -320,14 +320,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div className="absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 bg-gradient-to-t from-black/85 via-black/35 to-transparent flex flex-col justify-end p-4 text-left pointer-events-none">
                 <div
                   className={`${
-                    isFeaturedHero ? 'text-[18px]' : 'text-[15px]'
+                    isFeaturedHero ? 'text-[19px]' : 'text-[16px]'
                   } font-semibold text-white leading-snug line-clamp-2 drop-shadow-xs`}
                 >
                   {sc.title || 'Untitled Script'}
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-white/85 tabular-nums">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[14px] text-white/90 tabular-nums">
                   {sp && (
-                    <span className="inline-flex items-center h-5 px-2 sq-xs bg-white/20 backdrop-blur-sm text-white font-medium">
+                    <span className="inline-flex items-center h-6 px-2.5 sq-xs bg-white/20 backdrop-blur-sm text-white font-medium">
                       {sp.name}
                     </span>
                   )}
@@ -412,10 +412,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   {widgetIcon(widget.kind)}
                   <div className="min-w-0">
-                    <h2 className="text-[16.5px] font-semibold text-[#1D1D1F] truncate">
+                    <h2 className="text-[18px] font-semibold text-[#1D1D1F] truncate">
                       {widget.title}
                     </h2>
-                    <div className="text-[12.5px] text-[#86868B] truncate">
+                    <div className="text-[14px] text-[#86868B] truncate">
                       Source: {sourceName}
                       {widget.columnName ? ` · ${widget.columnName}` : ''}
                     </div>
@@ -468,7 +468,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <ListFilter className="w-5 h-5 text-[#800020]" />
-                <h3 className="text-[19px] font-bold text-[#1D1D1F]">
+                <h3 className="text-[20px] font-bold text-[#1D1D1F]">
                   Configure Dashboard Widget
                 </h3>
               </div>
@@ -482,7 +482,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div className="space-y-4 text-[14px]">
               <div>
-                <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#86868B] mb-1">
                   Widget Title
                 </label>
                 <input
@@ -496,7 +496,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                  <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#86868B] mb-1">
                     Widget Type
                   </label>
                   <AppleSelect
@@ -519,7 +519,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                  <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#86868B] mb-1">
                     Width Size
                   </label>
                   <AppleSelect
@@ -542,7 +542,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                  <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#86868B] mb-1">
                     Data Source (Space)
                   </label>
                   <AppleSelect
@@ -567,7 +567,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                 {configuringWidget.kind !== 'weekly-activity' && (
                   <div>
-                    <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                    <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#86868B] mb-1">
                       /infotable Column
                     </label>
                     <AppleSelect
@@ -595,7 +595,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {(configuringWidget.kind === 'monthly-done' ||
                 configuringWidget.kind === 'script-list') && (
                 <div>
-                  <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
+                  <label className="block text-[13px] font-semibold uppercase tracking-wide text-[#86868B] mb-1">
                     Match Value (Optional filter)
                   </label>
                   <input
