@@ -1,5 +1,7 @@
 
-<img width="515" height="534" alt="Scripty_logo" src="https://github.com/user-attachments/assets/c18e2d38-efd2-42a2-9459-46ed86d5bc06" />
+<img width="257" height="267" alt="Scripty_logo" src="https://github.com/user-attachments/assets/c18e2d38-efd2-42a2-9459-46ed86d5bc06" />
+
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
