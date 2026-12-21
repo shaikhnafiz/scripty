@@ -13,10 +13,12 @@ interface WriterSpotlightOverlayProps {
 const NIGHT_INTENSITY_CONFIG: Record<
   SpotlightIntensity,
   {
-    domeRadiusX: number;
-    domeRadiusY: number;
-    lineSpreadX: number;
-    lineSpreadY: number;
+    lampRadiusX: number;
+    lampRadiusY: number;
+    coreHalfDeg: number;
+    featherDeg: number;
+    rearTail: number;
+    veilAlpha: number;
     fanWidth: number;
     fanHeight: number;
     ambientWidth: number;
@@ -26,42 +28,103 @@ const NIGHT_INTENSITY_CONFIG: Record<
   }
 > = {
   subtle: {
-    domeRadiusX: 520,
-    domeRadiusY: 320,
-    lineSpreadX: 660,
-    lineSpreadY: 120,
-    fanWidth: 680,
-    fanHeight: 320,
+    lampRadiusX: 460,
+    lampRadiusY: 290,
+    coreHalfDeg: 34, // Peaking smoothly around 90deg center, feathering out past 20deg..160deg
+    featherDeg: 56,
+    rearTail: 0.9,
+    veilAlpha: 0.54,
+    fanWidth: 640,
+    fanHeight: 330,
     ambientWidth: 580,
-    ambientHeight: 170,
+    ambientHeight: 185,
     fanAlpha: 0.14,
     ambientAlpha: 0.08,
   },
   focused: {
-    domeRadiusX: 700,
-    domeRadiusY: 440,
-    lineSpreadX: 880,
-    lineSpreadY: 155,
-    fanWidth: 880,
-    fanHeight: 410,
+    lampRadiusX: 640,
+    lampRadiusY: 400,
+    coreHalfDeg: 46, // Balanced 20deg..160deg torch arc peaking smoothly upward from the 3D knob
+    featherDeg: 58,
+    rearTail: 0.88,
+    veilAlpha: 0.49,
+    fanWidth: 860,
+    fanHeight: 420,
     ambientWidth: 760,
-    ambientHeight: 220,
+    ambientHeight: 235,
     fanAlpha: 0.18,
     ambientAlpha: 0.11,
   },
   wide: {
-    domeRadiusX: 960,
-    domeRadiusY: 580,
-    lineSpreadX: 1180,
-    lineSpreadY: 210,
-    fanWidth: 1140,
-    fanHeight: 500,
+    lampRadiusX: 860,
+    lampRadiusY: 520,
+    coreHalfDeg: 58, // Broad 20deg..160deg torch sweep with generous side feathering (never 360deg halo)
+    featherDeg: 56,
+    rearTail: 0.84,
+    veilAlpha: 0.44,
+    fanWidth: 1100,
+    fanHeight: 520,
     ambientWidth: 980,
-    ambientHeight: 280,
+    ambientHeight: 290,
     fanAlpha: 0.22,
     ambientAlpha: 0.14,
   },
 };
+
+/**
+ * Builds an edge-less 20deg-to-160deg upward torch-beam shadow mask centered on the
+ * straight-up axis (180deg in `from 180deg` conic coordinates = 90deg protractor axis).
+ * Cosine S-curve easing feathers smoothly before and just beyond 20deg/160deg with zero banding.
+ */
+function buildTorchAngularMask(
+  coreHalfDeg: number,
+  featherDeg: number,
+  rearTail: number
+): string {
+  const center = 180; // Straight UP in `from 180deg` space (left=90deg, up=180deg, right=270deg)
+  const coreEdgeAlpha = 0.05;
+  const rearDownAlpha = Math.min(0.95, rearTail + 0.04);
+  const leftCore = center - coreHalfDeg;
+  const rightCore = center + coreHalfDeg;
+  const leftOuter = Math.max(24, leftCore - featherDeg);
+  const rightOuter = Math.min(336, rightCore + featherDeg);
+
+  const featherFractions = [0.14, 0.28, 0.42, 0.56, 0.7, 0.85];
+  const stops: [number, number][] = [[0, rearDownAlpha], [leftOuter, rearTail]];
+
+  // Left outer -> left core (decreasing shadow alpha from rearTail down to coreEdgeAlpha)
+  for (let i = featherFractions.length - 1; i >= 0; i -= 1) {
+    const u = featherFractions[i];
+    const ease = 0.5 - 0.5 * Math.cos(Math.PI * u);
+    const angle = leftCore - u * (leftCore - leftOuter);
+    const alpha = coreEdgeAlpha + (rearTail - coreEdgeAlpha) * ease;
+    stops.push([angle, alpha]);
+  }
+
+  // Soft center peak (prevents cone seam at core edges)
+  stops.push([leftCore, coreEdgeAlpha]);
+  stops.push([center - coreHalfDeg * 0.48, 0.012]);
+  stops.push([center, 0]);
+  stops.push([center + coreHalfDeg * 0.48, 0.012]);
+  stops.push([rightCore, coreEdgeAlpha]);
+
+  // Right core -> right outer (increasing shadow alpha from coreEdgeAlpha up to rearTail)
+  for (let i = 0; i < featherFractions.length; i += 1) {
+    const u = featherFractions[i];
+    const ease = 0.5 - 0.5 * Math.cos(Math.PI * u);
+    const angle = rightCore + u * (rightOuter - rightCore);
+    const alpha = coreEdgeAlpha + (rearTail - coreEdgeAlpha) * ease;
+    stops.push([angle, alpha]);
+  }
+
+  stops.push([rightOuter, rearTail]);
+  stops.push([360, rearDownAlpha]);
+
+  const stopStrings = stops.map(
+    ([deg, alpha]) => `rgba(0,0,0,${alpha.toFixed(3)}) ${deg.toFixed(1)}deg`
+  );
+  return `conic-gradient(from 180deg at var(--lamp-x, 50%) var(--lamp-y, 45%), ${stopStrings.join(', ')})`;
+}
 
 const DEFAULT_RAIL_INSET = 30;
 const PUCK_WIDTH = 72;
@@ -321,10 +384,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       }
 
       if (fan) {
-        fan.style.transform = `translate3d(${snappedX - halfFanW}px, ${lampOriginY - cfg.fanHeight * 0.64}px, 0)`;
+        fan.style.transform = `translate3d(${snappedX - halfFanW}px, ${lampOriginY - cfg.fanHeight * 0.68}px, 0)`;
       }
       if (ambient) {
-        ambient.style.transform = `translate3d(${snappedX - halfAmbientW}px, ${caretBaselineY - halfAmbientH * 0.58}px, 0)`;
+        ambient.style.transform = `translate3d(${snappedX - halfAmbientW}px, ${caretBaselineY - halfAmbientH * 0.62}px, 0)`;
       }
       if (contact) {
         contact.style.transform = `translate3d(${snappedX - 24}px, ${caretBaselineY - 8}px, 0)`;
@@ -723,15 +786,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   if (!active) return null;
 
-  // Union of wide 360°/hemispherical dome + wide horizontal active-line band via mask intersection (alpha1 * alpha2)
+  // Union of radial torch reach + feathered 20deg-to-160deg upward angular torch arc
   const nightLampCutoutMask = [
-    `radial-gradient(ellipse ${cfg.domeRadiusX}px ${cfg.domeRadiusY}px at var(--lamp-x, 50%) calc(var(--lamp-y, 45%) - 36px), rgba(0,0,0,0) 0%, rgba(0,0,0,0.03) 24%, rgba(0,0,0,0.14) 44%, rgba(0,0,0,0.38) 64%, rgba(0,0,0,0.7) 82%, rgba(0,0,0,1) 100%)`,
-    `radial-gradient(ellipse ${cfg.lineSpreadX}px ${cfg.lineSpreadY}px at var(--lamp-x, 50%) calc(var(--lamp-y, 45%) - 18px), rgba(0,0,0,0) 0%, rgba(0,0,0,0.04) 36%, rgba(0,0,0,0.22) 64%, rgba(0,0,0,0.68) 86%, rgba(0,0,0,1) 100%)`,
+    `radial-gradient(ellipse ${cfg.lampRadiusX}px ${cfg.lampRadiusY}px at var(--lamp-x, 50%) calc(var(--lamp-y, 45%) - 24px), rgba(0,0,0,0) 0%, rgba(0,0,0,0.02) 24%, rgba(0,0,0,0.11) 44%, rgba(0,0,0,0.32) 64%, rgba(0,0,0,0.62) 82%, rgba(0,0,0,0.9) 94%, rgba(0,0,0,1) 100%)`,
+    buildTorchAngularMask(cfg.coreHalfDeg, cfg.featherDeg, cfg.rearTail),
   ].join(', ');
 
   return (
     <>
-      {/* 1. Wide Seam-Free Omnidirectional Tungsten Glow Around Active Line & Knob (z-0, pointer-events: none) */}
+      {/* 1. Soft Seam-Free Torch Warmth Around Active Line & Knob (z-0, pointer-events: none) */}
       {isNight && (
         <div
           aria-hidden="true"
@@ -743,8 +806,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             style={{
               width: `${cfg.fanWidth}px`,
               height: `${cfg.fanHeight}px`,
-              opacity: hasFocus ? 0.7 : 0.25,
-              background: `radial-gradient(ellipse 52% 56% at 50% 58%, rgba(255, 253, 246, ${
+              opacity: hasFocus ? 0.72 : 0.25,
+              WebkitMaskImage:
+                'linear-gradient(to top, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.72) 24%, rgba(0,0,0,1) 48%)',
+              maskImage:
+                'linear-gradient(to top, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.72) 24%, rgba(0,0,0,1) 48%)',
+              background: `radial-gradient(ellipse 56% 58% at 50% 66%, rgba(255, 253, 246, ${
                 cfg.fanAlpha
               }) 0%, rgba(255, 250, 236, ${cfg.fanAlpha * 0.56}) 34%, rgba(255, 248, 228, ${
                 cfg.fanAlpha * 0.18
@@ -777,7 +844,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         </div>
       )}
 
-      {/* 1b. Night Writer Mode: Light Atmospheric Veil + 360°/Hemispherical Knob-Lamp Cutout (z-[18]) */}
+      {/* 1b. Night Writer Mode: Light Atmospheric Veil + 20° to 160° Torch Cutout (z-[18]) */}
       {isNight && (
         <>
           <div
@@ -785,21 +852,21 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             aria-hidden="true"
             className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
             style={{
-              opacity: suppressShadow ? 0.18 : hasFocus ? 1 : 0.85,
-              backgroundColor: 'rgba(18, 15, 13, 0.64)',
+              opacity: suppressShadow ? 0.16 : hasFocus ? 1 : 0.85,
+              backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
               WebkitMaskImage: nightLampCutoutMask,
               maskImage: nightLampCutoutMask,
-              WebkitMaskComposite: 'source-in',
-              maskComposite: 'intersect',
+              WebkitMaskComposite: 'source-over',
+              maskComposite: 'add',
             }}
           />
-          {/* Gentle Outer Viewport/Corner Fade Leaving Paper Content Uncrushed */}
+          {/* Deeper Darkness Anchored Gently Around Outer Viewport/Sheet Corners */}
           <div
             aria-hidden="true"
             className="pointer-events-none select-none absolute inset-0 z-[19] overflow-hidden sq-lg"
             style={{
               background:
-                'radial-gradient(ellipse 96% 92% at 50% 48%, rgba(14, 12, 12, 0) 70%, rgba(14, 12, 12, 0.36) 89%, rgba(14, 12, 12, 0.68) 100%)',
+                'radial-gradient(ellipse 96% 92% at 50% 48%, rgba(14, 12, 12, 0) 70%, rgba(14, 12, 12, 0.34) 89%, rgba(14, 12, 12, 0.64) 100%)',
             }}
           />
         </>
