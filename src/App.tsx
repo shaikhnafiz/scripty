@@ -28,6 +28,7 @@ import type {
   ScriptTemplate,
   Space,
   WorkspaceIndex,
+  WriterModePrefs,
 } from './types/scripty';
 import {
   clampRetentionDays,
@@ -52,6 +53,7 @@ export function App() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
   const [activeScript, setActiveScript] = useState<ScriptDocument | null>(null);
+  const [writerModeActive, setWriterModeActive] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [archivePendingScript, setArchivePendingScript] = useState<ScriptMetadata | null>(null);
   const [folderStatus, setFolderStatus] = useState<FolderConnectionStatus>(
@@ -589,22 +591,46 @@ export function App() {
   const activeSpace =
     index.spaces.find((sp) => sp.id === activeSpaceId) || index.spaces[0] || null;
 
+  const isWriterShellActive = writerModeActive && activeView === 'editor' && Boolean(activeScript);
+  const defaultWriterPrefs: WriterModePrefs = index.settings.writerModePrefs ?? {
+    spotlightIntensity: 'focused',
+    lineFocusDimming: true,
+    carriageRail: true,
+  };
+
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[#FFF9F2] text-[#1D1D1F] scripty-font">
+    <div
+      className={`h-screen w-screen flex overflow-hidden scripty-font transition-colors duration-300 ${
+        isWriterShellActive
+          ? 'bg-[#0B0A0A] text-[#F5EFE6]'
+          : 'bg-[#FFF9F2] text-[#1D1D1F]'
+      }`}
+    >
       <Sidebar
         activeView={activeView}
         activeSpaceId={activeSpaceId}
         spaces={index.spaces}
         scriptCounts={scriptCountsBySpace}
         archivedCount={archivedScripts.length}
-        onSelectDashboard={() => setActiveView('dashboard')}
+        writerDimmed={isWriterShellActive}
+        onSelectDashboard={() => {
+          setWriterModeActive(false);
+          setActiveView('dashboard');
+        }}
         onSelectSpace={(spaceId) => {
+          setWriterModeActive(false);
           setActiveSpaceId(spaceId);
           setActiveView('space');
         }}
         onCreateSpace={handleCreateSpace}
-        onSelectArchive={() => setActiveView('archive')}
-        onSelectSettings={() => setActiveView('settings')}
+        onSelectArchive={() => {
+          setWriterModeActive(false);
+          setActiveView('archive');
+        }}
+        onSelectSettings={() => {
+          setWriterModeActive(false);
+          setActiveView('settings');
+        }}
       />
 
       <main className="flex-1 h-full overflow-hidden">
@@ -656,6 +682,8 @@ export function App() {
             englishFont={index.settings.englishFont}
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             inspectorPinned={Boolean(index.settings.inspectorPinned)}
+            writerModeActive={isWriterShellActive}
+            writerModePrefs={defaultWriterPrefs}
             saveStatus={saveStatus}
             onToggleWritingEffects={() =>
               handleUpdateSettings({
@@ -669,8 +697,18 @@ export function App() {
                 inspectorPinned: !index.settings.inspectorPinned,
               })
             }
+            onToggleWriterMode={() => setWriterModeActive((v) => !v)}
+            onUpdateWriterModePrefs={(nextPrefs) =>
+              handleUpdateSettings({
+                ...index.settings,
+                writerModePrefs: nextPrefs,
+              })
+            }
             onChange={handleEditorChange}
-            onBack={() => setActiveView('space')}
+            onBack={() => {
+              setWriterModeActive(false);
+              setActiveView('space');
+            }}
             onSaveTemplate={handleSaveTemplate}
             onDeleteTemplate={handleDeleteTemplate}
           />

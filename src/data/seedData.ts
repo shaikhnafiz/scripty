@@ -91,6 +91,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultDisplayMode: 'both',
   writingEffectsEnabled: true,
   inspectorPinned: false,
+  writerModePrefs: {
+    spotlightIntensity: 'focused',
+    lineFocusDimming: true,
+    carriageRail: true,
+  },
   banglaFont: 'Noto Sans Bengali',
   englishFont: 'Inter',
   customFonts: [],

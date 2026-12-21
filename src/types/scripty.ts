@@ -85,6 +85,13 @@ export interface Space {
 }
 
 export type BodyFontSizePreset = 'default' | 'medium' | 'comfortable' | 'large';
+export type SpotlightIntensity = 'subtle' | 'focused' | 'wide';
+
+export interface WriterModePrefs {
+  spotlightIntensity: SpotlightIntensity;
+  lineFocusDimming: boolean;
+  carriageRail: boolean;
+}
 
 export interface ScriptMetadata {
   id: string;
@@ -180,6 +187,7 @@ export interface AppSettings {
   defaultDisplayMode: CardDisplayMode;
   writingEffectsEnabled: boolean;
   inspectorPinned?: boolean;
+  writerModePrefs?: WriterModePrefs;
   banglaFont: string;
   englishFont: string;
   customFonts: CustomFont[];

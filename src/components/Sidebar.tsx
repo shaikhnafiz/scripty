@@ -19,6 +19,7 @@ interface SidebarProps {
   spaces: Space[];
   scriptCounts: Record<string, number>;
   archivedCount: number;
+  writerDimmed?: boolean;
   onSelectDashboard: () => void;
   onSelectSpace: (spaceId: string) => void;
   onCreateSpace: (name: string, icon: string, color: string) => void;
@@ -67,6 +68,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   spaces,
   scriptCounts,
   archivedCount,
+  writerDimmed = false,
   onSelectDashboard,
   onSelectSpace,
   onCreateSpace,
@@ -93,7 +95,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside
       className={`${
         collapsed ? 'w-[84px]' : 'w-68'
-      } shrink-0 h-full apple-sidebar-glass border-r border-[#800020]/[0.1] flex flex-col select-none transition-all duration-200`}
+      } shrink-0 h-full apple-sidebar-glass border-r border-[#800020]/[0.1] flex flex-col select-none transition-all duration-300 ${
+        writerDimmed
+          ? 'writer-mode-sidebar opacity-20 hover:opacity-75 focus-within:opacity-85'
+          : ''
+      }`}
     >
       {/* Brand + Collapse Toggle (Logo prominent, compact text) */}
       <div
