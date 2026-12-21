@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { SpotlightIntensity, WriterMode } from '../../types/scripty';
 
 interface WriterSpotlightOverlayProps {
@@ -18,51 +18,184 @@ const NIGHT_INTENSITY_CONFIG: Record<
     ambientHeight: number;
     fanAlpha: number;
     ambientAlpha: number;
-    grainOpacity: number;
+    tileOpacity: number;
   }
 > = {
   subtle: {
-    fanWidth: 580,
-    fanHeight: 270,
-    ambientWidth: 420,
-    ambientHeight: 145,
-    fanAlpha: 0.2,
-    ambientAlpha: 0.09,
-    grainOpacity: 0.036,
+    fanWidth: 620,
+    fanHeight: 290,
+    ambientWidth: 440,
+    ambientHeight: 155,
+    fanAlpha: 0.22,
+    ambientAlpha: 0.1,
+    tileOpacity: 0.42,
   },
   focused: {
-    fanWidth: 780,
-    fanHeight: 340,
-    ambientWidth: 560,
-    ambientHeight: 185,
-    fanAlpha: 0.27,
-    ambientAlpha: 0.13,
-    grainOpacity: 0.045,
+    fanWidth: 820,
+    fanHeight: 360,
+    ambientWidth: 580,
+    ambientHeight: 195,
+    fanAlpha: 0.3,
+    ambientAlpha: 0.14,
+    tileOpacity: 0.52,
   },
   wide: {
-    fanWidth: 1020,
-    fanHeight: 430,
-    ambientWidth: 740,
-    ambientHeight: 240,
-    fanAlpha: 0.34,
-    ambientAlpha: 0.17,
-    grainOpacity: 0.055,
+    fanWidth: 1060,
+    fanHeight: 450,
+    ambientWidth: 760,
+    ambientHeight: 250,
+    fanAlpha: 0.36,
+    ambientAlpha: 0.18,
+    tileOpacity: 0.6,
   },
 };
 
-const RAIL_HORIZONTAL_INSET = 34;
-const PUCK_WIDTH = 66;
+const DEFAULT_RAIL_INSET = 34;
+const PUCK_WIDTH = 62;
 const PUCK_HALF_WIDTH = PUCK_WIDTH / 2;
-const PUCK_HEIGHT = 24;
+const PUCK_HEIGHT = 18;
 const PUCK_HALF_HEIGHT = PUCK_HEIGHT / 2;
-const PIN_HEIGHT = 13;
-// Rail centerline sits below baseline by exact pin height + half of centered knob height
+const PIN_HEIGHT = 10; // Clean +10px clearance between caret baseline and top of centered knob
 const RAIL_OFFSET_BELOW_BASELINE = PIN_HEIGHT + PUCK_HALF_HEIGHT;
 
+const cachedPaperTiles = new Map<'day' | 'night', string>();
+
 /**
- * Fallback 2: Measure caret using an offscreen mirror element matching the active block's
- * computed typography when collapsed Range.getBoundingClientRect() returns empty (e.g. Bangla
- * conjuncts/ligatures, zero-width joiners, or empty trailing paragraphs).
+ * Generates and caches a seamless 256x256 rough cotton-rag paper texture PNG once per mode
+ * so typing & carriage tracking run at 60fps with zero per-frame SVG filter recomputation.
+ */
+function getRoughPaperTileUrl(variant: 'day' | 'night'): string {
+  const existing = cachedPaperTiles.get(variant);
+  if (existing) return existing;
+  if (typeof document === 'undefined') return '';
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  let seed = variant === 'night' ? 49157 : 28411;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Subtle aged organic mottling blobs (wrapped across borders for seamless tiling)
+  for (let i = 0; i < 18; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const r = 24 + rand() * 44;
+    const tone =
+      variant === 'night'
+        ? rand() > 0.5
+          ? 'rgba(255, 244, 224, 0.022)'
+          : 'rgba(10, 8, 6, 0.032)'
+        : rand() > 0.5
+          ? 'rgba(164, 126, 78, 0.032)'
+          : 'rgba(255, 252, 245, 0.038)';
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const g = ctx.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, r);
+        g.addColorStop(0, tone);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(cx + ox - r, cy + oy - r, r * 2, r * 2);
+      }
+    }
+  }
+
+  // Fine rag micro-grain specks
+  for (let i = 0; i < 2400; i++) {
+    const x = Math.floor(rand() * size);
+    const y = Math.floor(rand() * size);
+    const light = rand() > 0.52;
+    const alpha =
+      variant === 'night' ? 0.025 + rand() * 0.032 : 0.028 + rand() * 0.035;
+    ctx.fillStyle = light
+      ? `rgba(255, 250, 240, ${alpha})`
+      : variant === 'night'
+        ? `rgba(8, 6, 5, ${alpha})`
+        : `rgba(116, 86, 52, ${alpha})`;
+    ctx.fillRect(x, y, rand() > 0.75 ? 2 : 1, 1);
+  }
+
+  // Delicate cotton/rag paper fibers (wrapped seamlessly)
+  ctx.lineWidth = 0.65;
+  for (let i = 0; i < 140; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const angle = rand() * Math.PI * 2;
+    const len = 5 + rand() * 14;
+    const dx = Math.cos(angle) * len;
+    const dy = Math.sin(angle) * len;
+    const alpha = variant === 'night' ? 0.03 + rand() * 0.028 : 0.035 + rand() * 0.03;
+    ctx.strokeStyle =
+      rand() > 0.5
+        ? `rgba(255, 252, 244, ${alpha})`
+        : variant === 'night'
+          ? `rgba(12, 9, 7, ${alpha})`
+          : `rgba(130, 98, 60, ${alpha})`;
+
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        ctx.beginPath();
+        ctx.moveTo(x + ox, y + oy);
+        ctx.quadraticCurveTo(
+          x + ox + dx * 0.5 + (rand() - 0.5) * 3,
+          y + oy + dy * 0.5 + (rand() - 0.5) * 3,
+          x + ox + dx,
+          y + oy + dy
+        );
+        ctx.stroke();
+      }
+    }
+  }
+
+  const url = canvas.toDataURL('image/png');
+  cachedPaperTiles.set(variant, url);
+  return url;
+}
+
+/**
+ * Extracts text from hostEl up to (container, offset) preserving <br> and child block breaks
+ * so multi-line RichInlineField mirrors match actual wrapped layout.
+ */
+function extractPrecedingText(hostEl: HTMLElement, range: Range): string {
+  try {
+    const pre = document.createRange();
+    pre.selectNodeContents(hostEl);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const frag = pre.cloneContents();
+    let out = '';
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        out += node.nodeValue || '';
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as HTMLElement;
+        if (el.tagName === 'BR') {
+          out += '\n';
+          return;
+        }
+        const isBlock = el.tagName === 'DIV' || el.tagName === 'P';
+        if (isBlock && out.length > 0 && !out.endsWith('\n')) {
+          out += '\n';
+        }
+        el.childNodes.forEach(walk);
+      }
+    };
+    frag.childNodes.forEach(walk);
+    return out;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Measures caret coordinates inside contentEditable, textarea, or single-line <input>
+ * strictly in viewport coordinates (later converted relative to paperRef.getBoundingClientRect()).
  */
 function measureViaHiddenMirror(
   hostEl: HTMLElement,
@@ -71,6 +204,7 @@ function measureViaHiddenMirror(
   const hostRect = hostEl.getBoundingClientRect();
   if (hostRect.width === 0 || hostRect.height === 0) return null;
 
+  const isSingleLineInput = hostEl instanceof HTMLInputElement;
   const cs = window.getComputedStyle(hostEl);
   const mirror = document.createElement('div');
   mirror.style.position = 'fixed';
@@ -78,18 +212,22 @@ function measureViaHiddenMirror(
   mirror.style.top = '0';
   mirror.style.visibility = 'hidden';
   mirror.style.pointerEvents = 'none';
-  mirror.style.whiteSpace = 'pre-wrap';
-  mirror.style.wordBreak = cs.wordBreak;
-  mirror.style.overflowWrap = cs.overflowWrap;
+  mirror.style.whiteSpace = isSingleLineInput ? 'pre' : 'pre-wrap';
+  mirror.style.wordBreak = isSingleLineInput ? 'normal' : cs.wordBreak;
+  mirror.style.overflowWrap = isSingleLineInput ? 'normal' : cs.overflowWrap;
   mirror.style.boxSizing = cs.boxSizing;
-  mirror.style.width = `${hostRect.width}px`;
+  mirror.style.width = isSingleLineInput ? 'auto' : `${hostRect.width}px`;
   mirror.style.padding = cs.padding;
+  mirror.style.borderWidth = cs.borderWidth;
+  mirror.style.borderStyle = cs.borderStyle;
+  mirror.style.borderColor = 'transparent';
   mirror.style.fontFamily = cs.fontFamily;
   mirror.style.fontSize = cs.fontSize;
   mirror.style.fontWeight = cs.fontWeight;
   mirror.style.fontStyle = cs.fontStyle;
   mirror.style.lineHeight = cs.lineHeight;
   mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.textTransform = cs.textTransform;
 
   mirror.textContent = offsetText;
   const probe = document.createElement('span');
@@ -100,11 +238,19 @@ function measureViaHiddenMirror(
   try {
     const mirrorRect = mirror.getBoundingClientRect();
     const probeRect = probe.getBoundingClientRect();
-    const relX = probeRect.left - mirrorRect.left;
-    const relBaselineY = probeRect.top - mirrorRect.top + probeRect.height * 0.85;
+    const scrollX = hostEl.scrollLeft || 0;
+    const scrollY = hostEl.scrollTop || 0;
+    const relX = probeRect.left - mirrorRect.left - scrollX;
+    const relBaselineY = isSingleLineInput
+      ? hostRect.height * 0.5 + probeRect.height * 0.34
+      : probeRect.top - mirrorRect.top - scrollY + probeRect.height * 0.85;
+
     return {
-      x: hostRect.left + relX,
-      baselineY: hostRect.top + relBaselineY,
+      x: Math.max(hostRect.left, Math.min(hostRect.right, hostRect.left + relX)),
+      baselineY: Math.max(
+        hostRect.top + 8,
+        Math.min(hostRect.bottom, hostRect.top + relBaselineY)
+      ),
     };
   } finally {
     document.body.removeChild(mirror);
@@ -120,21 +266,24 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 }) => {
   const active = mode !== 'off';
   const isNight = mode === 'night';
-  const isDay = mode === 'day';
 
-  const baseId = useId().replace(/:/g, '_');
-  const grainFilterId = `${baseId}_grain`;
-  const fiberFilterId = `${baseId}_fiber`;
   const fanBeamRef = useRef<HTMLDivElement>(null);
   const ambientBeamRef = useRef<HTMLDivElement>(null);
+  const contactGlowRef = useRef<HTMLDivElement>(null);
+  const belowVeilRef = useRef<HTMLDivElement>(null);
   const railBarRef = useRef<HTMLDivElement>(null);
   const carriagePuckRef = useRef<HTMLDivElement>(null);
 
   const [hasFocus, setHasFocus] = useState(true);
+  const paperTileUrl = active ? getRoughPaperTileUrl(isNight ? 'night' : 'day') : '';
 
   const springRef = useRef<{
     x: number;
     y: number;
+    railLeft: number;
+    railRight: number;
+    targetRailLeft: number;
+    targetRailRight: number;
     vx: number;
     vy: number;
     tx: number;
@@ -144,6 +293,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   }>({
     x: 180,
     y: 220,
+    railLeft: DEFAULT_RAIL_INSET,
+    railRight: DEFAULT_RAIL_INSET,
+    targetRailLeft: DEFAULT_RAIL_INSET,
+    targetRailRight: DEFAULT_RAIL_INSET,
     vx: 0,
     vy: 0,
     tx: 180,
@@ -179,24 +332,37 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     };
     mq.addEventListener('change', handleMotionChange);
 
-    const applyTransforms = (x: number, baselineY: number) => {
+    const applyTransforms = (
+      x: number,
+      baselineY: number,
+      railLeft: number,
+      railRight: number
+    ) => {
       const fan = fanBeamRef.current;
       const ambient = ambientBeamRef.current;
+      const contact = contactGlowRef.current;
+      const veil = belowVeilRef.current;
       const rail = railBarRef.current;
       const puck = carriagePuckRef.current;
 
       const railY = baselineY + RAIL_OFFSET_BELOW_BASELINE;
       const knobTopY = railY - PUCK_HALF_HEIGHT;
 
-      // Wide softly feathered fan beam originates right from the top edge of the centered knob / pin collar
       if (fan) {
-        fan.style.transform = `translate3d(${x - halfFanW}px, ${knobTopY - cfg.fanHeight + 10}px, 0)`;
+        fan.style.transform = `translate3d(${x - halfFanW}px, ${knobTopY - cfg.fanHeight + 8}px, 0)`;
       }
-      // Subtle ambient line illumination centered softly across active sentence (no pinhole hotspot)
       if (ambient) {
         ambient.style.transform = `translate3d(${x - halfAmbientW}px, ${baselineY - halfAmbientH * 0.72}px, 0)`;
       }
+      if (contact) {
+        contact.style.transform = `translate3d(${x - 24}px, ${baselineY - 8}px, 0)`;
+      }
+      if (veil) {
+        veil.style.transform = `translate3d(0px, ${railY - 4}px, 0)`;
+      }
       if (rail) {
+        rail.style.left = `${railLeft}px`;
+        rail.style.right = `${railRight}px`;
         rail.style.transform = `translate3d(0px, ${railY}px, 0)`;
       }
       if (puck) {
@@ -211,11 +377,13 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (!s.initialized || reducedMotionRef.current) {
         s.x = s.tx;
         s.y = s.ty;
+        s.railLeft = s.targetRailLeft;
+        s.railRight = s.targetRailRight;
         s.vx = 0;
         s.vy = 0;
         s.initialized = true;
         s.lastTime = now;
-        applyTransforms(s.x, s.y);
+        applyTransforms(s.x, s.y, s.railLeft, s.railRight);
         return;
       }
 
@@ -224,9 +392,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         : 0.016;
       s.lastTime = now;
 
-      // Damped spring physics for smooth mechanical typewriter carriage glide
-      const stiffness = 240;
-      const damping = 26;
+      const stiffness = 260;
+      const damping = 28;
 
       const ax = (s.tx - s.x) * stiffness - s.vx * damping;
       const ay = (s.ty - s.y) * stiffness - s.vy * damping;
@@ -234,20 +401,28 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       s.vy += ay * dt;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
+      s.railLeft += (s.targetRailLeft - s.railLeft) * 0.28;
+      s.railRight += (s.targetRailRight - s.railRight) * 0.28;
 
       const dist = Math.hypot(s.tx - s.x, s.ty - s.y);
       const speed = Math.hypot(s.vx, s.vy);
+      const railDiff = Math.max(
+        Math.abs(s.targetRailLeft - s.railLeft),
+        Math.abs(s.targetRailRight - s.railRight)
+      );
 
-      if (dist < 0.35 && speed < 1.2) {
+      if (dist < 0.35 && speed < 1.2 && railDiff < 0.5) {
         s.x = s.tx;
         s.y = s.ty;
+        s.railLeft = s.targetRailLeft;
+        s.railRight = s.targetRailRight;
         s.vx = 0;
         s.vy = 0;
-        applyTransforms(s.x, s.y);
+        applyTransforms(s.x, s.y, s.railLeft, s.railRight);
         return;
       }
 
-      applyTransforms(s.x, s.y);
+      applyTransforms(s.x, s.y, s.railLeft, s.railRight);
       rafRef.current = requestAnimationFrame(tick);
     };
 
@@ -259,6 +434,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       let clientX = 0;
       let clientBaselineY = 0;
+      let activeHostEl: HTMLElement | null = null;
       let resolved = false;
 
       // 1. Primary: Live DOM Selection Range inside paper
@@ -266,6 +442,13 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (sel && sel.rangeCount > 0) {
         const range = sel.getRangeAt(0);
         if (paper.contains(range.startContainer)) {
+          const startNode = range.startContainer;
+          const anchorEl =
+            startNode.nodeType === Node.ELEMENT_NODE
+              ? (startNode as Element)
+              : startNode.parentElement;
+          activeHostEl = anchorEl?.closest('[data-rich-block-id]') as HTMLElement | null;
+
           const collapsed = range.cloneRange();
           collapsed.collapse(true);
           let caretRect = collapsed.getBoundingClientRect();
@@ -277,42 +460,50 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             }
           }
 
-          if (caretRect.height > 0 && (caretRect.left !== 0 || caretRect.top !== 0)) {
-            clientX = caretRect.left;
-            clientBaselineY = caretRect.top + caretRect.height * 0.88;
-            resolved = true;
-          } else {
-            // 2. Fallback: Hidden mirror span measurement (handles Bangla conjuncts/matras & empty edges)
-            const startNode = range.startContainer;
-            const anchorEl =
-              startNode.nodeType === Node.ELEMENT_NODE
-                ? (startNode as Element)
-                : startNode.parentElement;
-            const hostEl = anchorEl?.closest('[data-rich-block-id]') as HTMLElement | null;
+          // Guard against detached rects outside the active host container
+          const hostRect = activeHostEl?.getBoundingClientRect();
+          const rectInsideHost =
+            !hostRect ||
+            (caretRect.left >= hostRect.left - 8 &&
+              caretRect.left <= hostRect.right + 8 &&
+              caretRect.top >= hostRect.top - 8 &&
+              caretRect.bottom <= hostRect.bottom + 8);
 
-            if (hostEl) {
-              try {
-                const preRange = document.createRange();
-                preRange.selectNodeContents(hostEl);
-                preRange.setEnd(range.startContainer, range.startOffset);
-                const mirrored = measureViaHiddenMirror(hostEl, preRange.toString());
-                if (mirrored) {
-                  clientX = mirrored.x;
-                  clientBaselineY = mirrored.baselineY;
-                  resolved = true;
-                }
-              } catch {
-                // fall through to line-box fallback
-              }
+          if (
+            caretRect.height > 0 &&
+            (caretRect.left !== 0 || caretRect.top !== 0) &&
+            rectInsideHost
+          ) {
+            clientX = caretRect.left;
+            clientBaselineY = caretRect.top + caretRect.height * 0.86;
+            resolved = true;
+          } else if (activeHostEl) {
+            // 2. Fallback: Hidden mirror span measurement (handles headings, empty blocks, Bangla ligatures)
+            const mirrored = measureViaHiddenMirror(
+              activeHostEl,
+              extractPrecedingText(activeHostEl, range)
+            );
+            if (mirrored) {
+              clientX = mirrored.x;
+              clientBaselineY = mirrored.baselineY;
+              resolved = true;
             }
           }
         }
       }
 
-      // 2b. Native <textarea> (Title or Code Block) hidden mirror measurement
+      // 2b. Native <textarea> or <input> (Title, Toggle/Collapsible Heading, Code Block, Table Cell)
       if (!resolved) {
         const activeEl = document.activeElement;
-        if (activeEl instanceof HTMLTextAreaElement && paper.contains(activeEl)) {
+        if (
+          (activeEl instanceof HTMLTextAreaElement ||
+            (activeEl instanceof HTMLInputElement &&
+              activeEl.type !== 'checkbox' &&
+              activeEl.type !== 'file' &&
+              activeEl.type !== 'color')) &&
+          paper.contains(activeEl)
+        ) {
+          activeHostEl = activeEl;
           const caretOffset = activeEl.selectionStart ?? activeEl.value.length;
           const mirrored = measureViaHiddenMirror(
             activeEl,
@@ -326,29 +517,52 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         }
       }
 
-      // 3. Final fallback: focused block bounding rect
+      // 3. Final fallback: focused block / title line rect
       if (!resolved && focusedBlockId) {
         const rowEl = paper.querySelector<HTMLElement>(
           `[data-block-id="${CSS.escape(focusedBlockId)}"]`
         );
         if (rowEl) {
-          const rRect = rowEl.getBoundingClientRect();
-          clientX = rRect.left + 16;
-          clientBaselineY = rRect.top + Math.min(28, rRect.height * 0.72);
+          const richEl = rowEl.querySelector<HTMLElement>('[data-rich-block-id]');
+          const targetEl = richEl || rowEl;
+          activeHostEl = targetEl;
+          const rRect = targetEl.getBoundingClientRect();
+          const cs = window.getComputedStyle(targetEl);
+          const padLeft = parseFloat(cs.paddingLeft) || 0;
+          const lh = parseFloat(cs.lineHeight) || 26;
+          clientX = rRect.left + padLeft + 4;
+          clientBaselineY = rRect.top + Math.min(lh * 0.84, rRect.height * 0.84);
           resolved = true;
         }
       }
 
       if (!resolved) return;
 
+      // Compute scoped rail bounds constrained to active collapsible container or block inner width
+      let railLeft = DEFAULT_RAIL_INSET;
+      let railRight = DEFAULT_RAIL_INSET;
+      const scopedBox = activeHostEl?.closest<HTMLElement>('[data-scoped-rail-box="true"]');
+      const blockRow = activeHostEl?.closest<HTMLElement>('[data-block-id]');
+      const railScopeEl = scopedBox || activeHostEl || blockRow;
+      if (railScopeEl && paper.contains(railScopeEl)) {
+        const sRect = railScopeEl.getBoundingClientRect();
+        if (sRect.width > PUCK_WIDTH + 24) {
+          const padAllowance = scopedBox ? 12 : 4;
+          railLeft = Math.max(20, sRect.left - paperRect.left + padAllowance);
+          railRight = Math.max(20, paperRect.right - sRect.right + padAllowance);
+        }
+      }
+
       const relX = clientX - paperRect.left;
       const relBaselineY = clientBaselineY - paperRect.top;
 
-      const minX = RAIL_HORIZONTAL_INSET + PUCK_HALF_WIDTH;
-      const maxX = Math.max(minX, paperRect.width - RAIL_HORIZONTAL_INSET - PUCK_HALF_WIDTH);
+      const minX = railLeft + PUCK_HALF_WIDTH;
+      const maxX = Math.max(minX, paperRect.width - railRight - PUCK_HALF_WIDTH);
 
+      springRef.current.targetRailLeft = railLeft;
+      springRef.current.targetRailRight = railRight;
       springRef.current.tx = Math.max(minX, Math.min(maxX, relX));
-      springRef.current.ty = Math.max(32, Math.min(paperRect.height - 52, relBaselineY));
+      springRef.current.ty = Math.max(28, Math.min(paperRect.height - 44, relBaselineY));
 
       if (rafRef.current === null) {
         springRef.current.lastTime = performance.now();
@@ -424,32 +638,31 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Smooth Vintage Paper Texture + Mode-Tuned Wide Fan Spotlight (z-0, pointer-events: none) */}
+      {/* 1. Cached Rough Vintage Paper Texture + Night Desk-Lamp Beam (z-0, pointer-events: none) */}
       <div
         aria-hidden="true"
         className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
       >
-        {/* Day Mode: Smooth Aged Cotton-Rag Tonal Warmth */}
-        {isDay && (
+        {/* Cached Pre-Rendered Repeating Rough Cotton/Rag Paper Tile (60fps, Zero Filter Recompute) */}
+        {paperTileUrl && (
           <div
-            className="absolute inset-0 mix-blend-multiply"
+            className="absolute inset-0"
             style={{
-              background: [
-                'radial-gradient(ellipse 64% 48% at 18% 22%, rgba(178, 144, 96, 0.065) 0%, rgba(178, 144, 96, 0) 70%)',
-                'radial-gradient(ellipse 58% 52% at 82% 76%, rgba(162, 126, 78, 0.075) 0%, rgba(162, 126, 78, 0) 72%)',
-                'radial-gradient(ellipse 72% 44% at 68% 18%, rgba(196, 166, 122, 0.05) 0%, rgba(196, 166, 122, 0) 68%)',
-              ].join(', '),
+              backgroundImage: `url(${paperTileUrl})`,
+              backgroundRepeat: 'repeat',
+              backgroundSize: '256px 256px',
+              opacity: isNight ? cfg.tileOpacity : 0.85,
             }}
           />
         )}
 
-        {/* Night Mode: Wide, Softly Feathered Fan/Cone Beam Matching PLATEN Reference */}
+        {/* Night Mode: Directional Desk-Lamp Fan Cone + Soft Edge Feathering + Caret Contact Glow */}
         {isNight && (
           <>
-            {/* Wide 124-Degree Feathered Conic Fan Beam */}
+            {/* Wide Feathered Conic Desk-Lamp Beam */}
             <div
               ref={fanBeamRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[14px] transition-opacity duration-300"
+              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[16px] transition-opacity duration-300"
               style={{
                 width: `${cfg.fanWidth}px`,
                 height: `${cfg.fanHeight}px`,
@@ -468,68 +681,65 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               }}
             />
 
-            {/* Soft Horizontal Warm Fill Across Active Sentence (No Hotspot) */}
+            {/* Soft Horizontal Warm Fill Across Active Sentence */}
             <div
               ref={ambientBeamRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[20px] transition-opacity duration-300"
+              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[22px] transition-opacity duration-300"
               style={{
                 width: `${cfg.ambientWidth}px`,
                 height: `${cfg.ambientHeight}px`,
                 opacity: hasFocus ? 1 : 0.25,
-                background: `radial-gradient(ellipse 52% 48% at 50% 56%, rgba(255, 250, 240, ${
+                background: `radial-gradient(ellipse 54% 48% at 50% 56%, rgba(255, 250, 240, ${
                   cfg.ambientAlpha
-                }) 0%, rgba(243, 230, 213, ${cfg.ambientAlpha * 0.45}) 48%, rgba(27, 23, 22, 0) 84%)`,
+                }) 0%, rgba(243, 230, 213, ${cfg.ambientAlpha * 0.45}) 48%, rgba(29, 25, 23, 0) 84%)`,
+              }}
+            />
+
+            {/* Subtle Rim Contact Highlight at Strike-Pin Caret Tip */}
+            <div
+              ref={contactGlowRef}
+              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[4px] transition-opacity duration-200"
+              style={{
+                width: '48px',
+                height: '16px',
+                opacity: hasFocus ? 0.65 : 0,
+                background:
+                  'radial-gradient(ellipse at center, rgba(255, 252, 245, 0.28) 0%, rgba(243, 230, 213, 0.1) 55%, rgba(0, 0, 0, 0) 100%)',
               }}
             />
           </>
         )}
-
-        {/* Lightweight Procedural Paper Grain */}
-        <svg
-          className={`absolute inset-0 w-full h-full transition-opacity duration-300 ${
-            isNight ? 'mix-blend-overlay' : 'mix-blend-multiply'
-          }`}
-          style={{ opacity: isNight ? cfg.grainOpacity : 0.042 }}
-        >
-          <filter id={grainFilterId}>
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.86"
-              numOctaves="3"
-              stitchTiles="stitch"
-            />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter={`url(#${grainFilterId})`} />
-        </svg>
-
-        {/* Subtle Cotton/Rag Fiber Texture */}
-        <svg
-          className="absolute inset-0 w-full h-full mix-blend-soft-light"
-          style={{ opacity: isNight ? 0.032 : 0.04 }}
-        >
-          <filter id={fiberFilterId}>
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.08 0.62"
-              numOctaves="2"
-              stitchTiles="stitch"
-            />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter={`url(#${fiberFilterId})`} />
-        </svg>
 
         {/* Soft Perimeter Vignette & Inner Edge Depth */}
         <div
           className="absolute inset-0 mix-blend-multiply"
           style={{
             background: isNight
-              ? 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(35, 30, 28, 0) 60%, rgba(12, 9, 8, 0.24) 100%)'
-              : 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(239, 228, 210, 0) 60%, rgba(176, 146, 108, 0.12) 86%, rgba(138, 108, 72, 0.18) 100%)',
+              ? 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(38, 32, 29, 0) 58%, rgba(16, 12, 10, 0.28) 100%)'
+              : 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(247, 239, 226, 0) 60%, rgba(176, 146, 108, 0.11) 86%, rgba(138, 108, 72, 0.17) 100%)',
           }}
         />
       </div>
+
+      {/* 1b. Below-Rail Platen Veil (z-[15], pointer-events: none): gently fades lines below caret so rail never reads as strikethrough */}
+      {carriageRail && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none select-none absolute inset-0 z-[15] overflow-hidden sq-lg transition-opacity duration-200 ${
+            hasFocus ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <div
+            ref={belowVeilRef}
+            className="absolute inset-x-0 top-0 h-full will-change-transform"
+            style={{
+              background: isNight
+                ? 'linear-gradient(180deg, rgba(29, 25, 23, 0) 0px, rgba(29, 25, 23, 0.42) 14px, rgba(29, 25, 23, 0.56) 64px, rgba(29, 25, 23, 0.62) 100%)'
+                : 'linear-gradient(180deg, rgba(239, 228, 210, 0) 0px, rgba(239, 228, 210, 0.45) 14px, rgba(239, 228, 210, 0.56) 64px, rgba(239, 228, 210, 0.6) 100%)',
+            }}
+          />
+        </div>
+      )}
 
       {/* 2. Tactile Mechanical Typewriter Rail + Centered Knob + Strike-Pin (z-20, pointer-events: none) */}
       {carriageRail && (
@@ -539,13 +749,13 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             hasFocus ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {/* Full-Column Horizontal Rail Directly Passing Through Knob Centerline */}
+          {/* Scoped Horizontal Rail Constrained to Active Block / Collapsible Container Width */}
           <div
             ref={railBarRef}
             className="absolute top-0 will-change-transform flex items-center"
             style={{
-              left: `${RAIL_HORIZONTAL_INSET}px`,
-              right: `${RAIL_HORIZONTAL_INSET}px`,
+              left: `${DEFAULT_RAIL_INSET}px`,
+              right: `${DEFAULT_RAIL_INSET}px`,
               height: '3px',
               marginTop: '-1.5px',
             }}
@@ -571,7 +781,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               height: '0px',
             }}
           >
-            {/* Vertical I-Beam Strike-Pin Extending From Top Edge of Centered Knob Up to Caret Baseline */}
+            {/* Vertical I-Beam Strike-Pin Connecting Top Edge of Centered Knob to Caret Baseline (+10px gap) */}
             <div
               className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
               style={{
@@ -580,12 +790,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               }}
             >
               <span
-                className={`w-[9px] h-[2px] rounded-full shrink-0 ${
+                className={`w-[8px] h-[2px] rounded-full shrink-0 ${
                   isNight ? 'bg-[#EFE6D8]' : 'bg-[#241B16]'
                 }`}
               />
               <span
-                className={`w-[1.75px] flex-1 ${
+                className={`w-[1.5px] flex-1 ${
                   isNight
                     ? 'bg-gradient-to-b from-[#EFE6D8] via-[#B8ACA0] to-[#3A322E]'
                     : 'bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#241B16]'
@@ -595,24 +805,23 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
             {/* Centered Squircle Carriage Knob Straddling the Rail (translateY(-50%)) */}
             <div
-              className="absolute left-0 right-0 flex items-center justify-start px-3 gap-[5px]"
+              className="absolute left-0 right-0 flex items-center justify-start px-2.5 gap-[4px]"
               style={{
                 top: '0px',
                 height: `${PUCK_HEIGHT}px`,
                 transform: 'translateY(-50%)',
-                borderRadius: '12px',
+                borderRadius: '10px',
                 background:
                   'linear-gradient(180deg, #FFFDF9 0%, #F7EFE2 58%, #E4D4BE 100%)',
                 border: isNight
                   ? '1px solid rgba(255, 249, 242, 0.32)'
                   : '1px solid rgba(114, 84, 48, 0.28)',
-                boxShadow:
-                  '0 3px 8px rgba(24, 18, 14, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+                boxShadow: '0 2px 5px rgba(24, 18, 14, 0.22)',
               }}
             >
-              <span className="w-[5px] h-[5px] rounded-full bg-[#D45060] ring-1 ring-[#800020]/30" />
-              <span className="w-[5px] h-[5px] rounded-full bg-[#7A6E62]" />
-              <span className="w-[5px] h-[5px] rounded-full bg-[#9E9183]/75" />
+              <span className="w-[4.5px] h-[4.5px] rounded-full bg-[#D45060] ring-1 ring-[#800020]/30" />
+              <span className="w-[4.5px] h-[4.5px] rounded-full bg-[#7A6E62]" />
+              <span className="w-[4.5px] h-[4.5px] rounded-full bg-[#9E9183]/75" />
             </div>
           </div>
         </div>

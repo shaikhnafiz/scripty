@@ -1621,18 +1621,36 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   );
 
   const computeWriterRowOpacity = (blockIndex: number): number => {
-    if (!isNightWriter || !writerModePrefs.lineFocusDimming || focusedBlockIndex === -1) {
-      return 1;
-    }
+    if (focusedBlockIndex === -1) return 1;
+    const isBelowActive = blockIndex > focusedBlockIndex;
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
+
+    // Fade lines below active caret when Typewriter Slider is on in Day mode
+    if (isDayWriter) {
+      if (!dayCarriageEnabled || !isBelowActive) return 1;
+      return Math.max(0.42, 0.56 - (dist - 1) * 0.06);
+    }
+
+    if (!isNightWriter) return 1;
+    if (!writerModePrefs.lineFocusDimming) {
+      return writerModePrefs.carriageRail && isBelowActive
+        ? Math.max(0.42, 0.55 - (dist - 1) * 0.05)
+        : 1;
+    }
     if (writerModePrefs.spotlightIntensity === 'subtle') {
-      return Math.max(0.55, 0.82 - dist * 0.08);
+      return isBelowActive
+        ? Math.max(0.36, 0.5 - (dist - 1) * 0.06)
+        : Math.max(0.48, 0.72 - dist * 0.08);
     }
     if (writerModePrefs.spotlightIntensity === 'wide') {
-      return Math.max(0.45, 0.78 - dist * 0.07);
+      return isBelowActive
+        ? Math.max(0.42, 0.55 - (dist - 1) * 0.05)
+        : Math.max(0.5, 0.76 - dist * 0.07);
     }
-    return Math.max(0.28, 0.68 - dist * 0.12);
+    return isBelowActive
+      ? Math.max(0.35, 0.48 - (dist - 1) * 0.06)
+      : Math.max(0.38, 0.64 - dist * 0.1);
   };
 
   const resolveBlockTextColor = (
@@ -2222,16 +2240,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
           )}
 
-          {/* Right Editor Column: Night Vintage-Charcoal Paper vs Day Vintage Parchment vs Standard White */}
+          {/* Right Editor Column: Night Warm Aged-Slate Paper (#1D1917-#26201D) vs Day Vintage Parchment vs Standard White */}
           <div
             ref={paperRef}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
               isNightWriter
                 ? `writer-mode-paper writer-mode-night ${
-                    writerModePrefs.lineFocusDimming ? 'writer-line-dimming' : ''
-                  } bg-gradient-to-b from-[#231E1C] via-[#1F1A18] to-[#1B1716] border border-[#322B28] shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_0_46px_rgba(12,9,8,0.35),inset_0_1px_0_rgba(255,249,242,0.04)]`
+                    writerModePrefs.lineFocusDimming || writerModePrefs.carriageRail
+                      ? 'writer-line-dimming'
+                      : ''
+                  } bg-gradient-to-b from-[#26201D] via-[#211C19] to-[#1D1917] border border-[#362E2A] shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_0_46px_rgba(12,9,8,0.34),inset_0_1px_0_rgba(255,249,242,0.045)]`
                 : isDayWriter
-                  ? 'writer-mode-paper writer-mode-day bg-gradient-to-b from-[#F7EFE2] via-[#F3E9D8] to-[#EFE4D2] border border-[#C9B596]/70 shadow-[0_14px_44px_rgba(88,64,34,0.12),inset_0_0_48px_rgba(148,114,72,0.12),inset_0_1px_0_rgba(255,253,247,0.75)]'
+                  ? `writer-mode-paper writer-mode-day ${
+                      dayCarriageEnabled ? 'writer-line-dimming' : ''
+                    } bg-gradient-to-b from-[#FFF9F2] via-[#F5ECDC] to-[#EFE4D2] border border-[#C9B596]/70 shadow-[0_14px_44px_rgba(88,64,34,0.12),inset_0_0_48px_rgba(148,114,72,0.12),inset_0_1px_0_rgba(255,253,247,0.75)]`
                   : 'bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)]'
             }`}
             style={{ fontFamily: fontStack }}
@@ -2867,9 +2889,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'toggle' && (
                     <div
+                      data-scoped-rail-box="true"
                       className={`sq-md border p-4 ${
                         isNightWriter
-                          ? 'border-[#2C282A] bg-[#211E1F]'
+                          ? 'border-[#362E2A] bg-[#241E1B]'
                           : isDayWriter
                             ? 'border-[#B8A182]/45 bg-[#EFE5D4]/75'
                             : 'border-black/[0.08] bg-[#F3E6D5]/55'
@@ -2961,9 +2984,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'callout' && (
                     <div
+                      data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 flex items-start gap-3 ${
                         isNightWriter
-                          ? 'border-[#2C282A]'
+                          ? 'border-[#362E2A]'
                           : isDayWriter
                             ? 'border-[#800020]/[0.18]'
                             : 'border-[#800020]/[0.12]'
@@ -2971,7 +2995,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         block.highlightColor
                           ? ''
                           : isNightWriter
-                            ? 'bg-[#211E1F]'
+                            ? 'bg-[#241E1B]'
                             : isDayWriter
                               ? 'bg-[#EFE5D4]/80'
                               : 'bg-[#F3E6D5]/70'
@@ -3043,9 +3067,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   {block.type === 'code' && (
                     <div
                       data-editor-code="true"
+                      data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 space-y-2 ${
                         isNightWriter
-                          ? 'border-[#2C282A] bg-[#1D1B1C]'
+                          ? 'border-[#362E2A] bg-[#211C19]'
                           : isDayWriter
                             ? 'border-[#B8A182]/50 bg-[#E8DAC3]/65'
                             : 'border-black/[0.08] bg-[#F3E6D5]/65'
@@ -3182,9 +3207,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'table' && block.tableData && (
                     <div
+                      data-scoped-rail-box="true"
                       className={`sq-md border overflow-hidden ${
                         isNightWriter
-                          ? 'border-[#2C282A] bg-[#1D1B1C]'
+                          ? 'border-[#362E2A] bg-[#211C19]'
                           : isDayWriter
                             ? 'border-[#B8A182]/55 bg-[#FFF9F2]/85'
                             : 'border-black/[0.08] bg-white'
