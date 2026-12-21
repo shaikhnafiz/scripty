@@ -1,0 +1,340 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+
+interface AppleColorPickerPopoverProps {
+  anchor: AnchorRect;
+  target: 'text' | 'highlight';
+  value?: string;
+  onChangeColor: (hex: string | undefined) => void;
+  onClose: () => void;
+  portalRef?: React.RefObject<HTMLDivElement | null>;
+}
+
+const CURATED_TEXT_SWATCHES = [
+  '#1D1D1F',
+  '#800020',
+  '#D45060',
+  '#5A3E36',
+  '#007AFF',
+  '#5856D6',
+  '#248A3D',
+  '#6E6E73',
+];
+
+const CURATED_HIGHLIGHT_SWATCHES = [
+  '#FCE7F3',
+  '#F3E6D5',
+  '#FFF2CC',
+  '#FDE2E4',
+  '#DBEAFE',
+  '#DCFCE7',
+  '#EDE9FE',
+  '#FFE8D6',
+];
+
+function normalizeHex(input: string): string | null {
+  const raw = input.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    const [, r, g, b] = raw;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return null;
+}
+
+function hexToHsv(hex: string): { h: number; s: number; v: number } {
+  const norm = normalizeHex(hex) || '#800020';
+  const r = Number.parseInt(norm.slice(1, 3), 16) / 255;
+  const g = Number.parseInt(norm.slice(3, 5), 16) / 255;
+  const b = Number.parseInt(norm.slice(5, 7), 16) / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return { h, s, v };
+}
+
+function hsvToHex(h: number, s: number, v: number): string {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+
+  let r = 0;
+  let g = 0;
+  let b = 0;
+
+  if (h < 60) {
+    r = c;
+    g = x;
+  } else if (h < 120) {
+    r = x;
+    g = c;
+  } else if (h < 180) {
+    g = c;
+    b = x;
+  } else if (h < 240) {
+    g = x;
+    b = c;
+  } else if (h < 300) {
+    r = x;
+    b = c;
+  } else {
+    r = c;
+    b = x;
+  }
+
+  const toHex = (n: number) =>
+    Math.round((n + m) * 255)
+      .toString(16)
+      .padStart(2, '0')
+      .toUpperCase();
+
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = ({
+  anchor,
+  target,
+  value,
+  onChangeColor,
+  onClose,
+  portalRef,
+}) => {
+  const fallbackHex = target === 'text' ? '#800020' : '#FCE7F3';
+  const initialHex = normalizeHex(value || '') || fallbackHex;
+
+  const [hsv, setHsv] = useState<{ h: number; s: number; v: number }>(() =>
+    hexToHsv(initialHex)
+  );
+  const [hexDraft, setHexDraft] = useState<string>(initialHex);
+
+  const svPadRef = useRef<HTMLDivElement>(null);
+  const hueBarRef = useRef<HTMLDivElement>(null);
+  const localRef = useRef<HTMLDivElement>(null);
+
+  const setCombinedRef = (node: HTMLDivElement | null) => {
+    localRef.current = node;
+    if (portalRef) {
+      portalRef.current = node;
+    }
+  };
+
+  useEffect(() => {
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [onClose]);
+
+  const commitHsv = (next: { h: number; s: number; v: number }) => {
+    setHsv(next);
+    const hex = hsvToHex(next.h, next.s, next.v);
+    setHexDraft(hex);
+    onChangeColor(hex);
+  };
+
+  const handleSvPointer = (clientX: number, clientY: number) => {
+    const el = svPadRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+    commitHsv({ ...hsv, s, v });
+  };
+
+  const startSvDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    handleSvPointer(e.clientX, e.clientY);
+
+    const onMove = (ev: PointerEvent) => handleSvPointer(ev.clientX, ev.clientY);
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const handleHuePointer = (clientX: number) => {
+    const el = hueBarRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    commitHsv({ ...hsv, h: Math.round(ratio * 359) });
+  };
+
+  const startHueDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    handleHuePointer(e.clientX);
+
+    const onMove = (ev: PointerEvent) => handleHuePointer(ev.clientX);
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const curatedSwatches =
+    target === 'text' ? CURATED_TEXT_SWATCHES : CURATED_HIGHLIGHT_SWATCHES;
+  const activeHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+  const pos = computeApplePopoverPosition(anchor, 288, 360, { align: 'right', offset: 8 });
+
+  return createPortal(
+    <div
+      ref={setCombinedRef}
+      onMouseDown={(e) => e.stopPropagation()}
+      style={{
+        position: 'fixed',
+        top: pos.top,
+        left: pos.left,
+        maxHeight: pos.maxHeight,
+        zIndex: 9999,
+      }}
+      className="w-[288px] rounded-[16px] bg-[#FFF9F2] backdrop-blur-2xl border border-[#F3E6D5] shadow-[0_14px_40px_rgba(128,0,32,0.16)] p-4 animate-apple-popover space-y-3.5 overflow-y-auto select-none"
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[14px] font-semibold text-[#1D1D1F]">
+          {target === 'text' ? 'Text Color' : 'Highlight Fill'}
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onChangeColor(undefined);
+              onClose();
+            }}
+            className="text-[13px] font-medium text-[#D45060] hover:text-[#800020] transition-colors"
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close color picker"
+            className="p-1 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Custom 2D Saturation / Brightness Canvas */}
+      <div
+        ref={svPadRef}
+        onPointerDown={startSvDrag}
+        className="relative w-full h-36 sq-md overflow-hidden cursor-crosshair border border-black/10 shadow-inner touch-none"
+        style={{
+          backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
+          backgroundImage:
+            'linear-gradient(to top, #000000, transparent), linear-gradient(to right, #FFFFFF, transparent)',
+        }}
+      >
+        <span
+          className="absolute w-4 h-4 sq-xs border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          style={{
+            left: `${hsv.s * 100}%`,
+            top: `${(1 - hsv.v) * 100}%`,
+            backgroundColor: activeHex,
+          }}
+        />
+      </div>
+
+      {/* Custom Hue Bar */}
+      <div
+        ref={hueBarRef}
+        onPointerDown={startHueDrag}
+        className="relative w-full h-4 sq-sm cursor-ew-resize border border-black/10 shadow-inner touch-none"
+        style={{
+          background:
+            'linear-gradient(to right, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%)',
+        }}
+      >
+        <span
+          className="absolute top-1/2 w-4 h-5 sq-xs bg-white border border-black/25 shadow-sm -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          style={{ left: `${(hsv.h / 359) * 100}%` }}
+        />
+      </div>
+
+      {/* Curated Brand-Aligned Swatches */}
+      <div>
+        <div className="text-[13px] font-medium text-[#6E6E73] mb-1.5">Curated</div>
+        <div className="grid grid-cols-8 gap-1.5">
+          {curatedSwatches.map((hex) => {
+            const active = activeHex === hex;
+            return (
+              <button
+                key={hex}
+                type="button"
+                title={hex}
+                onClick={() => {
+                  const next = hexToHsv(hex);
+                  setHsv(next);
+                  setHexDraft(hex);
+                  onChangeColor(hex);
+                }}
+                className={`w-6 h-6 sq-xs border border-black/15 transition-transform ${
+                  active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Hex Input + Preview + Done */}
+      <div className="flex items-center gap-2 pt-1">
+        <span
+          className="w-9 h-9 sq-sm border border-black/15 shrink-0 shadow-2xs"
+          style={{ backgroundColor: activeHex }}
+        />
+        <input
+          type="text"
+          value={hexDraft}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setHexDraft(raw);
+            const norm = normalizeHex(raw);
+            if (norm) {
+              setHsv(hexToHsv(norm));
+              onChangeColor(norm);
+            }
+          }}
+          placeholder="#800020"
+          aria-label="Hex color code"
+          className="flex-1 min-w-0 px-3 py-1.5 sq-sm bg-white border border-[#F3E6D5] font-mono text-[14px] uppercase text-[#1D1D1F] outline-none focus:border-[#D45060]/60 focus:ring-2 focus:ring-[#D45060]/25"
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3.5 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors shrink-0"
+        >
+          Done
+        </button>
+      </div>
+    </div>,
+    document.body
+  );
+};

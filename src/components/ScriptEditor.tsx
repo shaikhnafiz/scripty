@@ -27,15 +27,15 @@ import {
   ListOrdered,
   Minus,
   MoreVertical,
+  Palette,
   Pilcrow,
-  Pipette,
-  Plus,
   Quote,
   RectangleVertical,
   RotateCcw,
   Sparkles,
   Table as TableIcon,
   Trash2,
+  X,
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
 import { generateDocxBlob, triggerBlobDownload } from '../services/export/docxExport';
@@ -58,6 +58,7 @@ import {
   normalizeTemplateKeyword,
 } from '../utils/metrics';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+import { AppleColorPickerPopover } from './AppleColorPickerPopover';
 import { InfoTableBlock } from './InfoTableBlock';
 import { MediaImage } from './MediaImage';
 
@@ -84,17 +85,14 @@ interface SlashItem {
   action: (blockId: string) => void;
 }
 
-const TEXT_COLORS = ['#1D1D1F', '#800020', '#007AFF', '#5856D6', '#248A3D'];
-const HIGHLIGHT_COLORS = ['', '#FEF3C7', '#FCE7F3', '#DBEAFE', '#DCFCE7'];
+const TEXT_COLORS = ['#1D1D1F', '#800020', '#D45060', '#007AFF', '#248A3D'];
+const HIGHLIGHT_COLORS = ['', '#FCE7F3', '#F3E6D5', '#FFF2CC', '#DBEAFE'];
 
-function normalizeHexColor(input: string): string | null {
-  const raw = input.trim();
-  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
-  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
-    const [, r, g, b] = raw;
-    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+function ensureTrailingParagraph(blocks: ScriptBlock[]): ScriptBlock[] {
+  if (blocks.length === 0 || blocks[blocks.length - 1].type !== 'paragraph') {
+    return [...blocks, { id: createId('blk'), type: 'paragraph', content: '' }];
   }
-  return null;
+  return blocks;
 }
 
 function normalizeDisplayMode(mode?: string): CardDisplayMode {
@@ -213,6 +211,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     doc.blocks[0]?.id ?? null
   );
+  const [colorPaletteBlockId, setColorPaletteBlockId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [turnIntoMenu, setTurnIntoMenu] = useState<{
@@ -224,12 +223,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     target: 'text' | 'highlight';
     anchor: AnchorRect;
   } | null>(null);
-  const [hexDraft, setHexDraft] = useState('#800020');
   const [dragBlockId, setDragBlockId] = useState<string | null>(null);
   const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const floatingPortalRef = useRef<HTMLDivElement>(null);
+  const colorBarRef = useRef<HTMLDivElement>(null);
+  const activeBlockRowRef = useRef<HTMLDivElement>(null);
 
   const [slashState, setSlashState] = useState<{
     blockId: string;
@@ -284,17 +284,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const updateDoc = useCallback(
     (nextBlocks: ScriptBlock[], metaPatch?: Partial<ScriptDocument['metadata']>) => {
-      const metrics = computeScriptMetrics(nextBlocks);
+      const normalizedBlocks = ensureTrailingParagraph(nextBlocks);
+      const metrics = computeScriptMetrics(normalizedBlocks);
       onChange({
         metadata: {
           ...doc.metadata,
           ...metaPatch,
           ...metrics,
-          infoTable: extractInfoTable(nextBlocks),
-          firstInlineImageId: extractFirstInlineImageId(nextBlocks),
+          infoTable: extractInfoTable(normalizedBlocks),
+          firstInlineImageId: extractFirstInlineImageId(normalizedBlocks),
           updatedAt: new Date().toISOString(),
         },
-        blocks: nextBlocks,
+        blocks: normalizedBlocks,
       });
     },
     [doc.metadata, onChange]
@@ -582,6 +583,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   const addBlockAfter = (index: number, type: BlockType = 'paragraph') => {
+    const existingNext = doc.blocks[index + 1];
+    if (
+      type === 'paragraph' &&
+      existingNext?.type === 'paragraph' &&
+      existingNext.content === ''
+    ) {
+      setFocusedBlockId(existingNext.id);
+      setColorPaletteBlockId(existingNext.id);
+      return;
+    }
+
     const newBlk: ScriptBlock = {
       id: createId('blk'),
       type,
@@ -591,6 +603,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     next.splice(index + 1, 0, newBlk);
     updateDoc(next);
     setFocusedBlockId(newBlk.id);
+    setColorPaletteBlockId(newBlk.id);
   };
 
   const removeBlock = (blockId: string) => {
@@ -865,21 +878,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, [menuOpen]);
 
   useEffect(() => {
-    if (!turnIntoMenu && !customColorPopover) return;
+    if (!turnIntoMenu && !customColorPopover && !colorPaletteBlockId) return;
     const handleOutside = (e: MouseEvent) => {
-      if (
-        floatingPortalRef.current &&
-        floatingPortalRef.current.contains(e.target as Node)
-      ) {
+      const target = e.target as Node;
+      if (floatingPortalRef.current && floatingPortalRef.current.contains(target)) {
+        return;
+      }
+      if (colorBarRef.current && colorBarRef.current.contains(target)) {
         return;
       }
       setTurnIntoMenu(null);
       setCustomColorPopover(null);
+      if (activeBlockRowRef.current && activeBlockRowRef.current.contains(target)) {
+        return;
+      }
+      setColorPaletteBlockId(null);
     };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setTurnIntoMenu(null);
-        setCustomColorPopover(null);
+        if (customColorPopover) {
+          setCustomColorPopover(null);
+        } else if (turnIntoMenu) {
+          setTurnIntoMenu(null);
+        } else if (colorPaletteBlockId) {
+          setColorPaletteBlockId(null);
+        }
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -888,7 +911,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [turnIntoMenu, customColorPopover]);
+  }, [turnIntoMenu, customColorPopover, colorPaletteBlockId]);
 
   useEffect(() => {
     return () => {
@@ -897,6 +920,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       setMenuOpen(false);
       setTurnIntoMenu(null);
       setCustomColorPopover(null);
+      setColorPaletteBlockId(null);
     };
   }, [doc.metadata.id]);
 
@@ -1238,7 +1262,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
           {/* Right Editor Column: Full White Script Paper */}
           <div
-            className="flex-1 min-w-0 w-full max-w-4xl bg-white sq-lg shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)] border border-black/[0.08] px-14 sm:px-18 py-10 min-h-[78vh]"
+            className="flex-1 min-w-0 w-full max-w-4xl bg-white sq-lg shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)] border border-black/[0.08] px-11 sm:px-14 py-10 min-h-[78vh]"
             style={{ fontFamily: fontStack }}
           >
             {/* Top Visuals for Thumbnail-Only & Both Modes */}
@@ -1308,12 +1332,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
 
             {/* Blocks List */}
-            <div className="mt-7 space-y-4">
+            <div className="mt-8 space-y-4">
               {doc.blocks.map((block, index) => {
                 const isFocused = focusedBlockId === block.id;
                 const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
                 const showFloatingColorBar =
-                  isFocused &&
+                  colorPaletteBlockId === block.id &&
                   block.type !== 'infotable' &&
                   !(slashState?.blockId === block.id) &&
                   !(hashState?.blockId === block.id);
@@ -1330,6 +1354,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 return (
                   <div
                     key={block.id}
+                    ref={colorPaletteBlockId === block.id ? activeBlockRowRef : undefined}
                     onDragOver={(e) => {
                       if (!dragBlockId || dragBlockId === block.id) return;
                       e.preventDefault();
@@ -1350,18 +1375,32 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     style={{
                       backgroundColor: block.highlightColor || undefined,
                     }}
-                    onFocus={() => setFocusedBlockId(block.id)}
+                    onFocus={() => {
+                      setFocusedBlockId(block.id);
+                      if (block.type !== 'infotable') {
+                        setColorPaletteBlockId(block.id);
+                      } else {
+                        setColorPaletteBlockId(null);
+                      }
+                    }}
+                    onClick={() => {
+                      if (block.type !== 'infotable') {
+                        setColorPaletteBlockId(block.id);
+                      }
+                    }}
                   >
-                    {/* Top-Right Floating Color Palette (above active or newly created section, never overlapping text or left handles) */}
+                    {/* Top-Right Taller Floating Color Palette (dismissible via ×, Escape, or outside-click) */}
                     {showFloatingColorBar && (
                       <div
+                        ref={colorBarRef}
                         onMouseDown={(e) => e.preventDefault()}
-                        className="absolute right-1 bottom-full mb-1.5 z-30 apple-popover px-2.5 py-1 sq-md flex items-center gap-2.5 animate-apple-popover"
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-0 bottom-full mb-2 z-30 rounded-[16px] bg-[#FFF9F2] backdrop-blur-xl border border-[#F3E6D5] shadow-[0_10px_30px_rgba(128,0,32,0.14)] px-3.5 py-2.5 flex items-center gap-3 animate-apple-popover"
                       >
-                        {/* Text Color Swatches + Custom Picker */}
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[13px] font-semibold text-[#6E6E73] mr-0.5 select-none">
-                            A
+                        {/* Text Color Swatches + Custom Color Wheel Popover */}
+                        <div className="flex items-center gap-2">
+                          <span className="text-[14px] font-semibold text-[#6E6E73] select-none">
+                            Text
                           </span>
                           {TEXT_COLORS.map((c) => {
                             const active = (block.textColor || '#1D1D1F').toUpperCase() === c;
@@ -1371,8 +1410,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 type="button"
                                 title={`Text color ${c}`}
                                 onClick={() => updateBlockColors(block.id, { textColor: c })}
-                                className={`w-4 h-4 sq-xs border border-black/15 transition-transform ${
-                                  active ? 'scale-120 ring-2 ring-[#800020]/35' : 'hover:scale-110'
+                                className={`w-5 h-5 sq-xs border border-black/15 transition-transform ${
+                                  active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
                                 }`}
                                 style={{ backgroundColor: c }}
                               />
@@ -1381,10 +1420,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           <button
                             type="button"
                             title="Custom text color"
+                            aria-label="Custom text color"
                             onClick={(e) => {
                               const rect = e.currentTarget.getBoundingClientRect();
                               setTurnIntoMenu(null);
-                              setHexDraft(block.textColor || '#800020');
                               setCustomColorPopover((cur) =>
                                 cur?.blockId === block.id && cur.target === 'text'
                                   ? null
@@ -1400,17 +1439,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     }
                               );
                             }}
-                            className="w-5 h-5 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 text-[#1D1D1F] transition-colors"
+                            className="w-6 h-6 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 transition-colors"
                           >
-                            <Pipette className="w-3 h-3" />
+                            <Palette className="w-3.5 h-3.5 text-[#800020]" />
                           </button>
                         </div>
 
-                        <span className="w-px h-4 bg-black/10 shrink-0" />
+                        <span className="w-px h-5 bg-[#800020]/[0.12] shrink-0" />
 
-                        {/* Highlight Swatches + Custom Picker + Clear */}
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[13px] font-medium text-[#6E6E73] mr-0.5 select-none">
+                        {/* Highlight Swatches + Custom Color Wheel Popover + Clear */}
+                        <div className="flex items-center gap-2">
+                          <span className="text-[14px] font-medium text-[#6E6E73] select-none">
                             Fill
                           </span>
                           {HIGHLIGHT_COLORS.map((c, idx) => {
@@ -1423,8 +1462,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 onClick={() =>
                                   updateBlockColors(block.id, { highlightColor: c || undefined })
                                 }
-                                className={`w-4 h-4 sq-xs border border-black/15 flex items-center justify-center text-[13px] leading-none transition-transform ${
-                                  active ? 'scale-120 ring-2 ring-[#800020]/35' : 'hover:scale-110'
+                                className={`w-5 h-5 sq-xs border border-black/15 flex items-center justify-center text-[14px] leading-none transition-transform ${
+                                  active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
                                 }`}
                                 style={{ backgroundColor: c || '#FFFFFF' }}
                               >
@@ -1435,10 +1474,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           <button
                             type="button"
                             title="Custom highlight color"
+                            aria-label="Custom highlight color"
                             onClick={(e) => {
                               const rect = e.currentTarget.getBoundingClientRect();
                               setTurnIntoMenu(null);
-                              setHexDraft(block.highlightColor || '#FCE7F3');
                               setCustomColorPopover((cur) =>
                                 cur?.blockId === block.id && cur.target === 'highlight'
                                   ? null
@@ -1454,27 +1493,32 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     }
                               );
                             }}
-                            className="w-5 h-5 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 text-[#1D1D1F] transition-colors"
+                            className="w-6 h-6 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 transition-colors"
                           >
-                            <Pipette className="w-3 h-3" />
+                            <Palette className="w-3.5 h-3.5 text-[#D45060]" />
                           </button>
                         </div>
+
+                        <span className="w-px h-5 bg-[#800020]/[0.12] shrink-0" />
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setColorPaletteBlockId(null);
+                            setCustomColorPopover(null);
+                          }}
+                          title="Close color palette"
+                          aria-label="Close color palette"
+                          className="p-1 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
                     )}
 
-                    {/* Clean Left Gutter (+ only at rest; grip ⋮⋮ on hover/focus; zero overlap) */}
+                    {/* Left Gutter: Subtle Grip Handle (⋮⋮) Only on Hover/Focus (No + button) */}
                     {block.type !== 'infotable' && (
-                      <div className="absolute -left-13 sm:-left-14 top-1.5 flex items-center gap-0.5 select-none">
-                        <button
-                          type="button"
-                          onClick={() => addBlockAfter(index, 'paragraph')}
-                          title="Add block below"
-                          aria-label="Add block below"
-                          className="w-6 h-6 sq-xs flex items-center justify-center text-[#86868B] opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all"
-                        >
-                          <Plus className="w-[18px] h-[18px]" />
-                        </button>
-
+                      <div className="absolute -left-8 sm:-left-9 top-2 select-none">
                         <button
                           type="button"
                           draggable
@@ -1488,6 +1532,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           onMouseDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
+                            e.stopPropagation();
                             const rect = e.currentTarget.getBoundingClientRect();
                             setCustomColorPopover(null);
                             setTurnIntoMenu((cur) =>
@@ -1506,7 +1551,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           title="Turn Into or drag to reorder"
                           aria-label="Block Turn Into and actions"
-                          className={`w-6 h-6 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
+                          className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
                             turnIntoMenu?.blockId === block.id
                               ? 'opacity-100 text-[#800020] bg-[#F3E6D5]/80'
                               : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
@@ -1894,6 +1939,24 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               );
             })}
+
+            {/* Always-available click-to-type trailing `/` paragraph zone if last block isn't an empty paragraph */}
+            {doc.blocks[doc.blocks.length - 1]?.type !== 'paragraph' && (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => addBlockAfter(doc.blocks.length - 1, 'paragraph')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    addBlockAfter(doc.blocks.length - 1, 'paragraph');
+                  }
+                }}
+                className="min-h-[72px] px-2.5 py-2 sq-md cursor-text text-[15px] text-[#AEAEB2]/80 hover:text-[#86868B] transition-colors select-none"
+              >
+                Click here and type / to add a block...
+              </div>
+            )}
             </div>
           </div>
         </div>
@@ -2103,93 +2166,30 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           );
         })()}
 
-      {/* PORTAL: Custom Color Picker Popover (Text & Highlight) */}
+      {/* PORTAL: Custom Apple-Squircle Color Picker Popover (Text & Highlight) */}
       {customColorPopover &&
         (() => {
           const targetBlock = doc.blocks.find((b) => b.id === customColorPopover.blockId);
           if (!targetBlock) return null;
           const isText = customColorPopover.target === 'text';
-          const currentVal = isText
-            ? targetBlock.textColor || '#1D1D1F'
-            : targetBlock.highlightColor || '#FCE7F3';
-          const pickerVal = normalizeHexColor(hexDraft) || currentVal;
-          const pos = computeApplePopoverPosition(customColorPopover.anchor, 260, 230, {
-            align: 'right',
-          });
+          const currentVal = isText ? targetBlock.textColor : targetBlock.highlightColor;
 
-          const applyColor = (val: string | undefined) => {
-            if (isText) {
-              updateBlockColors(targetBlock.id, { textColor: val });
-            } else {
-              updateBlockColors(targetBlock.id, { highlightColor: val });
-            }
-          };
-
-          return createPortal(
-            <div
-              ref={floatingPortalRef}
-              style={{
-                position: 'fixed',
-                top: pos.top,
-                left: pos.left,
-                zIndex: 9999,
+          return (
+            <AppleColorPickerPopover
+              key={`${targetBlock.id}-${customColorPopover.target}`}
+              anchor={customColorPopover.anchor}
+              target={customColorPopover.target}
+              value={currentVal}
+              portalRef={floatingPortalRef}
+              onChangeColor={(hex) => {
+                if (isText) {
+                  updateBlockColors(targetBlock.id, { textColor: hex });
+                } else {
+                  updateBlockColors(targetBlock.id, { highlightColor: hex });
+                }
               }}
-              className="w-[260px] apple-popover p-3.5 animate-apple-popover space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[14px] font-semibold text-[#1D1D1F]">
-                  {isText ? 'Custom Text Color' : 'Custom Highlight'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    applyColor(undefined);
-                    setCustomColorPopover(null);
-                  }}
-                  className="text-[13px] font-medium text-[#D45060] hover:text-[#800020]"
-                >
-                  Reset
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <input
-                  type="color"
-                  value={pickerVal}
-                  onChange={(e) => {
-                    const nextHex = e.target.value.toUpperCase();
-                    setHexDraft(nextHex);
-                    applyColor(nextHex);
-                  }}
-                  aria-label="Color wheel picker"
-                  className="w-11 h-10 p-0.5 sq-sm bg-white border border-black/[0.12] cursor-pointer shrink-0"
-                />
-                <input
-                  type="text"
-                  value={hexDraft}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setHexDraft(raw);
-                    const normalized = normalizeHexColor(raw);
-                    if (normalized) applyColor(normalized);
-                  }}
-                  placeholder="#800020"
-                  aria-label="Hex color code"
-                  className="flex-1 min-w-0 px-3 py-2 sq-sm bg-[#F3E6D5]/60 border border-black/[0.08] font-mono text-[14px] uppercase text-[#1D1D1F] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
-                />
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setCustomColorPopover(null)}
-                  className="px-4 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
-                >
-                  Done
-                </button>
-              </div>
-            </div>,
-            document.body
+              onClose={() => setCustomColorPopover(null)}
+            />
           );
         })()}
     </div>

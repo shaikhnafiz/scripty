@@ -312,8 +312,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
   return (
     <div className="my-4 sq-lg border border-black/[0.09] bg-white shadow-xs overflow-hidden">
       <div className="px-4 py-2.5 bg-[#F3E6D5]/75 border-b border-black/[0.07] flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-[14px] font-semibold text-[#1D1D1F] min-w-0 flex-1">
-          <span className="text-[#800020] font-mono shrink-0">/infotable</span>
+        <div className="flex items-center gap-2 text-[15px] font-semibold text-[#1D1D1F] min-w-0 flex-1">
           {editingTitle ? (
             <input
               autoFocus
@@ -331,8 +330,8 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                   setEditingTitle(false);
                 }
               }}
-              aria-label="InfoTable name"
-              className="min-w-[160px] max-w-xs px-2.5 py-0.5 sq-xs bg-white border border-[#D45060]/50 text-[14px] font-semibold text-[#1D1D1F] outline-none focus:ring-2 focus:ring-[#D45060]/25"
+              aria-label="Table name"
+              className="min-w-[180px] max-w-xs px-2.5 py-0.5 sq-xs bg-white border border-[#D45060]/50 text-[15px] font-semibold text-[#1D1D1F] outline-none focus:ring-2 focus:ring-[#D45060]/25"
             />
           ) : (
             <button
@@ -342,7 +341,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                 setEditingTitle(true);
               }}
               title="Click to rename table"
-              className="group/title inline-flex items-center gap-1.5 px-2 py-0.5 -mx-1 sq-xs text-[14px] font-medium text-[#3A3A3C] hover:text-[#1D1D1F] hover:bg-white/80 transition-colors truncate"
+              className="group/title inline-flex items-center gap-1.5 px-2 py-0.5 -mx-2 sq-xs text-[15px] font-semibold text-[#1D1D1F] hover:bg-white/80 transition-colors truncate"
             >
               <span className="truncate">{displayTitle}</span>
               <Pencil className="w-3.5 h-3.5 text-[#86868B] opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
