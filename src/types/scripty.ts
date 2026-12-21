@@ -82,6 +82,9 @@ export interface Space {
   id: string;
   name: string;
   icon: string;
+  iconType?: 'lucide' | 'image';
+  iconName?: string;
+  imageDataUrl?: string;
   color: string;
   coverMediaId?: string;
   coverPositionY?: number; // 0..100 vertical object-position percentage
@@ -90,6 +93,15 @@ export interface Space {
   displayMode: CardDisplayMode;
   sortBy: string; // 'date-desc' | 'date-asc' | 'updated-desc' | 'title-asc' | 'col:<columnName>'
   createdAt: string;
+}
+
+export interface CreateSpacePayload {
+  name: string;
+  iconType: 'lucide' | 'image';
+  iconName: string;
+  color: string;
+  imageBlob?: Blob;
+  imageDataUrl?: string;
 }
 
 export type BodyFontSizePreset = 'default' | 'medium' | 'comfortable' | 'large';

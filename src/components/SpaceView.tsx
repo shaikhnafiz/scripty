@@ -140,6 +140,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   const [search, setSearch] = useState('');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [dpUrl, setDpUrl] = useState<string | null>(null);
+  const [dpImgFailed, setDpImgFailed] = useState(false);
   const [timelineGroupBy, setTimelineGroupBy] = useState<TimelineGroupBy>('date');
   const [repositioningCover, setRepositioningCover] = useState(false);
   const [draftCoverY, setDraftCoverY] = useState<number>(space.coverPositionY ?? 50);
@@ -184,7 +185,10 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     }
     if (space.dpMediaId) {
       storageService.getMediaUrl(space.dpMediaId).then((u) => {
-        if (mounted) setDpUrl(u);
+        if (mounted) {
+          setDpImgFailed(false);
+          setDpUrl(u);
+        }
       });
     }
     return () => {
@@ -193,7 +197,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   }, [space.coverMediaId, space.dpMediaId]);
 
   const resolvedCoverUrl = space.coverMediaId ? coverUrl : null;
-  const resolvedDpUrl = space.dpMediaId ? dpUrl : null;
+  const resolvedDpUrl = (space.dpMediaId ? dpUrl : null) || space.imageDataUrl || null;
 
   const handleUploadBranding = async (file: File, kind: 'cover' | 'dp') => {
     const mediaId = createId('spc');
@@ -202,7 +206,8 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     if (kind === 'cover') {
       onUpdateSpace({ ...space, coverMediaId: mediaId });
     } else {
-      onUpdateSpace({ ...space, dpMediaId: mediaId });
+      setDpImgFailed(false);
+      onUpdateSpace({ ...space, dpMediaId: mediaId, iconType: 'image' });
     }
   };
 
@@ -437,14 +442,15 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               title="Change Space DP"
               className="relative -mt-14 sm:-mt-16 w-[130px] h-[130px] sq-avatar bg-white shadow-[0_12px_32px_rgba(128,0,32,0.14)] border-4 border-[#FFF9F2] ring-1 ring-[#800020]/[0.1] overflow-hidden group shrink-0 flex items-center justify-center"
             >
-              {resolvedDpUrl ? (
+              {resolvedDpUrl && !dpImgFailed ? (
                 <img
                   src={resolvedDpUrl}
                   alt={`${space.name} DP`}
+                  onError={() => setDpImgFailed(true)}
                   className="w-full h-full object-cover"
                 />
               ) : (
-                renderSpaceIcon(space.icon, 'w-12 h-12', space.color)
+                renderSpaceIcon(space.iconName || space.icon, 'w-12 h-12', space.color)
               )}
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
                 <Camera className="w-6 h-6" />

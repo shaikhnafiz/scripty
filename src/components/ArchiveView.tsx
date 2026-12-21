@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -39,13 +39,24 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   onPermanentlyDeleteScript,
 }) => {
   const [purgeCandidate, setPurgeCandidate] = useState<ScriptMetadata | null>(null);
-  const [purgeConfirmedCheckbox, setPurgeConfirmedCheckbox] = useState(false);
 
   const [customModalTarget, setCustomModalTarget] = useState<{
     mode: 'default' | 'script';
     scriptId?: string;
     days: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!purgeCandidate && !customModalTarget) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPurgeCandidate(null);
+        setCustomModalTarget(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [purgeCandidate, customModalTarget]);
 
   const spaceMap = useMemo(() => {
     const map = new Map<string, Space>();
@@ -62,7 +73,6 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   const normalizedDefault = clampRetentionDays(defaultRetentionDays);
 
   const openPermanentPurgeDialog = (sc: ScriptMetadata) => {
-    setPurgeConfirmedCheckbox(false);
     setPurgeCandidate(sc);
   };
 
@@ -79,16 +89,16 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               Archive
             </h1>
             <p className="text-[14.5px] text-[#6E6E73] mt-0.5">
-              Archived scripts stay recoverable until their retention timer expires, then purge
-              permanently with their unshared media.
+              Archived scripts stay here until their timer ends, then they are deleted
+              automatically.
             </p>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[14px] font-medium text-[#1D1D1F] shadow-2xs">
+        <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[14px] font-medium text-[#1D1D1F] shadow-2xs whitespace-nowrap">
           <CalendarClock className="w-4 h-4 text-[#800020] shrink-0" />
           <span>
-            Auto-purge: <strong className="text-[#800020]">{normalizedDefault} days</strong>{' '}
+            Auto-delete: <strong className="text-[#800020]">{normalizedDefault} days</strong>{' '}
             <span className="text-[#6E6E73]">(Settings)</span>
           </span>
         </div>
@@ -100,11 +110,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           <Archive className="w-10 h-10 text-[#AEAEB2] mx-auto mb-3" />
           <p className="text-[17px] font-semibold text-[#1D1D1F]">Archive is empty</p>
           <p className="text-[14px] text-[#6E6E73] mt-1">
-            Deleted scripts are moved here first and held according to your retention window.
+            Deleted scripts move here first and stay until their timer ends.
           </p>
         </div>
       ) : (
-        <div className="space-y-3.5">
+        <div className="space-y-4">
           {sortedArchived.map((sc) => {
             const originSpace = spaceMap.get(sc.spaceId);
             const previewId = sc.thumbnailMediaId || sc.posterMediaId || sc.firstInlineImageId;
@@ -121,29 +131,31 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             return (
               <div
                 key={sc.id}
-                className="apple-card sq-lg p-4 sm:p-5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-4"
+                className="apple-card sq-lg p-0 overflow-hidden flex flex-col sm:flex-row items-stretch"
               >
-                <div className="flex items-center gap-4 min-w-0 flex-1">
-                  <div className="w-24 h-16 sq-sm overflow-hidden bg-black/[0.03] border border-black/[0.07] shrink-0 flex items-center justify-center">
-                    <MediaImage
-                      mediaId={previewId}
-                      alt={sc.title || 'Preview'}
-                      variant="thumbnail"
-                      fit="contain"
-                      fadedPlaceholder={!previewId}
-                      className="w-full h-full"
-                    />
-                  </div>
+                {/* Full-Height Left Thumbnail Column */}
+                <div className="w-full h-44 sm:w-52 md:w-60 sm:h-auto shrink-0 bg-black/[0.03] border-b sm:border-b-0 sm:border-r border-black/[0.07] flex items-center justify-center overflow-hidden">
+                  <MediaImage
+                    mediaId={previewId}
+                    alt={sc.title || 'Preview'}
+                    variant="thumbnail"
+                    fit={previewId ? 'cover' : 'contain'}
+                    fadedPlaceholder={!previewId}
+                    className="w-full h-full"
+                  />
+                </div>
 
-                  <div className="min-w-0 flex-1">
+                {/* Organized Middle Content Column */}
+                <div className="flex-1 min-w-0 p-5 flex flex-col justify-between gap-3">
+                  <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[16px] font-semibold text-[#1D1D1F] truncate">
+                      <h3 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2">
                         {sc.title || 'Untitled Script'}
                       </h3>
                       {originSpace && (
-                        <span className="inline-flex items-center gap-1.5 h-7 px-2.5 sq-xs bg-[#F3E6D5] text-[14px] font-medium text-[#3A3A3C]">
+                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 sq-xs bg-[#F3E6D5]/85 text-[13px] font-medium text-[#3A3A3C] shrink-0">
                           <span
-                            className="w-2 h-2 sq-xs"
+                            className="w-2 h-2 rounded-[3px]"
                             style={{ backgroundColor: originSpace.color }}
                           />
                           {originSpace.name}
@@ -151,62 +163,63 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       )}
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-[#6E6E73] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[#6E6E73] tabular-nums">
                       <span>{sc.wordCount} words</span>
                       <span>·</span>
                       <span>{formatFullDuration(sc.durationMinutes)}</span>
-                      <span>·</span>
-                      <span className="text-[#D45060] font-medium">
-                        {formatRemainingRetention(sc.purgeAt)} (purges {purgeDateFormatted})
-                      </span>
                     </div>
+                  </div>
+
+                  <div className="text-[13.5px] text-[#D45060] font-medium tabular-nums">
+                    {formatRemainingRetention(sc.purgeAt)} · Deletes on {purgeDateFormatted}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <div className="w-36">
-                    <AppleSelect
-                      ariaLabel="Item retention schedule"
-                      triggerClassName="py-1.5 h-9 bg-[#F3E6D5]/60"
-                      value={isPreset ? String(daysVal) : 'custom'}
-                      onChange={(val) => {
-                        if (val === 'custom') {
-                          setCustomModalTarget({
-                            mode: 'script',
-                            scriptId: sc.id,
-                            days: String(daysVal),
-                          });
-                        } else {
-                          onUpdateRetention(sc.id, clampRetentionDays(Number(val)));
-                        }
-                      }}
-                      options={[
-                        { value: '3', label: 'Keep 3 days' },
-                        { value: '5', label: 'Keep 5 days' },
-                        { value: '30', label: 'Keep 30 days' },
-                        {
-                          value: 'custom',
-                          label: isPreset ? 'Custom days...' : `Custom (${daysVal}d)`,
-                        },
-                      ]}
-                    />
-                  </div>
+                {/* Clean Vertical Stacked Action Column */}
+                <div className="sm:w-[220px] sm:min-w-[216px] shrink-0 p-4 sm:border-l border-t sm:border-t-0 border-black/[0.06] bg-[#FFF9F2]/65 flex flex-col justify-center gap-2">
+                  <AppleSelect
+                    ariaLabel="Auto-delete timer"
+                    align="right"
+                    menuMinWidth={192}
+                    triggerClassName="w-full h-[38px] !py-0 !px-3.5 bg-white border border-black/[0.08] whitespace-nowrap"
+                    value={isPreset ? String(daysVal) : 'custom'}
+                    onChange={(val) => {
+                      if (val === 'custom') {
+                        setCustomModalTarget({
+                          mode: 'script',
+                          scriptId: sc.id,
+                          days: String(daysVal),
+                        });
+                      } else {
+                        onUpdateRetention(sc.id, clampRetentionDays(Number(val)));
+                      }
+                    }}
+                    options={[
+                      { value: '3', label: 'Keep 3 days' },
+                      { value: '5', label: 'Keep 5 days' },
+                      { value: '30', label: 'Keep 30 days' },
+                      {
+                        value: 'custom',
+                        label: isPreset ? 'Custom days...' : `Custom (${daysVal}d)`,
+                      },
+                    ]}
+                  />
 
                   <button
                     type="button"
                     onClick={() => onRestoreScript(sc.id)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-2xs transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 h-[38px] px-3.5 sq-sm whitespace-nowrap bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-2xs transition-colors"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <RotateCcw className="w-4 h-4 shrink-0" />
                     <span>Restore</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => openPermanentPurgeDialog(sc)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-white border border-[#D45060]/40 text-[#800020] hover:bg-[#D45060]/12 text-[14px] font-semibold transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 h-[38px] px-3.5 sq-sm whitespace-nowrap bg-white border border-[#D45060]/35 text-[#800020] hover:bg-[#D45060]/10 text-[14px] font-semibold transition-colors"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4 shrink-0" />
                     <span>Delete Permanently</span>
                   </button>
                 </div>
@@ -226,7 +239,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         >
           <div className="w-full max-w-sm sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[18px] font-bold text-[#1D1D1F]">Custom Retention Days</h3>
+              <h3 className="text-[18px] font-bold text-[#1D1D1F]">Custom Auto-Delete Timer</h3>
               <button
                 type="button"
                 onClick={() => setCustomModalTarget(null)}
@@ -236,7 +249,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               </button>
             </div>
             <p className="text-[14px] text-[#6E6E73]">
-              Choose how many days ({MIN_RETENTION_DAYS}–{MAX_RETENTION_DAYS}) before permanent
+              Choose how many days ({MIN_RETENTION_DAYS}–{MAX_RETENTION_DAYS}) before automatic
               deletion runs.
             </p>
             <form
@@ -287,7 +300,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         </div>
       )}
 
-      {/* Strong Double-Confirmation Permanent Purge Modal */}
+      {/* Clean, Scannable Delete Permanently Confirmation Modal */}
       {purgeCandidate && (
         <div
           className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
@@ -299,68 +312,75 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="purge-modal-title"
-            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-[#D45060]/25 animate-apple-popover"
+            className="w-full max-w-[500px] sq-lg bg-white p-6 sm:p-7 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-5"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3.5">
                 <span className="w-10 h-10 sq-sm bg-[#D45060]/12 text-[#800020] flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 id="purge-modal-title" className="text-[20px] font-bold text-[#1D1D1F]">
-                    Delete Permanently Now?
+                  <h3 id="purge-modal-title" className="text-[19px] font-bold text-[#1D1D1F]">
+                    Delete Permanently?
                   </h3>
-                  <p className="text-[15px] font-medium text-[#6E6E73] line-clamp-1">
-                    {purgeCandidate.title || 'Untitled Script'}
+                  <p className="text-[14px] text-[#6E6E73] mt-0.5">
+                    This script will be permanently deleted and cannot be recovered.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setPurgeCandidate(null)}
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                aria-label="Close confirmation dialog"
+                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-[#F3E6D5]/70 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="mt-4 p-3.5 sq-md bg-[#D45060]/[0.09] border border-[#D45060]/25 text-[14px] text-[#800020] leading-relaxed">
-              This action is <strong>irreversible</strong>. The script file, its saved DOCX copy,
-              and its unshared thumbnails/posters/images will be permanently erased from local
-              storage and your backup folder and cannot be retrieved.
+            <div className="sq-md bg-[#FFF9F2] border border-[#E8DFD3] px-4 py-3.5 space-y-2.5 text-[14px]">
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-[#86868B] shrink-0">Script</span>
+                <span className="font-semibold text-[#1D1D1F] text-right truncate min-w-0">
+                  {purgeCandidate.title || 'Untitled Script'}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-[#86868B] shrink-0">Space</span>
+                <span className="font-medium text-[#3A3A3C] text-right truncate min-w-0">
+                  {spaceMap.get(purgeCandidate.spaceId)?.name || 'Deleted Space'}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="text-[#86868B] shrink-0">Summary</span>
+                <span className="font-medium text-[#3A3A3C] tabular-nums text-right whitespace-nowrap">
+                  {purgeCandidate.wordCount} words · {formatFullDuration(purgeCandidate.durationMinutes)}
+                </span>
+              </div>
+              <div className="pt-2 border-t border-[#E8DFD3]/75 text-[13.5px] leading-relaxed text-[#800020]">
+                Thumbnails, posters, and images used only in this script will also be deleted.
+              </div>
             </div>
 
-            <label className="mt-4 flex items-start gap-2.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={purgeConfirmedCheckbox}
-                onChange={(e) => setPurgeConfirmedCheckbox(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-[#800020] sq-xs"
-              />
-              <span className="text-[14px] text-[#1D1D1F] leading-snug">
-                I understand that this script and its files will be permanently deleted forever.
-              </span>
-            </label>
-
-            <div className="mt-6 flex justify-end gap-2.5">
+            <div className="flex justify-end gap-2.5">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setPurgeCandidate(null)}
-                className="px-4 py-2.5 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="inline-flex items-center justify-center h-[38px] px-4 sq-sm whitespace-nowrap text-[14px] font-medium text-[#5A4D41] hover:bg-[#F3E6D5]/70 transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={!purgeConfirmedCheckbox}
                 onClick={() => {
                   const id = purgeCandidate.id;
                   setPurgeCandidate(null);
                   onPermanentlyDeleteScript(id);
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#800020] hover:bg-[#D45060] disabled:opacity-40 disabled:cursor-not-allowed text-white text-[14px] font-semibold shadow-sm transition-all"
+                className="inline-flex items-center justify-center gap-2 h-[38px] px-5 sq-sm whitespace-nowrap bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-sm transition-colors"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4 shrink-0" />
                 <span>Delete Permanently</span>
               </button>
             </div>

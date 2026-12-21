@@ -20,6 +20,7 @@ import { storageService } from './services/storage/StorageService';
 import type {
   AppSettings,
   BodyFontSizePreset,
+  CreateSpacePayload,
   DashboardWidget,
   NavView,
   ScriptBlock,
@@ -258,13 +259,24 @@ export function App() {
     return counts;
   }, [activeScripts]);
 
-  const handleCreateSpace = (name: string, icon: string, color: string) => {
+  const handleCreateSpace = async (payload: CreateSpacePayload) => {
     if (!index) return;
+    let dpMediaId: string | undefined;
+    if (payload.iconType === 'image' && payload.imageBlob) {
+      dpMediaId = createId('spc');
+      const ext = payload.imageBlob.type.includes('png') ? 'png' : 'jpg';
+      await storageService.saveMedia(dpMediaId, payload.imageBlob, `media/${dpMediaId}.${ext}`);
+    }
+
     const newSpace: Space = {
       id: createId('space'),
-      name,
-      icon,
-      color,
+      name: payload.name,
+      icon: payload.iconName,
+      iconType: payload.iconType,
+      iconName: payload.iconName,
+      imageDataUrl: payload.iconType === 'image' ? payload.imageDataUrl : undefined,
+      dpMediaId,
+      color: payload.color,
       viewMode: 'gallery',
       displayMode: index.settings.defaultDisplayMode,
       sortBy: 'date-desc',
@@ -288,6 +300,151 @@ export function App() {
       updatedAt: new Date().toISOString(),
     };
     persistIndex(nextIndex);
+  };
+
+  const handleEditSpaceFromSidebar = async (spaceId: string, payload: CreateSpacePayload) => {
+    if (!index) return;
+    const existing = index.spaces.find((sp) => sp.id === spaceId);
+    if (!existing) return;
+
+    let nextDpMediaId = existing.dpMediaId;
+    let nextImageDataUrl = existing.imageDataUrl;
+
+    if (payload.iconType === 'image') {
+      if (payload.imageBlob) {
+        const newMediaId = createId('spc');
+        const ext = payload.imageBlob.type.includes('png') ? 'png' : 'jpg';
+        await storageService.saveMedia(
+          newMediaId,
+          payload.imageBlob,
+          `media/${newMediaId}.${ext}`
+        );
+        if (existing.dpMediaId) {
+          void storageService.deleteMedia(existing.dpMediaId);
+        }
+        nextDpMediaId = newMediaId;
+        nextImageDataUrl = payload.imageDataUrl;
+      } else {
+        nextImageDataUrl = payload.imageDataUrl ?? existing.imageDataUrl;
+      }
+    } else {
+      if (existing.dpMediaId) {
+        void storageService.deleteMedia(existing.dpMediaId);
+      }
+      nextDpMediaId = undefined;
+      nextImageDataUrl = undefined;
+    }
+
+    const updatedSpace: Space = {
+      ...existing,
+      name: payload.name,
+      icon: payload.iconName,
+      iconType: payload.iconType,
+      iconName: payload.iconName,
+      color: payload.color,
+      dpMediaId: nextDpMediaId,
+      imageDataUrl: nextImageDataUrl,
+    };
+
+    handleUpdateSpace(updatedSpace);
+  };
+
+  const handleDeleteSpace = async (
+    spaceId: string,
+    disposition: { action: 'move'; targetSpaceId: string } | { action: 'archive' }
+  ) => {
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
+    const targetSpace = currentIndex.spaces.find((sp) => sp.id === spaceId);
+    if (!targetSpace) return;
+
+    await flushPendingSave();
+    const nowIso = new Date().toISOString();
+    const defaultDays = clampRetentionDays(currentIndex.settings.defaultArchiveRetentionDays ?? 30);
+    const purgeAt = computePurgeTimestamp(nowIso, defaultDays);
+
+    const remainingSpaces = currentIndex.spaces.filter((sp) => sp.id !== spaceId);
+    const affectedScriptIds: string[] = [];
+
+    const nextScripts = currentIndex.scripts.map((sc) => {
+      if (sc.spaceId !== spaceId) return sc;
+      affectedScriptIds.push(sc.id);
+      if (disposition.action === 'move' && !isScriptArchived(sc)) {
+        return { ...sc, spaceId: disposition.targetSpaceId, updatedAt: nowIso };
+      }
+      if (!isScriptArchived(sc)) {
+        return { ...sc, archivedAt: nowIso, purgeAt, retentionDays: defaultDays };
+      }
+      return sc;
+    });
+
+    for (const sid of affectedScriptIds) {
+      const doc = await storageService.loadScript(sid);
+      if (!doc) continue;
+      if (disposition.action === 'move' && !isScriptArchived(doc.metadata)) {
+        await storageService.saveScript(
+          {
+            ...doc,
+            metadata: {
+              ...doc.metadata,
+              spaceId: disposition.targetSpaceId,
+              updatedAt: nowIso,
+            },
+          },
+          undefined,
+          currentIndex.settings.backupDebounceMs
+        );
+      } else if (!isScriptArchived(doc.metadata)) {
+        await storageService.saveScript(
+          {
+            ...doc,
+            metadata: {
+              ...doc.metadata,
+              archivedAt: nowIso,
+              purgeAt,
+              retentionDays: defaultDays,
+            },
+          },
+          undefined,
+          currentIndex.settings.backupDebounceMs
+        );
+      }
+    }
+
+    // Clean up deleted space branding assets if not referenced elsewhere
+    if (targetSpace.coverMediaId) {
+      void storageService.deleteMedia(targetSpace.coverMediaId);
+    }
+    if (targetSpace.dpMediaId) {
+      void storageService.deleteMedia(targetSpace.dpMediaId);
+    }
+
+    const nextIndex: WorkspaceIndex = {
+      ...currentIndex,
+      spaces: remainingSpaces,
+      scripts: nextScripts,
+      updatedAt: nowIso,
+    };
+    persistIndex(nextIndex);
+
+    if (activeScript && activeScript.metadata.spaceId === spaceId) {
+      if (disposition.action === 'move') {
+        setActiveScript({
+          ...activeScript,
+          metadata: { ...activeScript.metadata, spaceId: disposition.targetSpaceId },
+        });
+      } else {
+        setActiveScript(null);
+        setActiveView(remainingSpaces.length > 0 ? 'archive' : 'dashboard');
+      }
+    }
+
+    if (activeSpaceId === spaceId) {
+      setActiveSpaceId(remainingSpaces[0]?.id ?? null);
+      if (activeView === 'space') {
+        setActiveView(remainingSpaces.length > 0 ? 'space' : 'dashboard');
+      }
+    }
   };
 
   const handleOpenScript = async (scriptId: string) => {
@@ -776,7 +933,9 @@ export function App() {
           setActiveSpaceId(spaceId);
           setActiveView('space');
         }}
-        onCreateSpace={handleCreateSpace}
+        onCreateSpace={(payload) => void handleCreateSpace(payload)}
+        onEditSpace={(spaceId, payload) => void handleEditSpaceFromSidebar(spaceId, payload)}
+        onDeleteSpace={(spaceId, disposition) => void handleDeleteSpace(spaceId, disposition)}
         onSelectArchive={() => {
           void flushPendingSave();
           setWriterMode('off');

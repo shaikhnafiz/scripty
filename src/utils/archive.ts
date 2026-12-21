@@ -44,11 +44,11 @@ export function isScriptExpired(script: ScriptMetadata, nowMs = Date.now()): boo
  * Formats remaining retention time in human-readable form.
  */
 export function formatRemainingRetention(purgeAt?: string, nowMs = Date.now()): string {
-  if (!purgeAt) return 'Scheduled for cleanup';
+  if (!purgeAt) return 'Scheduled for deletion';
   const purgeMs = new Date(purgeAt).getTime();
-  if (Number.isNaN(purgeMs)) return 'Scheduled for cleanup';
+  if (Number.isNaN(purgeMs)) return 'Scheduled for deletion';
   const diffMs = purgeMs - nowMs;
-  if (diffMs <= 0) return 'Expired — pending purge';
+  if (diffMs <= 0) return 'Timer ended — deleting soon';
   const totalHours = Math.ceil(diffMs / (1000 * 60 * 60));
   if (totalHours < 24) {
     return `${totalHours} ${totalHours === 1 ? 'hour' : 'hours'} left`;
