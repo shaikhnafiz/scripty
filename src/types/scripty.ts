@@ -35,6 +35,7 @@ export interface InfoColumnDef {
   id: string;
   name: string;
   type: InfoColumnType;
+  iconName?: string;
   options?: string[];
   optionColors?: Record<string, string>;
   width?: number;
@@ -46,6 +47,10 @@ export interface InfoTableData {
   title?: string;
   columns: InfoColumnDef[];
   values: Record<string, InfoCellValue>;
+  systemIcons?: {
+    created?: string;
+    updated?: string;
+  };
 }
 
 export interface ScriptBlock {

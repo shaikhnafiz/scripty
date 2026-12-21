@@ -1,20 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Calendar,
   Check,
-  CheckSquare,
   ChevronDown,
-  Clock,
-  Hash,
-  List,
   MoreHorizontal,
   Pin,
   PinOff,
   Plus,
-  Tags,
+  RotateCcw,
+  Search,
   Trash2,
-  Type,
   X,
 } from 'lucide-react';
 import type {
@@ -26,6 +21,10 @@ import type {
 import { createId } from '../../utils/metrics';
 import { OPTION_COLOR_PRESETS, resolveOptionColor } from '../../utils/optionColors';
 import { type AnchorRect, computeApplePopoverPosition } from '../../utils/popoverPosition';
+import {
+  PROPERTY_ICON_CATALOG,
+  renderPropertyIcon,
+} from '../../utils/propertyIcons';
 
 interface ScriptPropertiesInspectorProps {
   createdAt: string;
@@ -67,6 +66,11 @@ function formatSystemDate(isoOrDate: string, includeTime = false): string {
   });
 }
 
+type IconPickerTarget =
+  | { kind: 'column'; colId: string; currentIcon?: string; anchor: AnchorRect }
+  | { kind: 'system'; key: 'created' | 'updated'; currentIcon?: string; anchor: AnchorRect }
+  | { kind: 'new'; currentIcon?: string; anchor: AnchorRect };
+
 export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps> = ({
   createdAt,
   updatedAt,
@@ -81,6 +85,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
 }) => {
   const columns = infoTable?.columns ?? [];
   const values = infoTable?.values ?? {};
+  const systemIcons = infoTable?.systemIcons ?? {};
 
   const [openCellMenu, setOpenCellMenu] = useState<{
     colId: string;
@@ -90,6 +95,8 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     colId: string;
     anchor: AnchorRect;
   } | null>(null);
+  const [iconPicker, setIconPicker] = useState<IconPickerTarget | null>(null);
+  const [iconSearch, setIconSearch] = useState('');
   const [colorEditingOption, setColorEditingOption] = useState<string | null>(null);
   const [newOptionText, setNewOptionText] = useState('');
 
@@ -97,6 +104,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   const [addingProp, setAddingProp] = useState(false);
   const [newPropName, setNewPropName] = useState('');
   const [newPropType, setNewPropType] = useState<InfoColumnType>('normal');
+  const [newPropIcon, setNewPropIcon] = useState<string | undefined>(undefined);
   const [newPropOptionsRaw, setNewPropOptionsRaw] = useState('');
 
   const portalRef = useRef<HTMLDivElement>(null);
@@ -109,17 +117,19 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     : null;
 
   useEffect(() => {
-    if (!openCellMenu && !openPropMenu) return;
+    if (!openCellMenu && !openPropMenu && !iconPicker) return;
     const handleOutside = (e: MouseEvent) => {
       if (portalRef.current?.contains(e.target as Node)) return;
       setOpenCellMenu(null);
       setOpenPropMenu(null);
+      setIconPicker(null);
       setColorEditingOption(null);
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenCellMenu(null);
         setOpenPropMenu(null);
+        setIconPicker(null);
         setColorEditingOption(null);
       }
     };
@@ -129,12 +139,20 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [openCellMenu, openPropMenu]);
+  }, [openCellMenu, openPropMenu, iconPicker]);
 
-  const setCellValue = (colId: string, val: InfoCellValue) => {
+  const emitInfoTable = (next: Partial<InfoTableData>) => {
     onChangeInfoTable({
       title: infoTable?.title || 'Script Properties',
       columns,
+      values,
+      systemIcons,
+      ...next,
+    });
+  };
+
+  const setCellValue = (colId: string, val: InfoCellValue) => {
+    emitInfoTable({
       values: { ...values, [colId]: val },
     });
   };
@@ -155,8 +173,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
         else if (typeof prevVal === 'boolean') nextVals[colId] = prevVal ? 'Yes' : '';
       }
     }
-    onChangeInfoTable({
-      title: infoTable?.title || 'Script Properties',
+    emitInfoTable({
       columns: nextCols,
       values: nextVals,
     });
@@ -165,8 +182,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   const deleteColumn = (colId: string) => {
     const nextVals = { ...values };
     delete nextVals[colId];
-    onChangeInfoTable({
-      title: infoTable?.title || 'Script Properties',
+    emitInfoTable({
       columns: columns.filter((c) => c.id !== colId),
       values: nextVals,
     });
@@ -174,14 +190,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   };
 
   const setOptionColor = (colId: string, optionName: string, colorId: string) => {
-    onChangeInfoTable({
-      title: infoTable?.title || 'Script Properties',
+    emitInfoTable({
       columns: columns.map((c) =>
         c.id === colId
           ? { ...c, optionColors: { ...(c.optionColors || {}), [optionName]: colorId } }
           : c
       ),
-      values,
     });
   };
 
@@ -207,8 +221,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
         nextVals[col.id] = trimmed;
       }
     }
-    onChangeInfoTable({
-      title: infoTable?.title || 'Script Properties',
+    emitInfoTable({
       columns: nextCols,
       values: nextVals,
     });
@@ -238,6 +251,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       id: colId,
       name: cleanName,
       type: newPropType,
+      iconName: newPropIcon,
       options: parsedOptions,
       optionColors,
       width: 150,
@@ -250,32 +264,50 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           ? []
           : '';
 
-    onChangeInfoTable({
-      title: infoTable?.title || 'Script Properties',
+    emitInfoTable({
       columns: [...columns, newCol],
       values: { ...values, [colId]: initialVal },
     });
 
     setNewPropName('');
     setNewPropType('normal');
+    setNewPropIcon(undefined);
     setNewPropOptionsRaw('');
     setAddingProp(false);
   };
 
-  const renderTypeIcon = (type: InfoColumnType) => {
-    switch (type) {
-      case 'dropdown':
-        return <List className="w-4 h-4 text-[#800020] shrink-0" />;
-      case 'multi-select':
-        return <Tags className="w-4 h-4 text-[#D45060] shrink-0" />;
-      case 'checkbox':
-        return <CheckSquare className="w-4 h-4 text-[#800020] shrink-0" />;
-      case 'number':
-        return <Hash className="w-4 h-4 text-[#6E6E73] shrink-0" />;
-      default:
-        return <Type className="w-4 h-4 text-[#6E6E73] shrink-0" />;
+  const applyPickedIcon = (iconName: string | undefined) => {
+    if (!iconPicker) return;
+    if (iconPicker.kind === 'column') {
+      updateColumn(iconPicker.colId, { iconName });
+    } else if (iconPicker.kind === 'system') {
+      emitInfoTable({
+        systemIcons: {
+          ...systemIcons,
+          [iconPicker.key]: iconName,
+        },
+      });
+    } else if (iconPicker.kind === 'new') {
+      setNewPropIcon(iconName);
     }
+    setIconPicker(null);
+    setIconSearch('');
   };
+
+  const filteredIcons = useMemo(() => {
+    const q = iconSearch.trim().toLowerCase();
+    if (!q) return PROPERTY_ICON_CATALOG;
+    return PROPERTY_ICON_CATALOG.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        item.keywords.toLowerCase().includes(q)
+    );
+  }, [iconSearch]);
+
+  const dividerClass = darkMode ? 'border-white/[0.07]' : 'border-black/[0.06]';
+  const labelTextClass = darkMode ? 'text-[#A8A29A]' : 'text-[#6E6E73]';
+  const iconColorClass = darkMode ? 'text-[#D45060]' : 'text-[#800020]/75';
 
   return (
     <aside
@@ -334,109 +366,341 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
         </div>
       </div>
 
-      {/* Scrollable Inspector Body */}
-      <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
-        {/* Auto-Captured Read-Only System Dates */}
+      {/* Scrollable Unified Flat Inspector Body */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
         <div
-          className={`p-4 sq-md border space-y-3 shadow-2xs ${
+          className={`sq-md border overflow-hidden divide-y ${
             darkMode
-              ? 'bg-[#191616] border-white/[0.07]'
-              : 'bg-white border-black/[0.07]'
+              ? 'bg-[#181515] border-white/[0.08] divide-white/[0.06]'
+              : 'bg-white border-black/[0.06] divide-black/[0.06] shadow-2xs'
           }`}
         >
-          <div className="flex items-center justify-between gap-3">
-            <span
-              className={`inline-flex items-center gap-2 text-[14px] font-medium ${
-                darkMode ? 'text-[#A8A29A]' : 'text-[#6E6E73]'
-              }`}
-            >
-              <Calendar className="w-4 h-4 text-[#D45060]" />
-              <span>Created</span>
-            </span>
-            <span
-              className={`text-[14px] font-medium tabular-nums ${
-                darkMode ? 'text-[#F5EFE6]' : 'text-[#1D1D1F]'
-              }`}
-            >
+          {/* Auto-Captured System Dates (Flat 2-Column Rows with Clickable Icon) */}
+          <div className="flex items-center gap-2 px-3.5 py-2.5 min-h-[44px]">
+            <div className="w-[40%] shrink-0 flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                title="Change icon"
+                aria-label="Change Created icon"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setOpenCellMenu(null);
+                  setOpenPropMenu(null);
+                  setIconSearch('');
+                  setIconPicker({
+                    kind: 'system',
+                    key: 'created',
+                    currentIcon: systemIcons.created,
+                    anchor: {
+                      top: rect.top,
+                      left: rect.left,
+                      bottom: rect.bottom,
+                      right: rect.right,
+                    },
+                  });
+                }}
+                className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
+                  darkMode
+                    ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
+                    : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
+                }`}
+              >
+                {renderPropertyIcon(
+                  systemIcons.created,
+                  undefined,
+                  'created',
+                  `w-4 h-4 ${iconColorClass}`
+                )}
+              </button>
+              <span className={`text-[14px] font-medium truncate ${labelTextClass}`}>
+                Created
+              </span>
+            </div>
+            <div className="flex-1 min-w-0 px-2 text-[14px] font-medium tabular-nums truncate">
               {formatSystemDate(createdAt || fallbackDate)}
-            </span>
+            </div>
           </div>
-          <div className={`h-px ${darkMode ? 'bg-white/[0.06]' : 'bg-black/[0.05]'}`} />
-          <div className="flex items-center justify-between gap-3">
-            <span
-              className={`inline-flex items-center gap-2 text-[14px] font-medium ${
-                darkMode ? 'text-[#A8A29A]' : 'text-[#6E6E73]'
-              }`}
-            >
-              <Clock className="w-4 h-4 text-[#D45060]" />
-              <span>Updated</span>
-            </span>
-            <span
-              className={`text-[14px] font-medium tabular-nums ${
-                darkMode ? 'text-[#F5EFE6]' : 'text-[#1D1D1F]'
-              }`}
-            >
-              {formatSystemDate(updatedAt, true)}
-            </span>
-          </div>
-        </div>
 
-        {/* Vertical Key-Value Properties */}
-        {columns.length === 0 ? (
-          <div
-            className={`p-4 sq-md border text-center space-y-3 ${
-              darkMode
-                ? 'bg-[#191616] border-white/[0.07]'
-                : 'bg-white border-black/[0.07]'
-            }`}
-          >
-            <p className={`text-[14px] ${darkMode ? 'text-[#A8A29A]' : 'text-[#6E6E73]'}`}>
-              No custom script properties yet.
-            </p>
-            <button
-              type="button"
-              onClick={onInitializeDefaults}
-              className={`w-full px-3.5 py-2 sq-sm text-[14px] font-semibold transition-colors ${
-                darkMode
-                  ? 'bg-[#800020] hover:bg-[#D45060] text-white'
-                  : 'bg-[#F3E6D5]/80 hover:bg-[#F3E6D5] text-[#800020]'
-              }`}
-            >
-              Add Standard Fields (Genre, Year, Status...)
-            </button>
+          <div className="flex items-center gap-2 px-3.5 py-2.5 min-h-[44px]">
+            <div className="w-[40%] shrink-0 flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                title="Change icon"
+                aria-label="Change Updated icon"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setOpenCellMenu(null);
+                  setOpenPropMenu(null);
+                  setIconSearch('');
+                  setIconPicker({
+                    kind: 'system',
+                    key: 'updated',
+                    currentIcon: systemIcons.updated,
+                    anchor: {
+                      top: rect.top,
+                      left: rect.left,
+                      bottom: rect.bottom,
+                      right: rect.right,
+                    },
+                  });
+                }}
+                className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
+                  darkMode
+                    ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
+                    : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
+                }`}
+              >
+                {renderPropertyIcon(
+                  systemIcons.updated,
+                  undefined,
+                  'updated',
+                  `w-4 h-4 ${iconColorClass}`
+                )}
+              </button>
+              <span className={`text-[14px] font-medium truncate ${labelTextClass}`}>
+                Updated
+              </span>
+            </div>
+            <div className="flex-1 min-w-0 px-2 text-[14px] font-medium tabular-nums truncate">
+              {formatSystemDate(updatedAt, true)}
+            </div>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {columns.map((col) => {
+
+          {/* Flat 2-Column Property Rows */}
+          {columns.length === 0 ? (
+            <div className="px-4 py-4 text-center space-y-2.5">
+              <p className={`text-[14px] ${labelTextClass}`}>
+                No custom properties yet.
+              </p>
+              <button
+                type="button"
+                onClick={onInitializeDefaults}
+                className={`w-full px-3 py-2 sq-sm text-[14px] font-semibold transition-colors ${
+                  darkMode
+                    ? 'bg-[#800020] hover:bg-[#D45060] text-white'
+                    : 'bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[#800020]'
+                }`}
+              >
+                Add Standard Fields (Genre, Year, Status...)
+              </button>
+            </div>
+          ) : (
+            columns.map((col) => {
               const val = values[col.id];
+              const isRowMenuOpen = openPropMenu?.colId === col.id;
 
               return (
                 <div
                   key={col.id}
-                  className={`p-3.5 sq-md border shadow-2xs space-y-2 ${
-                    darkMode
-                      ? 'bg-[#191616] border-white/[0.07]'
-                      : 'bg-white border-black/[0.07]'
-                  }`}
+                  className="group/row flex items-center gap-2 px-3.5 py-2.5 min-h-[46px]"
                 >
-                  {/* Key Row */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {renderTypeIcon(col.type)}
-                      <span
-                        className={`text-[14px] font-semibold truncate ${
-                          darkMode ? 'text-[#E6DDD0]' : 'text-[#3A3A3C]'
-                        }`}
-                      >
-                        {col.name}
-                      </span>
+                  {/* Left Key Column (~40% width) */}
+                  <div className="w-[40%] shrink-0 flex items-center gap-1.5 min-w-0">
+                    <button
+                      type="button"
+                      title="Change icon"
+                      aria-label={`Change icon for ${col.name}`}
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setOpenCellMenu(null);
+                        setOpenPropMenu(null);
+                        setIconSearch('');
+                        setIconPicker({
+                          kind: 'column',
+                          colId: col.id,
+                          currentIcon: col.iconName,
+                          anchor: {
+                            top: rect.top,
+                            left: rect.left,
+                            bottom: rect.bottom,
+                            right: rect.right,
+                          },
+                        });
+                      }}
+                      className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
+                        darkMode
+                          ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
+                          : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
+                      }`}
+                    >
+                      {renderPropertyIcon(
+                        col.iconName,
+                        col.type,
+                        undefined,
+                        `w-4 h-4 ${iconColorClass}`
+                      )}
+                    </button>
+                    <span
+                      title={col.name}
+                      className={`text-[14px] font-medium truncate ${labelTextClass}`}
+                    >
+                      {col.name}
+                    </span>
+                  </div>
+
+                  {/* Right Value Column (~60% width) + Hover Actions (...) */}
+                  <div className="flex-1 min-w-0 flex items-center gap-1">
+                    <div className="flex-1 min-w-0">
+                      {(col.type === 'normal' || col.type === 'number') && (
+                        <input
+                          type={col.type === 'number' ? 'number' : 'text'}
+                          inputMode={col.type === 'number' ? 'decimal' : undefined}
+                          value={typeof val === 'string' ? val : ''}
+                          onChange={(e) => setCellValue(col.id, e.target.value)}
+                          placeholder={col.type === 'number' ? 'Empty' : 'Empty'}
+                          className={`w-full px-2 py-1 sq-xs bg-transparent text-[14px] outline-none transition-colors ${
+                            darkMode
+                              ? 'text-[#F5EFE6] placeholder:text-[#6E665F] hover:bg-white/[0.04] focus:bg-white/[0.07] focus:ring-1 focus:ring-[#D45060]/45'
+                              : 'text-[#1D1D1F] placeholder:text-[#B5B0A8] hover:bg-[#FFF9F2] focus:bg-[#FFF9F2] focus:ring-1 focus:ring-[#D45060]/40'
+                          }`}
+                        />
+                      )}
+
+                      {col.type === 'checkbox' && (
+                        <button
+                          type="button"
+                          onClick={() => setCellValue(col.id, !val)}
+                          className={`w-full flex items-center justify-between px-2 py-1 sq-xs transition-colors ${
+                            darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-[#FFF9F2]'
+                          }`}
+                        >
+                          <span
+                            className={`text-[14px] font-medium ${
+                              val
+                                ? darkMode
+                                  ? 'text-[#5CE07E]'
+                                  : 'text-[#248A3D]'
+                                : darkMode
+                                  ? 'text-[#8E8A84]'
+                                  : 'text-[#6E6E73]'
+                            }`}
+                          >
+                            {val ? 'Yes' : 'No'}
+                          </span>
+                          <span
+                            className={`w-10 h-5 sq-toggle-track p-0.5 transition-colors flex items-center ${
+                              val
+                                ? 'bg-[#800020] justify-end'
+                                : darkMode
+                                  ? 'bg-white/[0.14] justify-start'
+                                  : 'bg-[#F3E6D5] justify-start'
+                            }`}
+                          >
+                            <span className="w-4 h-4 sq-toggle-thumb bg-white shadow-xs block" />
+                          </span>
+                        </button>
+                      )}
+
+                      {col.type === 'dropdown' && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setOpenPropMenu(null);
+                            setIconPicker(null);
+                            setColorEditingOption(null);
+                            setOpenCellMenu((cur) =>
+                              cur?.colId === col.id
+                                ? null
+                                : {
+                                    colId: col.id,
+                                    anchor: {
+                                      top: rect.top,
+                                      left: rect.left,
+                                      bottom: rect.bottom,
+                                      right: rect.right,
+                                    },
+                                  }
+                            );
+                          }}
+                          className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 sq-xs transition-colors ${
+                            darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-[#FFF9F2]'
+                          }`}
+                        >
+                          {val ? (
+                            (() => {
+                              const preset = resolveOptionColor(
+                                col.optionColors?.[String(val)],
+                                'blue'
+                              );
+                              return (
+                                <span
+                                  className="px-2.5 py-0.5 sq-xs text-[14px] font-medium truncate"
+                                  style={{ backgroundColor: preset.bg, color: preset.text }}
+                                >
+                                  {String(val)}
+                                </span>
+                              );
+                            })()
+                          ) : (
+                            <span className="text-[14px] text-[#AEAEB2]">Select...</span>
+                          )}
+                          <ChevronDown className="w-4 h-4 text-[#86868B] shrink-0 opacity-60" />
+                        </button>
+                      )}
+
+                      {col.type === 'multi-select' && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setOpenPropMenu(null);
+                            setIconPicker(null);
+                            setColorEditingOption(null);
+                            setOpenCellMenu((cur) =>
+                              cur?.colId === col.id
+                                ? null
+                                : {
+                                    colId: col.id,
+                                    anchor: {
+                                      top: rect.top,
+                                      left: rect.left,
+                                      bottom: rect.bottom,
+                                      right: rect.right,
+                                    },
+                                  }
+                            );
+                          }}
+                          className={`w-full flex flex-wrap items-center justify-between gap-1 px-2 py-1 sq-xs transition-colors text-left ${
+                            darkMode ? 'hover:bg-white/[0.04]' : 'hover:bg-[#FFF9F2]'
+                          }`}
+                        >
+                          <span className="flex flex-wrap items-center gap-1 flex-1 min-w-0">
+                            {Array.isArray(val) && val.length > 0 ? (
+                              val.map((tag) => {
+                                const preset = resolveOptionColor(
+                                  col.optionColors?.[tag],
+                                  'indigo'
+                                );
+                                return (
+                                  <span
+                                    key={tag}
+                                    className="px-2 py-0.5 sq-xs text-[14px] font-medium"
+                                    style={{ backgroundColor: preset.bg, color: preset.text }}
+                                  >
+                                    {tag}
+                                  </span>
+                                );
+                              })
+                            ) : (
+                              <span className="text-[14px] text-[#AEAEB2]">Empty</span>
+                            )}
+                          </span>
+                          <ChevronDown className="w-4 h-4 text-[#86868B] shrink-0 opacity-60" />
+                        </button>
+                      )}
                     </div>
+
+                    {/* Hover / Focus Revealed Row Options (...) */}
                     <button
                       type="button"
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
                         const rect = e.currentTarget.getBoundingClientRect();
                         setOpenCellMenu(null);
+                        setIconPicker(null);
                         setColorEditingOption(null);
                         setOpenPropMenu((cur) =>
                           cur?.colId === col.id
@@ -452,199 +716,112 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               }
                         );
                       }}
-                      title="Edit property settings"
+                      title="Property options"
                       aria-label={`Edit ${col.name}`}
-                      className={`p-1 sq-xs transition-colors ${
-                        darkMode
-                          ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
-                          : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                      className={`p-1 sq-xs shrink-0 transition-all ${
+                        isRowMenuOpen
+                          ? 'opacity-100 pointer-events-auto bg-[#F3E6D5]/80 text-[#800020]'
+                          : `opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto ${
+                              darkMode
+                                ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
+                                : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
+                            }`
                       }`}
                     >
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
                   </div>
-
-                  {/* Value Control (14px minimum, preserves user-defined custom colors) */}
-                  <div>
-                    {(col.type === 'normal' || col.type === 'number') && (
-                      <input
-                        type={col.type === 'number' ? 'number' : 'text'}
-                        inputMode={col.type === 'number' ? 'decimal' : undefined}
-                        value={typeof val === 'string' ? val : ''}
-                        onChange={(e) => setCellValue(col.id, e.target.value)}
-                        placeholder={
-                          col.type === 'number' ? 'Enter number...' : 'Enter value...'
-                        }
-                        className={`w-full px-3 py-2 sq-sm border text-[14px] outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
-                          darkMode
-                            ? 'bg-[#121010] border-white/[0.08] text-[#F5EFE6] placeholder:text-[#78716A] focus:border-[#D45060]/50'
-                            : 'bg-[#FFF9F2] border-black/[0.07] text-[#1D1D1F] placeholder:text-[#AEAEB2] focus:bg-white focus:border-[#D45060]/50'
-                        }`}
-                      />
-                    )}
-
-                    {col.type === 'checkbox' && (
-                      <button
-                        type="button"
-                        onClick={() => setCellValue(col.id, !val)}
-                        className={`w-full flex items-center justify-between px-3 py-2 sq-sm border transition-colors ${
-                          darkMode
-                            ? 'bg-[#121010] border-white/[0.08] hover:border-[#D45060]/40'
-                            : 'bg-[#FFF9F2] border-black/[0.07] hover:border-[#D45060]/40'
-                        }`}
-                      >
-                        <span
-                          className={`text-[14px] font-medium ${
-                            val
-                              ? darkMode
-                                ? 'text-[#5CE07E]'
-                                : 'text-[#248A3D]'
-                              : darkMode
-                                ? 'text-[#A8A29A]'
-                                : 'text-[#6E6E73]'
-                          }`}
-                        >
-                          {val ? 'Yes' : 'No'}
-                        </span>
-                        <span
-                          className={`w-11 h-6 sq-toggle-track p-0.5 transition-colors flex items-center ${
-                            val
-                              ? 'bg-[#800020] justify-end'
-                              : darkMode
-                                ? 'bg-white/[0.12] justify-start'
-                                : 'bg-[#F3E6D5] justify-start'
-                          }`}
-                        >
-                          <span className="w-5 h-5 sq-toggle-thumb bg-white shadow-xs block" />
-                        </span>
-                      </button>
-                    )}
-
-                    {col.type === 'dropdown' && (
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setOpenPropMenu(null);
-                          setColorEditingOption(null);
-                          setOpenCellMenu((cur) =>
-                            cur?.colId === col.id
-                              ? null
-                              : {
-                                  colId: col.id,
-                                  anchor: {
-                                    top: rect.top,
-                                    left: rect.left,
-                                    bottom: rect.bottom,
-                                    right: rect.right,
-                                  },
-                                }
-                          );
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2 sq-sm border transition-colors ${
-                          darkMode
-                            ? 'bg-[#121010] border-white/[0.08] hover:border-[#D45060]/45'
-                            : 'bg-[#FFF9F2] border-black/[0.07] hover:border-[#D45060]/45'
-                        }`}
-                      >
-                        {val ? (
-                          (() => {
-                            const preset = resolveOptionColor(
-                              col.optionColors?.[String(val)],
-                              'blue'
-                            );
-                            return (
-                              <span
-                                className="px-2.5 py-0.5 sq-xs text-[14px] font-medium truncate"
-                                style={{ backgroundColor: preset.bg, color: preset.text }}
-                              >
-                                {String(val)}
-                              </span>
-                            );
-                          })()
-                        ) : (
-                          <span className="text-[14px] text-[#AEAEB2]">Select...</span>
-                        )}
-                        <ChevronDown className="w-4 h-4 text-[#86868B] shrink-0" />
-                      </button>
-                    )}
-
-                    {col.type === 'multi-select' && (
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setOpenPropMenu(null);
-                          setColorEditingOption(null);
-                          setOpenCellMenu((cur) =>
-                            cur?.colId === col.id
-                              ? null
-                              : {
-                                  colId: col.id,
-                                  anchor: {
-                                    top: rect.top,
-                                    left: rect.left,
-                                    bottom: rect.bottom,
-                                    right: rect.right,
-                                  },
-                                }
-                          );
-                        }}
-                        className={`w-full flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 sq-sm border transition-colors text-left ${
-                          darkMode
-                            ? 'bg-[#121010] border-white/[0.08] hover:border-[#D45060]/45'
-                            : 'bg-[#FFF9F2] border-black/[0.07] hover:border-[#D45060]/45'
-                        }`}
-                      >
-                        <span className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-                          {Array.isArray(val) && val.length > 0 ? (
-                            val.map((tag) => {
-                              const preset = resolveOptionColor(
-                                col.optionColors?.[tag],
-                                'indigo'
-                              );
-                              return (
-                                <span
-                                  key={tag}
-                                  className="px-2.5 py-0.5 sq-xs text-[14px] font-medium"
-                                  style={{ backgroundColor: preset.bg, color: preset.text }}
-                                >
-                                  {tag}
-                                </span>
-                              );
-                            })
-                          ) : (
-                            <span className="text-[14px] text-[#AEAEB2]">Pick tags...</span>
-                          )}
-                        </span>
-                        <ChevronDown className="w-4 h-4 text-[#86868B] shrink-0" />
-                      </button>
-                    )}
-                  </div>
                 </div>
               );
-            })}
-          </div>
-        )}
+            })
+          )}
 
-        {/* + Add Property Creator */}
-        {addingProp ? (
+          {/* Bottom Full-Width Ghost / Squircle "+ Add Property" Row */}
+          {!addingProp && (
+            <button
+              type="button"
+              onClick={() => setAddingProp(true)}
+              className={`w-full flex items-center gap-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors ${
+                darkMode
+                  ? 'text-[#D45060] hover:bg-white/[0.05]'
+                  : 'text-[#800020] hover:bg-[#F3E6D5]/60'
+              }`}
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Add Property</span>
+            </button>
+          )}
+        </div>
+
+        {/* Inline New Property Form (with Lucide Icon Picker) */}
+        {addingProp && (
           <form
             onSubmit={handleCreateProperty}
-            className="p-4 sq-md bg-white border border-[#800020]/20 shadow-sm space-y-3 animate-fade-up"
+            className={`p-3.5 sq-md border space-y-3 animate-fade-up ${
+              darkMode
+                ? 'bg-[#181515] border-[#D45060]/30'
+                : 'bg-white border-[#800020]/20 shadow-sm'
+            }`}
           >
-            <div className="text-[14px] font-semibold text-[#800020]">
-              New Custom Property
+            <div className="flex items-center justify-between">
+              <span
+                className={`text-[14px] font-semibold ${
+                  darkMode ? 'text-[#F3E6D5]' : 'text-[#800020]'
+                }`}
+              >
+                New Custom Property
+              </span>
+              <button
+                type="button"
+                onClick={() => setAddingProp(false)}
+                className={`p-1 sq-xs ${
+                  darkMode ? 'text-[#A8A29A] hover:text-white' : 'text-[#6E6E73]'
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <input
-              autoFocus
-              value={newPropName}
-              onChange={(e) => setNewPropName(e.target.value)}
-              placeholder="Property name (e.g., Sponsor, Hook)"
-              className="w-full px-3 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.08] text-[14px] text-[#1D1D1F] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/25"
-            />
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                title="Change icon"
+                aria-label="Pick icon for new property"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setIconSearch('');
+                  setIconPicker({
+                    kind: 'new',
+                    currentIcon: newPropIcon,
+                    anchor: {
+                      top: rect.top,
+                      left: rect.left,
+                      bottom: rect.bottom,
+                      right: rect.right,
+                    },
+                  });
+                }}
+                className={`w-9 h-9 sq-sm border flex items-center justify-center shrink-0 transition-colors ${
+                  darkMode
+                    ? 'bg-[#121010] border-white/[0.1] text-[#D45060] hover:border-[#D45060]/60'
+                    : 'bg-[#FFF9F2] border-black/[0.08] text-[#800020] hover:border-[#800020]/40'
+                }`}
+              >
+                {renderPropertyIcon(newPropIcon, newPropType, undefined, 'w-4 h-4')}
+              </button>
+              <input
+                autoFocus
+                value={newPropName}
+                onChange={(e) => setNewPropName(e.target.value)}
+                placeholder="Property name..."
+                className={`flex-1 min-w-0 px-3 py-2 sq-sm border text-[14px] outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                  darkMode
+                    ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
+                    : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
+                }`}
+              />
+            </div>
+
             <div className="grid grid-cols-3 gap-1.5">
               {PROPERTY_TYPE_OPTIONS.map((opt) => (
                 <button
@@ -654,26 +831,36 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   className={`px-2 py-1.5 sq-xs text-[14px] font-medium transition-colors ${
                     newPropType === opt.id
                       ? 'bg-[#800020] text-white'
-                      : 'bg-[#F3E6D5]/70 text-[#1D1D1F] hover:bg-[#F3E6D5]'
+                      : darkMode
+                        ? 'bg-white/[0.06] text-[#E6DDD0] hover:bg-white/[0.1]'
+                        : 'bg-[#F3E6D5]/70 text-[#1D1D1F] hover:bg-[#F3E6D5]'
                   }`}
                 >
                   {opt.shortLabel}
                 </button>
               ))}
             </div>
+
             {(newPropType === 'dropdown' || newPropType === 'multi-select') && (
               <input
                 value={newPropOptionsRaw}
                 onChange={(e) => setNewPropOptionsRaw(e.target.value)}
                 placeholder="Initial options (comma separated)"
-                className="w-full px-3 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.08] text-[14px] text-[#1D1D1F] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/25"
+                className={`w-full px-3 py-2 sq-sm border text-[14px] outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                  darkMode
+                    ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
+                    : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
+                }`}
               />
             )}
-            <div className="flex items-center justify-end gap-2 pt-1">
+
+            <div className={`flex items-center justify-end gap-2 pt-1 border-t ${dividerClass}`}>
               <button
                 type="button"
                 onClick={() => setAddingProp(false)}
-                className="px-3 py-1.5 sq-xs text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/60"
+                className={`px-3 py-1.5 sq-xs text-[14px] font-medium ${
+                  darkMode ? 'text-[#A8A29A] hover:text-white' : 'text-[#6E6E73] hover:bg-[#F3E6D5]/60'
+                }`}
               >
                 Cancel
               </button>
@@ -685,17 +872,87 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
               </button>
             </div>
           </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAddingProp(true)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 sq-sm bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[14px] font-semibold text-[#800020] transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Property</span>
-          </button>
         )}
       </div>
+
+      {/* PORTAL: Notion-Style Searchable Lucide Icon Picker */}
+      {iconPicker &&
+        (() => {
+          const pos = computeApplePopoverPosition(iconPicker.anchor, 278, 320, {
+            align: 'left',
+          });
+          return createPortal(
+            <div
+              ref={portalRef}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                maxHeight: pos.maxHeight,
+                zIndex: 9999,
+              }}
+              className="w-[278px] apple-popover p-3 animate-apple-popover space-y-2.5 overflow-y-auto"
+            >
+              <div className="flex items-center gap-2 px-2.5 py-1.5 sq-sm bg-[#F3E6D5]/60 border border-black/[0.06] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
+                <Search className="w-4 h-4 text-[#800020] shrink-0" />
+                <input
+                  autoFocus
+                  value={iconSearch}
+                  onChange={(e) => setIconSearch(e.target.value)}
+                  placeholder="Search icons..."
+                  className="w-full bg-transparent text-[14px] text-[#1D1D1F] outline-none"
+                />
+              </div>
+
+              {filteredIcons.length === 0 ? (
+                <div className="py-4 text-center text-[14px] text-[#6E6E73]">
+                  No matching icons
+                </div>
+              ) : (
+                <div className="grid grid-cols-6 gap-1.5">
+                  {filteredIcons.map(({ name, label, Icon }) => {
+                    const active = iconPicker.currentIcon === name;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        onClick={() => applyPickedIcon(name)}
+                        className={`h-9 sq-xs flex items-center justify-center transition-colors ${
+                          active
+                            ? 'bg-[#800020] text-white'
+                            : 'text-[#3A3A3C] hover:bg-[#F3E6D5]/80 hover:text-[#800020]'
+                        }`}
+                      >
+                        <Icon className="w-[18px] h-[18px]" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => applyPickedIcon(undefined)}
+                  className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#6E6E73] hover:text-[#800020]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset to default</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIconPicker(null)}
+                  className="text-[14px] font-semibold text-[#800020]"
+                >
+                  Close
+                </button>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
 
       {/* PORTAL: Property Settings Menu (Rename / Type / Delete) */}
       {openPropMenu &&
