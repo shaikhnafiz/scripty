@@ -1610,13 +1610,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const resolveBlockTextColor = (
     textColor: string | undefined,
-    highlightColor: string | undefined,
+    _highlightColor: string | undefined,
     quoteMode = false
   ): string => {
     if (textColor) return textColor;
-    if (!writerModeActive) return quoteMode ? '#3A3A3C' : '#1D1D1F';
-    if (highlightColor) return '#1D1D1F';
-    return quoteMode ? '#E6DDD0' : '#F5EFE6';
+    return quoteMode ? '#3A3A3C' : '#1D1D1F';
   };
 
   return (
@@ -2161,14 +2159,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
           )}
 
-          {/* Right Editor Column: Script Paper (Dark Night Paper in Writer Mode) */}
+          {/* Right Editor Column: Warm Ivory Editorial Paper Inside Dark Frame in Writer Mode */}
           <div
             ref={paperRef}
-            className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-colors duration-300 ${
+            className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
               writerModeActive
                 ? `writer-mode-paper ${
                     writerModePrefs.lineFocusDimming ? 'writer-line-dimming' : ''
-                  } bg-[#161313] border border-white/[0.08] shadow-[0_24px_80px_rgba(0,0,0,0.75)]`
+                  } bg-gradient-to-b from-[#FAF2E6] via-[#F7ECDC] to-[#EFE1CE] border border-[#F3E6D5]/25 shadow-[0_30px_90px_rgba(0,0,0,0.85),0_0_0_6px_rgba(24,20,20,0.92)]`
                 : 'bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)]'
             }`}
             style={{ fontFamily: fontStack }}
@@ -2241,44 +2239,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               }}
               resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}`}
               placeholder="Untitled Script"
-              className={`text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight ${
-                writerModeActive
-                  ? 'text-[#F7F1E8] placeholder:text-[#57514C]'
-                  : 'text-[#1D1D1F] placeholder:text-[#C7C7CC]'
-              }`}
+              className="text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight text-[#1D1D1F] placeholder:text-[#B5AEA4]"
             />
 
-            <div
-              className={`mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
-                writerModeActive
-                  ? 'border-white/[0.08] text-[#9E968C]'
-                  : 'border-black/[0.06] text-[#8E8A84]'
-              }`}
-            >
+            <div className="mt-2 mb-6 pb-4 border-b border-black/[0.07] flex flex-wrap items-center gap-4 text-[14px] text-[#7D756D] tabular-nums">
               <span className="inline-flex items-center gap-1.5">
-                <FileText
-                  className={`w-4 h-4 shrink-0 ${
-                    writerModeActive ? 'text-[#D45060]/85' : 'text-[#800020]/70'
-                  }`}
-                />
+                <FileText className="w-4 h-4 text-[#800020]/75 shrink-0" />
                 <span>{doc.metadata.wordCount} words</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <BookOpen
-                  className={`w-4 h-4 shrink-0 ${
-                    writerModeActive ? 'text-[#D45060]/85' : 'text-[#800020]/70'
-                  }`}
-                />
+                <BookOpen className="w-4 h-4 text-[#800020]/75 shrink-0" />
                 <span>
                   {doc.metadata.pageCount} {doc.metadata.pageCount === 1 ? 'page' : 'pages'}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Clock
-                  className={`w-4 h-4 shrink-0 ${
-                    writerModeActive ? 'text-[#D45060]/85' : 'text-[#800020]/70'
-                  }`}
-                />
+                <Clock className="w-4 h-4 text-[#800020]/75 shrink-0" />
                 <span>{formatDuration(doc.metadata.durationMinutes)}</span>
               </span>
             </div>
@@ -2601,9 +2577,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onUndo={handleUndo}
                       onRedo={handleRedo}
                       placeholder={`Heading ${block.type.replace('heading', '')}...`}
-                      placeholderClassName={
-                        writerModeActive ? 'text-[#57514C]' : 'text-[#C7C7CC]'
-                      }
+                      placeholderClassName="text-[#B5AEA4]"
                       style={{
                         color: resolveBlockTextColor(block.textColor, block.highlightColor),
                       }}
@@ -2646,9 +2620,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={
-                          writerModeActive ? 'text-[#57514C]' : 'text-[#C7C7CC]'
-                        }
+                        placeholderClassName="text-[#B5AEA4]"
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2665,9 +2637,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
-                        className={`font-semibold tabular-nums shrink-0 select-none ${
-                          writerModeActive ? 'text-[#D45060]' : 'text-[#800020]'
-                        }`}
+                        className="font-semibold text-[#800020] tabular-nums shrink-0 select-none"
                       >
                         {numberedOrder}.
                       </span>
@@ -2684,9 +2654,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={
-                          writerModeActive ? 'text-[#57514C]' : 'text-[#C7C7CC]'
-                        }
+                        placeholderClassName="text-[#B5AEA4]"
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2717,9 +2685,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-all ${
                           block.checked
                             ? 'bg-[#800020] border-[#800020] text-white'
-                            : writerModeActive
-                              ? 'bg-[#1D1919] border-[#78716A] hover:border-[#D45060]'
-                              : 'bg-white border-[#8E8A84] hover:border-[#800020]'
+                            : 'bg-white border-[#8E8A84] hover:border-[#800020]'
                         }`}
                       >
                         {block.checked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
@@ -2737,9 +2703,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="To-do / Script beat..."
-                        placeholderClassName={
-                          writerModeActive ? 'text-[#57514C]' : 'text-[#C7C7CC]'
-                        }
+                        placeholderClassName="text-[#B5AEA4]"
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2753,13 +2717,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'toggle' && (
-                    <div
-                      className={`sq-md border p-4 ${
-                        writerModeActive
-                          ? 'border-white/[0.08] bg-white/[0.04]'
-                          : 'border-black/[0.08] bg-[#F3E6D5]/45'
-                      }`}
-                    >
+                    <div className="sq-md border border-black/[0.08] bg-[#F3E6D5]/55 p-4">
                       <div className="flex items-center gap-2 mb-1.5">
                         <button
                           type="button"
@@ -2770,11 +2728,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               )
                             )
                           }
-                          className={
-                            writerModeActive
-                              ? 'text-[#A8A29A] hover:text-[#D45060]'
-                              : 'text-[#6E6E73] hover:text-[#800020]'
-                          }
+                          className="text-[#6E6E73] hover:text-[#800020]"
                         >
                           {block.collapsed ? (
                             <ChevronRight className="w-5 h-5" />
@@ -2799,9 +2753,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           placeholder="Section heading..."
                           style={{ fontFamily: 'inherit' }}
-                          className={`flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] ${
-                            writerModeActive ? 'text-[#E67A87]' : 'text-[#800020]'
-                          }`}
+                          className="flex-1 text-[16px] font-semibold text-[#800020] bg-transparent outline-none placeholder:font-[inherit]"
                         />
                       </div>
                       {!block.collapsed && (
@@ -2820,9 +2772,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             onUndo={handleUndo}
                             onRedo={handleRedo}
                             placeholder="Write inside this collapsible scene or section..."
-                            placeholderClassName={
-                              writerModeActive ? 'text-[#6E665F]' : 'text-[#AEAEB2]'
-                            }
+                            placeholderClassName="text-[#9E968C]"
                             style={{
                               color: resolveBlockTextColor(block.textColor, block.highlightColor),
                               fontSize: '16px',
@@ -2836,12 +2786,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'callout' && (
                     <div
-                      className={`rounded-[14px] border px-5 py-3.5 flex items-start gap-3 ${
-                        block.highlightColor
-                          ? 'border-[#800020]/[0.12]'
-                          : writerModeActive
-                            ? 'border-[#D45060]/20 bg-[#F3E6D5]/[0.07]'
-                            : 'border-[#800020]/[0.12] bg-[#F3E6D5]/60'
+                      className={`rounded-[14px] border border-[#800020]/[0.12] px-5 py-3.5 flex items-start gap-3 ${
+                        block.highlightColor ? '' : 'bg-[#F3E6D5]/70'
                       }`}
                     >
                       <button
@@ -2864,11 +2810,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           );
                         }}
                         title="Customize callout icon / cue"
-                        className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border flex items-center justify-center text-[16px] font-semibold transition-colors ${
-                          writerModeActive
-                            ? 'bg-white/[0.08] border-white/[0.12] text-[#F3E6D5] hover:border-[#D45060]/60'
-                            : 'bg-white/90 border-black/[0.08] text-[#800020] hover:border-[#D45060]/50'
-                        }`}
+                        className="shrink-0 min-w-[32px] h-8 px-1.5 sq-xs bg-white/90 border border-black/[0.08] text-[#800020] hover:border-[#D45060]/50 flex items-center justify-center text-[16px] font-semibold transition-colors"
                       >
                         {block.calloutIcon || '💡'}
                       </button>
@@ -2902,11 +2844,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   {block.type === 'code' && (
                     <div
                       data-editor-code="true"
-                      className={`rounded-[14px] border px-5 py-3.5 space-y-2 ${
-                        writerModeActive
-                          ? 'border-white/[0.08] bg-white/[0.04]'
-                          : 'border-black/[0.08] bg-[#F3E6D5]/55'
-                      }`}
+                      className="rounded-[14px] border border-black/[0.08] bg-[#F3E6D5]/65 px-5 py-3.5 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <input
@@ -2919,9 +2857,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             )
                           }
                           placeholder="Code / Prompt"
-                          className={`bg-transparent text-[14px] font-semibold outline-none w-36 ${
-                            writerModeActive ? 'text-[#E67A87]' : 'text-[#800020]'
-                          }`}
+                          className="bg-transparent text-[14px] font-semibold text-[#800020] outline-none w-36"
                         />
                         <button
                           type="button"
@@ -2930,11 +2866,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             setCopiedCodeBlockId(block.id);
                             setTimeout(() => setCopiedCodeBlockId(null), 1600);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs border text-[14px] font-medium transition-colors ${
-                            writerModeActive
-                              ? 'bg-white/[0.06] border-white/[0.1] hover:border-[#D45060]/50 text-[#F5EFE6]'
-                              : 'bg-white border-black/[0.08] hover:border-[#D45060]/50 text-[#1D1D1F]'
-                          }`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors"
                         >
                           {copiedCodeBlockId === block.id ? (
                             <>
@@ -2943,7 +2875,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5 text-[#D45060]" />
+                              <Copy className="w-3.5 h-3.5 text-[#800020]" />
                               <span>Copy</span>
                             </>
                           )}
@@ -2968,11 +2900,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'quote' && (
-                    <div
-                      className={`border-l-4 pl-4 py-1.5 flex items-start gap-2.5 ${
-                        writerModeActive ? 'border-[#D45060]' : 'border-[#800020]'
-                      }`}
-                    >
+                    <div className="border-l-4 border-[#800020] pl-4 py-1.5 flex items-start gap-2.5">
                       <span
                         className="inline-flex items-center shrink-0"
                         style={{
@@ -2981,11 +2909,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }}
                         aria-hidden="true"
                       >
-                        <Quote
-                          className={`w-5 h-5 opacity-75 ${
-                            writerModeActive ? 'text-[#D45060]' : 'text-[#800020]'
-                          }`}
-                        />
+                        <Quote className="w-5 h-5 text-[#800020] opacity-75" />
                       </span>
                       <RichInlineField
                         ref={registerRichField(block.id)}
@@ -3000,9 +2924,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="Quotation or memorable line..."
-                        placeholderClassName={
-                          writerModeActive ? 'text-[#57514C]' : 'text-[#C7C7CC]'
-                        }
+                        placeholderClassName="text-[#B5AEA4]"
                         style={{
                           color: resolveBlockTextColor(
                             block.textColor,
@@ -3018,30 +2940,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'table' && block.tableData && (
-                    <div
-                      className={`sq-md border overflow-hidden ${
-                        writerModeActive
-                          ? 'border-white/[0.1] bg-[#1C1818] text-[#F5EFE6]'
-                          : 'border-black/[0.08] bg-white'
-                      }`}
-                    >
-                      <div
-                        className={`px-4 py-2.5 border-b flex items-center justify-between ${
-                          writerModeActive
-                            ? 'bg-white/[0.05] border-white/[0.08]'
-                            : 'bg-[#F3E6D5]/75 border-black/[0.06]'
-                        }`}
-                      >
-                        <div
-                          className={`flex items-center gap-2 text-[14px] font-semibold ${
-                            writerModeActive ? 'text-[#F5EFE6]' : 'text-[#3A3A3C]'
-                          }`}
-                        >
-                          <TableIcon
-                            className={`w-4 h-4 ${
-                              writerModeActive ? 'text-[#D45060]' : 'text-[#800020]'
-                            }`}
-                          />
+                    <div className="sq-md border border-black/[0.08] overflow-hidden bg-white">
+                      <div className="px-4 py-2.5 bg-[#F3E6D5]/75 border-b border-black/[0.06] flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-[14px] font-semibold text-[#3A3A3C]">
+                          <TableIcon className="w-4 h-4 text-[#800020]" />
                           <input
                             value={block.label || 'Table'}
                             onChange={(e) =>
@@ -3066,11 +2968,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 )
                               );
                             }}
-                            className={`px-2.5 py-1 sq-xs border ${
-                              writerModeActive
-                                ? 'bg-white/[0.06] border-white/[0.1] text-[#F5EFE6] hover:border-[#D45060]/60'
-                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
-                            }`}
+                            className="px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50"
                           >
                             + Row
                           </button>
@@ -3087,11 +2985,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 )
                               );
                             }}
-                            className={`px-2.5 py-1 sq-xs border ${
-                              writerModeActive
-                                ? 'bg-white/[0.06] border-white/[0.1] text-[#F5EFE6] hover:border-[#D45060]/60'
-                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
-                            }`}
+                            className="px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50"
                           >
                             + Col
                           </button>
@@ -3103,22 +2997,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             {block.tableData.map((row, rIdx) => (
                               <tr
                                 key={rIdx}
-                                className={
-                                  rIdx === 0
-                                    ? writerModeActive
-                                      ? 'bg-white/[0.04] font-semibold'
-                                      : 'bg-[#FFF9F2] font-semibold'
-                                    : ''
-                                }
+                                className={rIdx === 0 ? 'bg-[#FFF9F2] font-semibold' : ''}
                               >
                                 {row.map((cell, cIdx) => (
                                   <td
                                     key={cIdx}
-                                    className={`border-t border-r last:border-r-0 p-2.5 ${
-                                      writerModeActive
-                                        ? 'border-white/[0.08]'
-                                        : 'border-black/[0.06]'
-                                    }`}
+                                    className="border-t border-r last:border-r-0 border-black/[0.06] p-2.5"
                                   >
                                     <input
                                       value={cell}
@@ -3139,9 +3023,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                         );
                                       }}
                                       style={{ fontFamily: 'inherit' }}
-                                      className={`w-full bg-transparent text-[14px] leading-normal outline-none ${
-                                        writerModeActive ? 'text-[#F5EFE6]' : 'text-[#1D1D1F]'
-                                      }`}
+                                      className="w-full bg-transparent text-[14px] text-[#1D1D1F] leading-normal outline-none"
                                     />
                                   </td>
                                 ))}
