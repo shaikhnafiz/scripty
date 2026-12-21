@@ -30,6 +30,7 @@ import {
   Palette,
   Pilcrow,
   Pipette,
+  Plus,
   Quote,
   RectangleVertical,
   RotateCcw,
@@ -89,6 +90,20 @@ interface SlashItem {
 const TEXT_COLORS = ['#1D1D1F', '#800020', '#D45060', '#007AFF', '#248A3D'];
 const HIGHLIGHT_COLORS = ['', '#FCE7F3', '#F3E6D5', '#FFF2CC', '#DBEAFE'];
 
+const TEXT_MERGEABLE_TYPES = new Set<BlockType>([
+  'paragraph',
+  'heading1',
+  'heading2',
+  'heading3',
+  'heading4',
+  'heading5',
+  'heading6',
+  'bullet-list',
+  'numbered-list',
+  'quote',
+  'toggle',
+]);
+
 function ensureTrailingParagraph(blocks: ScriptBlock[]): ScriptBlock[] {
   if (blocks.length === 0 || blocks[blocks.length - 1].type !== 'paragraph') {
     return [...blocks, { id: createId('blk'), type: 'paragraph', content: '' }];
@@ -109,17 +124,27 @@ interface AutoResizeTextareaProps
   value: string;
   onChangeValue: (val: string) => void;
   resizeKey?: string;
+  textareaRef?: (el: HTMLTextAreaElement | null) => void;
 }
 
 const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
   value,
   onChangeValue,
   resizeKey,
+  textareaRef,
   className = '',
   style,
   ...rest
 }) => {
   const ref = useRef<HTMLTextAreaElement>(null);
+
+  const assignRef = useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      ref.current = el;
+      textareaRef?.(el);
+    },
+    [textareaRef]
+  );
 
   const syncHeight = useCallback(() => {
     const el = ref.current;
@@ -139,7 +164,7 @@ const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
 
   return (
     <textarea
-      ref={ref}
+      ref={assignRef}
       rows={1}
       value={value}
       onChange={(e) => onChangeValue(e.target.value)}
@@ -231,6 +256,34 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const floatingPortalRef = useRef<HTMLDivElement>(null);
   const colorBarRef = useRef<HTMLDivElement>(null);
   const activeBlockRowRef = useRef<HTMLDivElement>(null);
+  const blockInputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
+
+  const registerBlockInput = useCallback(
+    (blockId: string) => (el: HTMLTextAreaElement | null) => {
+      if (el) {
+        blockInputRefs.current.set(blockId, el);
+      } else {
+        blockInputRefs.current.delete(blockId);
+      }
+    },
+    []
+  );
+
+  const focusBlockAtEnd = useCallback((blockId: string, caretOffset?: number) => {
+    setFocusedBlockId(blockId);
+    requestAnimationFrame(() => {
+      const el = blockInputRefs.current.get(blockId);
+      if (!el) return;
+      el.focus();
+      const pos =
+        caretOffset !== undefined
+          ? Math.max(0, Math.min(caretOffset, el.value.length))
+          : el.value.length;
+      if (typeof el.setSelectionRange === 'function') {
+        el.setSelectionRange(pos, pos);
+      }
+    });
+  }, []);
 
   const [slashState, setSlashState] = useState<{
     blockId: string;
@@ -590,7 +643,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       existingNext?.type === 'paragraph' &&
       existingNext.content === ''
     ) {
-      setFocusedBlockId(existingNext.id);
+      focusBlockAtEnd(existingNext.id, 0);
       return;
     }
 
@@ -602,19 +655,36 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const next = [...doc.blocks];
     next.splice(index + 1, 0, newBlk);
     updateDoc(next);
-    setFocusedBlockId(newBlk.id);
+    focusBlockAtEnd(newBlk.id, 0);
+  };
+
+  const addSectionAtEnd = () => {
+    const last = doc.blocks[doc.blocks.length - 1];
+    if (last && last.type === 'paragraph' && last.content === '') {
+      focusBlockAtEnd(last.id, 0);
+      return;
+    }
+    const newBlk: ScriptBlock = {
+      id: createId('blk'),
+      type: 'paragraph',
+      content: '',
+    };
+    updateDoc([...doc.blocks, newBlk]);
+    focusBlockAtEnd(newBlk.id, 0);
   };
 
   const removeBlock = (blockId: string) => {
     if (doc.blocks.length <= 1) {
-      updateDoc([{ id: createId('blk'), type: 'paragraph', content: '' }]);
+      const freshId = createId('blk');
+      updateDoc([{ id: freshId, type: 'paragraph', content: '' }]);
+      focusBlockAtEnd(freshId, 0);
       return;
     }
     const idx = doc.blocks.findIndex((b) => b.id === blockId);
     const filtered = doc.blocks.filter((b) => b.id !== blockId);
     updateDoc(filtered);
     const prev = filtered[Math.max(0, idx - 1)];
-    if (prev) setFocusedBlockId(prev.id);
+    if (prev) focusBlockAtEnd(prev.id);
   };
 
   const handleBlockKeyDown = (
@@ -720,22 +790,41 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
     if (
       e.key === 'Backspace' &&
-      block.content === '' &&
-      (block.type === 'bullet-list' || block.type === 'numbered-list')
+      e.currentTarget.selectionStart === 0 &&
+      e.currentTarget.selectionEnd === 0 &&
+      index > 0
     ) {
-      e.preventDefault();
-      turnBlockIntoType(block.id, 'paragraph');
-      return;
-    }
+      const prev = doc.blocks[index - 1];
+      if (prev && TEXT_MERGEABLE_TYPES.has(prev.type)) {
+        e.preventDefault();
+        const caretOffset = prev.content.length;
+        const mergedBlocks = doc.blocks
+          .map((b) =>
+            b.id === prev.id ? { ...b, content: prev.content + block.content } : b
+          )
+          .filter((b) => b.id !== block.id);
+        updateDoc(mergedBlocks);
+        focusBlockAtEnd(prev.id, caretOffset);
+        return;
+      }
 
-    if (
-      e.key === 'Backspace' &&
-      block.content === '' &&
-      doc.blocks.length > 1 &&
-      (block.type === 'paragraph' || block.type.startsWith('heading'))
-    ) {
-      e.preventDefault();
-      removeBlock(block.id);
+      if (block.content === '') {
+        let prevEditable: ScriptBlock | null = null;
+        for (let p = index - 1; p >= 0; p--) {
+          if (TEXT_MERGEABLE_TYPES.has(doc.blocks[p].type)) {
+            prevEditable = doc.blocks[p];
+            break;
+          }
+        }
+        e.preventDefault();
+        if (index < doc.blocks.length - 1) {
+          const filtered = doc.blocks.filter((b) => b.id !== block.id);
+          updateDoc(filtered);
+        }
+        if (prevEditable) {
+          focusBlockAtEnd(prevEditable.id);
+        }
+      }
     }
   };
 
@@ -1368,7 +1457,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setDragBlockId(null);
                       setDragOverBlockId(null);
                     }}
-                    className={`script-block-row relative group sq-md pl-2.5 ${
+                    className={`script-block-row relative group/block sq-md pl-2.5 ${
                       block.type !== 'infotable' ? 'pr-11' : 'pr-2.5'
                     } py-1.5 transition-shadow ${
                       isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''
@@ -1378,7 +1467,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     }}
                     onFocus={() => setFocusedBlockId(block.id)}
                   >
-                    {/* Top-Right Color Trigger Button (Hidden on inactive blocks; faded on active block until hover) */}
+                    {/* Top-Right Hover-Only Color Trigger Button (Hidden at rest even on active block; matches left grip) */}
                     {block.type !== 'infotable' && (
                       <button
                         type="button"
@@ -1397,9 +1486,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         className={`absolute right-1.5 top-1.5 z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                           showFloatingColorBar
                             ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                            : isFocused
-                              ? 'opacity-35 pointer-events-auto hover:opacity-100 focus-visible:opacity-100 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
-                              : 'opacity-0 pointer-events-none group-hover:opacity-75 group-hover:pointer-events-auto group-focus-within:opacity-75 group-focus-within:pointer-events-auto hover:opacity-100 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                            : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
                         }`}
                       >
                         <Palette className="w-[18px] h-[18px]" />
@@ -1570,8 +1657,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           aria-label="Block Turn Into and actions"
                           className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
                             turnIntoMenu?.blockId === block.id
-                              ? 'opacity-100 text-[#800020] bg-[#F3E6D5]/80'
-                              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                              ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                              : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
                           }`}
                         >
                           <GripVertical className="w-[18px] h-[18px]" />
@@ -1602,6 +1689,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type.startsWith('heading') && (
                     <AutoResizeTextarea
+                      textareaRef={registerBlockInput(block.id)}
                       autoFocus={isFocused}
                       value={block.content}
                       onChangeValue={(val) =>
@@ -1632,6 +1720,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         aria-hidden="true"
                       />
                       <AutoResizeTextarea
+                        textareaRef={registerBlockInput(block.id)}
                         autoFocus={isFocused}
                         value={block.content}
                         onChangeValue={(val) => handleBlockTextChange(block.id, val)}
@@ -1650,6 +1739,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         {numberedOrder}.
                       </span>
                       <AutoResizeTextarea
+                        textareaRef={registerBlockInput(block.id)}
                         autoFocus={isFocused}
                         value={block.content}
                         onChangeValue={(val) => handleBlockTextChange(block.id, val)}
@@ -1697,6 +1787,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       </div>
                       {!block.collapsed && (
                         <textarea
+                          ref={registerBlockInput(block.id)}
                           rows={3}
                           value={block.content}
                           onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
@@ -1713,6 +1804,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div className="border-l-4 border-[#800020] pl-4 py-1.5 flex items-start gap-2.5">
                       <Quote className="w-5 h-5 text-[#800020] shrink-0 mt-1 opacity-65" />
                       <textarea
+                        ref={registerBlockInput(block.id)}
                         rows={2}
                         value={block.content}
                         onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
@@ -1847,6 +1939,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'paragraph' && (
                     <textarea
+                      ref={registerBlockInput(block.id)}
                       autoFocus={isFocused && index > 0}
                       rows={Math.max(1, Math.min(10, Math.ceil((block.content.length || 1) / 76)))}
                       value={block.content}
@@ -1855,10 +1948,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       placeholder={
                         isBodyCompletelyBlank && index === 0
                           ? 'Type / for headings, toggle sections, tables, colors, images & /infotable · Type #keyword for templates'
-                          : ''
+                          : block.content === '' &&
+                              (index === doc.blocks.length - 1 || isFocused)
+                            ? "Type '/' for blocks or press Enter"
+                            : ''
                       }
                       style={{ color: block.textColor || '#1D1D1F' }}
-                      className="w-full bg-transparent outline-none resize-none text-[16.5px] leading-relaxed placeholder:text-[#AEAEB2]"
+                      className="w-full bg-transparent outline-none resize-none text-[16.5px] leading-relaxed placeholder:text-[14px] placeholder:text-[#800020]/45"
                     />
                   )}
 
@@ -1957,23 +2053,23 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               );
             })}
 
-            {/* Always-available click-to-type trailing `/` paragraph zone if last block isn't an empty paragraph */}
-            {doc.blocks[doc.blocks.length - 1]?.type !== 'paragraph' && (
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => addBlockAfter(doc.blocks.length - 1, 'paragraph')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    addBlockAfter(doc.blocks.length - 1, 'paragraph');
-                  }
+            {/* Minimal "+ Add section" & Trailing Click-Zone */}
+            <div
+              onClick={() => addSectionAtEnd()}
+              className="mt-3 pt-2 min-h-[96px] cursor-text"
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  addSectionAtEnd();
                 }}
-                className="min-h-[72px] px-2.5 py-2 sq-md cursor-text text-[15px] text-[#AEAEB2]/80 hover:text-[#86868B] transition-colors select-none"
+                className="group/add inline-flex items-center gap-2 px-3 py-1.5 -ml-1 sq-sm text-[14px] font-medium text-[#86868B]/85 hover:text-[#800020] hover:bg-[#F3E6D5]/60 transition-colors"
               >
-                Click here and type / to add a block...
-              </div>
-            )}
+                <Plus className="w-4 h-4 opacity-75 group-hover/add:opacity-100" />
+                <span>Add section</span>
+              </button>
+            </div>
             </div>
           </div>
         </div>
