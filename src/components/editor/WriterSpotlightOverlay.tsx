@@ -51,11 +51,12 @@ const NIGHT_INTENSITY_CONFIG: Record<
 };
 
 const DEFAULT_RAIL_INSET = 34;
-const PUCK_WIDTH = 62;
+const PUCK_WIDTH = 72;
 const PUCK_HALF_WIDTH = PUCK_WIDTH / 2;
-const PUCK_HEIGHT = 18;
+const PUCK_HEIGHT = 30;
 const PUCK_HALF_HEIGHT = PUCK_HEIGHT / 2;
-const PIN_HEIGHT = 10; // Clean +10px clearance between caret baseline and top of centered knob
+const BAR_HEIGHT = 5; // Crisp 4px-6px cylindrical mechanical rod
+const PIN_HEIGHT = 13; // I-beam strike-pin rising from centered 3D knob top to caret baseline
 const RAIL_OFFSET_BELOW_BASELINE = PIN_HEIGHT + PUCK_HALF_HEIGHT;
 
 const cachedPaperTiles = new Map<'day' | 'night', string>();
@@ -358,7 +359,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         contact.style.transform = `translate3d(${x - 24}px, ${baselineY - 8}px, 0)`;
       }
       if (veil) {
-        veil.style.transform = `translate3d(0px, ${railY - 4}px, 0)`;
+        veil.style.transform = `translate3d(0px, ${railY - BAR_HEIGHT / 2 - 4}px, 0)`;
       }
       if (rail) {
         rail.style.left = `${railLeft}px`;
@@ -721,7 +722,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         />
       </div>
 
-      {/* 1b. Below-Rail Platen Veil (z-[15], pointer-events: none): gently fades lines below caret so rail never reads as strikethrough */}
+      {/* 1b. Soft Below-Rail Platen Fade (z-[15], pointer-events: none) */}
       {carriageRail && (
         <div
           aria-hidden="true"
@@ -734,14 +735,14 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             className="absolute inset-x-0 top-0 h-full will-change-transform"
             style={{
               background: isNight
-                ? 'linear-gradient(180deg, rgba(29, 25, 23, 0) 0px, rgba(29, 25, 23, 0.42) 14px, rgba(29, 25, 23, 0.56) 64px, rgba(29, 25, 23, 0.62) 100%)'
-                : 'linear-gradient(180deg, rgba(239, 228, 210, 0) 0px, rgba(239, 228, 210, 0.45) 14px, rgba(239, 228, 210, 0.56) 64px, rgba(239, 228, 210, 0.6) 100%)',
+                ? 'linear-gradient(180deg, rgba(29, 25, 23, 0) 0px, rgba(29, 25, 23, 0.34) 18px, rgba(29, 25, 23, 0.44) 64px, rgba(29, 25, 23, 0.48) 100%)'
+                : 'linear-gradient(180deg, rgba(239, 228, 210, 0) 0px, rgba(239, 228, 210, 0.34) 18px, rgba(239, 228, 210, 0.42) 64px, rgba(239, 228, 210, 0.46) 100%)',
             }}
           />
         </div>
       )}
 
-      {/* 2. Tactile Mechanical Typewriter Rail + Centered Knob + Strike-Pin (z-20, pointer-events: none) */}
+      {/* 2. Thin Cylindrical Rail + Larger 3D Tactile Puck + Strike-Pin (z-20, pointer-events: none) */}
       {carriageRail && (
         <div
           aria-hidden="true"
@@ -749,30 +750,49 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             hasFocus ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {/* Scoped Horizontal Rail Constrained to Active Block / Collapsible Container Width */}
+          {/* Scoped Thin Cylindrical Mechanical Rod (5px) */}
           <div
             ref={railBarRef}
             className="absolute top-0 will-change-transform flex items-center"
             style={{
               left: `${DEFAULT_RAIL_INSET}px`,
               right: `${DEFAULT_RAIL_INSET}px`,
-              height: '3px',
-              marginTop: '-1.5px',
+              height: `${BAR_HEIGHT}px`,
+              marginTop: `-${BAR_HEIGHT / 2}px`,
             }}
           >
-            <span className="w-1.5 h-2 rounded-[2px] bg-[#2D2623] -ml-0.5 shrink-0" />
+            {/* Left End-Mount */}
             <span
-              className="flex-1 h-[3px] rounded-full"
+              className="w-2 h-2.5 rounded-[3px] -ml-0.5 shrink-0 border border-black/25"
               style={{
                 background: isNight
-                  ? 'linear-gradient(180deg, #4A403C 0%, #2B2421 60%, #161211 100%)'
-                  : 'linear-gradient(180deg, #433730 0%, #241D19 60%, #14100E 100%)',
+                  ? 'linear-gradient(180deg, #473D38 0%, #241E1B 100%)'
+                  : 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
               }}
             />
-            <span className="w-1.5 h-2 rounded-[2px] bg-[#2D2623] -mr-0.5 shrink-0" />
+            {/* Thin Espresso/Charcoal Metallic Rod with Specular Top Highlight */}
+            <span
+              className="flex-1 h-full rounded-full"
+              style={{
+                background: isNight
+                  ? 'linear-gradient(180deg, #544740 0%, #2F2622 44%, #171210 84%, #261F1B 100%)'
+                  : 'linear-gradient(180deg, #56463D 0%, #2D231E 44%, #140F0D 84%, #241C18 100%)',
+                boxShadow:
+                  'inset 0 1px 0 rgba(255, 252, 245, 0.22), 0 2px 4px rgba(24, 18, 14, 0.2)',
+              }}
+            />
+            {/* Right End-Mount */}
+            <span
+              className="w-2 h-2.5 rounded-[3px] -mr-0.5 shrink-0 border border-black/25"
+              style={{
+                background: isNight
+                  ? 'linear-gradient(180deg, #473D38 0%, #241E1B 100%)'
+                  : 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
+              }}
+            />
           </div>
 
-          {/* Carriage Assembly Positioned on Rail Centerline (y = railY) */}
+          {/* Carriage Assembly Positioned on Thin Rail Centerline (y = railY) */}
           <div
             ref={carriagePuckRef}
             className="absolute top-0 left-0 will-change-transform"
@@ -781,7 +801,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               height: '0px',
             }}
           >
-            {/* Vertical I-Beam Strike-Pin Connecting Top Edge of Centered Knob to Caret Baseline (+10px gap) */}
+            {/* Vertical I-Beam Strike-Pin + Subtle Serif Top & Socket Collar */}
             <div
               className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
               style={{
@@ -790,38 +810,42 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               }}
             >
               <span
-                className={`w-[8px] h-[2px] rounded-full shrink-0 ${
-                  isNight ? 'bg-[#EFE6D8]' : 'bg-[#241B16]'
+                className={`w-[11px] h-[2.5px] rounded-full shrink-0 ${
+                  isNight
+                    ? 'bg-[#EFE6D8] shadow-[0_1px_3px_rgba(0,0,0,0.45)]'
+                    : 'bg-[#241B16] shadow-[0_1px_2px_rgba(24,18,14,0.28)]'
                 }`}
               />
               <span
-                className={`w-[1.5px] flex-1 ${
+                className={`w-[2px] flex-1 ${
                   isNight
-                    ? 'bg-gradient-to-b from-[#EFE6D8] via-[#B8ACA0] to-[#3A322E]'
-                    : 'bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#241B16]'
+                    ? 'bg-gradient-to-b from-[#EFE6D8] via-[#B8ACA0] to-[#4A403B]'
+                    : 'bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#261E19]'
                 }`}
               />
+              <span className="w-[7px] h-[2.5px] rounded-t-[2px] bg-[#3A302B] shrink-0" />
             </div>
 
-            {/* Centered Squircle Carriage Knob Straddling the Rail (translateY(-50%)) */}
+            {/* Larger 3D Hardware Carriage Puck Centered on Thin Rod (translateY(-50%)) */}
             <div
-              className="absolute left-0 right-0 flex items-center justify-start px-2.5 gap-[4px]"
+              className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[5.5px]"
               style={{
                 top: '0px',
                 height: `${PUCK_HEIGHT}px`,
                 transform: 'translateY(-50%)',
-                borderRadius: '10px',
+                borderRadius: '15px',
                 background:
-                  'linear-gradient(180deg, #FFFDF9 0%, #F7EFE2 58%, #E4D4BE 100%)',
+                  'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 22%, #EFE4D2 68%, #DFCEB2 94%, #D2BE9E 100%)',
                 border: isNight
-                  ? '1px solid rgba(255, 249, 242, 0.32)'
-                  : '1px solid rgba(114, 84, 48, 0.28)',
-                boxShadow: '0 2px 5px rgba(24, 18, 14, 0.22)',
+                  ? '1px solid rgba(255, 249, 242, 0.35)'
+                  : '1px solid rgba(132, 102, 66, 0.3)',
+                boxShadow:
+                  '0 6px 12px rgba(24, 18, 14, 0.24), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -2px 3px rgba(138, 108, 72, 0.24), inset 2px 0 3px rgba(255, 255, 255, 0.42), inset -2px 0 3px rgba(138, 108, 72, 0.14)',
               }}
             >
-              <span className="w-[4.5px] h-[4.5px] rounded-full bg-[#D45060] ring-1 ring-[#800020]/30" />
-              <span className="w-[4.5px] h-[4.5px] rounded-full bg-[#7A6E62]" />
-              <span className="w-[4.5px] h-[4.5px] rounded-full bg-[#9E9183]/75" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.6)]" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#8A8076] to-[#A89E94] shadow-[inset_0_1px_1px_rgba(0,0,0,0.22),0_0.5px_0_rgba(255,255,255,0.6)]" />
             </div>
           </div>
         </div>
