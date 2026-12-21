@@ -3526,6 +3526,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <button
                           key={opt.id}
                           type="button"
+                          onMouseDown={(e) => e.preventDefault()}
                           onClick={() =>
                             onUpdateWriterModePrefs?.({
                               ...writerModePrefs,
@@ -3548,6 +3549,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 {/* Line Focus Dimming Toggle */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() =>
                     onUpdateWriterModePrefs?.({
                       ...writerModePrefs,
@@ -3571,6 +3573,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 {/* Typewriter Slider Toggle */}
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={toggleTypewriterSlider}
                   className="w-full flex items-center justify-between px-1 py-1 sq-xs text-[14px] font-medium text-[#F5EFE6]"
                 >
@@ -3591,6 +3594,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <div className="flex items-center gap-1.5 p-1.5 sq-md bg-[#161313]/92 backdrop-blur-xl border border-white/[0.1] shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setWriterControlsOpen((v) => !v)}
                 title="Spotlight & Carriage settings"
                 aria-label="Writer Mode spotlight settings"

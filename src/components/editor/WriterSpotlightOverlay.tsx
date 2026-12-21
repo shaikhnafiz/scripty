@@ -7,6 +7,7 @@ interface WriterSpotlightOverlayProps {
   focusedBlockId: string | null;
   intensity: SpotlightIntensity;
   carriageRail: boolean;
+  lampEnabled?: boolean;
   suppressShadow?: boolean;
 }
 
@@ -28,48 +29,64 @@ const NIGHT_INTENSITY_CONFIG: Record<
   }
 > = {
   subtle: {
-    lampRadiusX: 460,
-    lampRadiusY: 290,
-    coreHalfDeg: 34, // Peaking smoothly around 90deg center, feathering out past 20deg..160deg
-    featherDeg: 56,
+    lampRadiusX: 340,
+    lampRadiusY: 220,
+    coreHalfDeg: 22, // Narrowest arc & shortest reach inside 20deg..160deg envelope
+    featherDeg: 42,
     rearTail: 0.9,
-    veilAlpha: 0.54,
-    fanWidth: 640,
-    fanHeight: 330,
-    ambientWidth: 580,
-    ambientHeight: 185,
-    fanAlpha: 0.14,
-    ambientAlpha: 0.08,
+    veilAlpha: 0.6, // Slightly deeper shadow veil while keeping intensity balanced across presets
+    fanWidth: 500,
+    fanHeight: 260,
+    ambientWidth: 420,
+    ambientHeight: 150,
+    fanAlpha: 0.15,
+    ambientAlpha: 0.09,
   },
   focused: {
-    lampRadiusX: 640,
-    lampRadiusY: 400,
-    coreHalfDeg: 46, // Balanced 20deg..160deg torch arc peaking smoothly upward from the 3D knob
-    featherDeg: 58,
-    rearTail: 0.88,
-    veilAlpha: 0.49,
-    fanWidth: 860,
-    fanHeight: 420,
-    ambientWidth: 760,
-    ambientHeight: 235,
-    fanAlpha: 0.18,
-    ambientAlpha: 0.11,
+    lampRadiusX: 540,
+    lampRadiusY: 340,
+    coreHalfDeg: 38, // Balanced medium angular sweep & reach along active line + neighbors
+    featherDeg: 54,
+    rearTail: 0.9,
+    veilAlpha: 0.59,
+    fanWidth: 740,
+    fanHeight: 360,
+    ambientWidth: 640,
+    ambientHeight: 205,
+    fanAlpha: 0.16,
+    ambientAlpha: 0.1,
   },
   wide: {
-    lampRadiusX: 860,
-    lampRadiusY: 520,
-    coreHalfDeg: 58, // Broad 20deg..160deg torch sweep with generous side feathering (never 360deg halo)
+    lampRadiusX: 800,
+    lampRadiusY: 480,
+    coreHalfDeg: 54, // Broadest 20deg..160deg sweep & reach with same peak brightness (no blowout)
     featherDeg: 56,
-    rearTail: 0.84,
-    veilAlpha: 0.44,
-    fanWidth: 1100,
-    fanHeight: 520,
-    ambientWidth: 980,
-    ambientHeight: 290,
-    fanAlpha: 0.22,
-    ambientAlpha: 0.14,
+    rearTail: 0.88,
+    veilAlpha: 0.58,
+    fanWidth: 1020,
+    fanHeight: 480,
+    ambientWidth: 920,
+    ambientHeight: 265,
+    fanAlpha: 0.16,
+    ambientAlpha: 0.1,
   },
 };
+
+function isEditableInPaper(el: Element | null, paper: HTMLElement | null): boolean {
+  if (!el || !paper || !paper.contains(el)) return false;
+  if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled;
+  if (el instanceof HTMLInputElement) {
+    return (
+      !el.readOnly &&
+      !el.disabled &&
+      el.type !== 'checkbox' &&
+      el.type !== 'file' &&
+      el.type !== 'color'
+    );
+  }
+  if (el instanceof HTMLElement && el.isContentEditable) return true;
+  return Boolean(el.closest('[contenteditable="true"]'));
+}
 
 /**
  * Builds an edge-less 20deg-to-160deg upward torch-beam shadow mask centered on the
@@ -247,21 +264,28 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   focusedBlockId,
   intensity,
   carriageRail,
+  lampEnabled = true,
   suppressShadow = false,
 }) => {
   // Active whenever Night/Day mode is on OR when Typewriter Slider is enabled in Standard mode
   const active = mode !== 'off' || carriageRail;
   const isNight = mode === 'night';
+  const isSliderVisible = carriageRail;
+  const isLampEnabled = isNight && lampEnabled;
 
   const fanBeamRef = useRef<HTMLDivElement>(null);
   const ambientBeamRef = useRef<HTMLDivElement>(null);
   const contactGlowRef = useRef<HTMLDivElement>(null);
-  const nightShadowMaskRef = useRef<HTMLDivElement>(null);
   const railBarRef = useRef<HTMLDivElement>(null);
   const carriagePuckRef = useRef<HTMLDivElement>(null);
   const strikePinRef = useRef<HTMLDivElement>(null);
 
-  const [hasFocus, setHasFocus] = useState(true);
+  const [hasActiveCaret, setHasActiveCaret] = useState(false);
+  const isLampBeamActive = isLampEnabled && isSliderVisible && hasActiveCaret;
+  const isKnobLedActive = isLampEnabled && isSliderVisible && hasActiveCaret;
+  const [lampKeepMounted, setLampKeepMounted] = useState(false);
+  const [lampBeamVisible, setLampBeamVisible] = useState(false);
+  const shouldRenderLamp = isLampBeamActive || lampKeepMounted;
 
   const springRef = useRef<{
     x: number;
@@ -346,7 +370,6 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const fan = fanBeamRef.current;
       const ambient = ambientBeamRef.current;
       const contact = contactGlowRef.current;
-      const nightMask = nightShadowMaskRef.current;
       const rail = railBarRef.current;
       const puck = carriagePuckRef.current;
       const pin = strikePinRef.current;
@@ -361,14 +384,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         Math.min(MAX_PIN_HEIGHT, knobTopY - caretTopY)
       );
 
-      if (nightMask) {
-        nightMask.style.setProperty('--lamp-x', `${snappedX}px`);
-        nightMask.style.setProperty('--lamp-y', `${lampOriginY}px`);
-      }
-
       const paper = paperRef.current;
       if (paper) {
-        if (carriageRail && hasFocus) {
+        paper.style.setProperty('--lamp-x', `${snappedX}px`);
+        paper.style.setProperty('--lamp-y', `${lampOriginY}px`);
+        if (carriageRail && hasActiveCaret) {
           const contentEl = paper.querySelector<HTMLElement>('[data-writer-content="true"]');
           const contentOffset = contentEl
             ? contentEl.getBoundingClientRect().top - paper.getBoundingClientRect().top
@@ -490,6 +510,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     const scheduleUpdate = () => {
       const paper = paperRef.current;
       if (!paper) return;
+      const activeEl = document.activeElement;
+      if (!isEditableInPaper(activeEl, paper)) {
+        setHasActiveCaret(false);
+        return;
+      }
       const paperRect = paper.getBoundingClientRect();
       if (paperRect.width === 0 || paperRect.height === 0) return;
 
@@ -502,7 +527,6 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       // 1. Check focused native <input> / <textarea> FIRST (Title, Collapsible Section Heading, Code, Table)
       //    so stale DOM Selection ranges in sibling contentEditable blocks never hijack focus.
-      const activeEl = document.activeElement;
       if (
         (activeEl instanceof HTMLTextAreaElement ||
           (activeEl instanceof HTMLInputElement &&
@@ -712,23 +736,29 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       }
     };
 
-    const handlePaperFocusIn = () => {
-      setHasFocus(true);
+    const handlePaperFocusIn = (e: FocusEvent) => {
+      const targetEl = (e.target as Element | null) || document.activeElement;
+      if (!isEditableInPaper(targetEl, paperRef.current)) {
+        setHasActiveCaret(false);
+        return;
+      }
+      setHasActiveCaret(true);
       scheduleUpdate();
     };
 
     const handlePaperFocusOut = (e: FocusEvent) => {
-      const nextTarget = e.relatedTarget as Node | null;
-      if (nextTarget && paperRef.current?.contains(nextTarget)) return;
-      setHasFocus(false);
+      const nextTarget = e.relatedTarget as Element | null;
+      if (isEditableInPaper(nextTarget, paperRef.current)) return;
+      setHasActiveCaret(false);
     };
 
-    const handleWindowBlur = () => setHasFocus(false);
+    const handleWindowBlur = () => setHasActiveCaret(false);
     const handleWindowFocus = () => {
-      const activeEl = document.activeElement;
-      if (activeEl && paperRef.current?.contains(activeEl)) {
-        setHasFocus(true);
+      if (isEditableInPaper(document.activeElement, paperRef.current)) {
+        setHasActiveCaret(true);
         scheduleUpdate();
+      } else {
+        setHasActiveCaret(false);
       }
     };
 
@@ -738,7 +768,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', handleWindowFocus);
 
-    scheduleUpdate();
+    if (isEditableInPaper(document.activeElement, paperEl)) {
+      setHasActiveCaret(true);
+      scheduleUpdate();
+    } else {
+      setHasActiveCaret(false);
+    }
 
     document.addEventListener('selectionchange', scheduleUpdate);
     window.addEventListener('keyup', scheduleUpdate, true);
@@ -774,15 +809,42 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     halfAmbientH,
     halfAmbientW,
     halfFanW,
-    hasFocus,
+    hasActiveCaret,
     paperRef,
   ]);
 
+  // Smoothly fade in when caret & slider are active, then fade out and unmount when idle
   useEffect(() => {
-    if (!active || !carriageRail || !hasFocus) {
+    if (isLampBeamActive) {
+      const frame = requestAnimationFrame(() => {
+        setLampKeepMounted(true);
+        setLampBeamVisible(true);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    const frame = requestAnimationFrame(() => setLampBeamVisible(false));
+    const timer = window.setTimeout(() => {
+      setLampKeepMounted(false);
+    }, 220);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [isLampBeamActive]);
+
+  useEffect(() => {
+    if (!active || !carriageRail || !hasActiveCaret) {
+      springRef.current.initialized = false;
       paperRef.current?.style.removeProperty('--writer-active-bottom-y');
     }
-  }, [active, carriageRail, hasFocus, paperRef]);
+  }, [active, carriageRail, hasActiveCaret, paperRef]);
+
+  useEffect(() => {
+    if (!shouldRenderLamp) {
+      paperRef.current?.style.removeProperty('--lamp-x');
+      paperRef.current?.style.removeProperty('--lamp-y');
+    }
+  }, [shouldRenderLamp, paperRef]);
 
   if (!active) return null;
 
@@ -794,19 +856,21 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Soft Seam-Free Torch Warmth Around Active Line & Knob (z-0, pointer-events: none) */}
-      {isNight && (
+      {/* 1. Soft Seam-Free Torch Warmth Around Active Line & Knob (z-0, unmounts cleanly when idle) */}
+      {isNight && shouldRenderLamp && (
         <div
           aria-hidden="true"
-          className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
+          className={`pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg transition-opacity duration-200 ${
+            lampBeamVisible ? 'opacity-100' : 'opacity-0'
+          }`}
         >
           <div
             ref={fanBeamRef}
-            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-300"
+            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-200"
             style={{
               width: `${cfg.fanWidth}px`,
               height: `${cfg.fanHeight}px`,
-              opacity: hasFocus ? 0.72 : 0.25,
+              opacity: lampBeamVisible ? 0.72 : 0,
               WebkitMaskImage:
                 'linear-gradient(to top, rgba(0,0,0,0.06) 0%, rgba(0,0,0,0.72) 24%, rgba(0,0,0,1) 48%)',
               maskImage:
@@ -820,11 +884,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
           />
           <div
             ref={ambientBeamRef}
-            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-300"
+            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-200"
             style={{
               width: `${cfg.ambientWidth}px`,
               height: `${cfg.ambientHeight}px`,
-              opacity: hasFocus ? 0.65 : 0.2,
+              opacity: lampBeamVisible ? 0.65 : 0,
               background: `radial-gradient(ellipse 56% 52% at 50% 54%, rgba(255, 252, 242, ${
                 cfg.ambientAlpha
               }) 0%, rgba(255, 250, 238, ${cfg.ambientAlpha * 0.42}) 48%, rgba(255, 250, 238, 0) 90%)`,
@@ -836,7 +900,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             style={{
               width: '48px',
               height: '16px',
-              opacity: hasFocus ? 0.4 : 0,
+              opacity: lampBeamVisible ? 0.4 : 0,
               background:
                 'radial-gradient(ellipse at center, rgba(255, 255, 250, 0.42) 0%, rgba(255, 255, 250, 0) 100%)',
             }}
@@ -844,29 +908,38 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         </div>
       )}
 
-      {/* 1b. Night Writer Mode: Light Atmospheric Veil + 20° to 160° Torch Cutout (z-[18]) */}
+      {/* 1b. Night Writer Mode: Uniform Idle Veil Cross-Fading Smoothly With 20° to 160° Torch Cutout (z-[18]) */}
       {isNight && (
         <>
           <div
-            ref={nightShadowMaskRef}
             aria-hidden="true"
             className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
             style={{
-              opacity: suppressShadow ? 0.16 : hasFocus ? 1 : 0.85,
+              opacity: lampBeamVisible ? 0 : suppressShadow ? 0.16 : 1,
               backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
-              WebkitMaskImage: nightLampCutoutMask,
-              maskImage: nightLampCutoutMask,
-              WebkitMaskComposite: 'source-over',
-              maskComposite: 'add',
             }}
           />
+          {shouldRenderLamp && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
+              style={{
+                opacity: lampBeamVisible ? (suppressShadow ? 0.16 : 1) : 0,
+                backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
+                WebkitMaskImage: nightLampCutoutMask,
+                maskImage: nightLampCutoutMask,
+                WebkitMaskComposite: 'source-over',
+                maskComposite: 'add',
+              }}
+            />
+          )}
           {/* Deeper Darkness Anchored Gently Around Outer Viewport/Sheet Corners */}
           <div
             aria-hidden="true"
             className="pointer-events-none select-none absolute inset-0 z-[19] overflow-hidden sq-lg"
             style={{
               background:
-                'radial-gradient(ellipse 96% 92% at 50% 48%, rgba(14, 12, 12, 0) 70%, rgba(14, 12, 12, 0.34) 89%, rgba(14, 12, 12, 0.64) 100%)',
+                'radial-gradient(ellipse 96% 92% at 50% 48%, rgba(14, 12, 12, 0) 68%, rgba(14, 12, 12, 0.38) 89%, rgba(14, 12, 12, 0.68) 100%)',
             }}
           />
         </>
@@ -877,7 +950,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         <div
           aria-hidden="true"
           className={`pointer-events-none select-none absolute inset-0 z-20 overflow-hidden sq-lg transition-opacity duration-200 ${
-            hasFocus ? 'opacity-100' : 'opacity-0'
+            hasActiveCaret ? 'opacity-100' : 'opacity-0'
           }`}
         >
           {/* Scoped Thin Cylindrical Mechanical Rod (5px) */}
@@ -956,7 +1029,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             >
               <span
                 className={`w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] ${
-                  isNight
+                  isKnobLedActive
                     ? 'writer-knob-led-blink'
                     : 'shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]'
                 }`}
