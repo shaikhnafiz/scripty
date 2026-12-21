@@ -10,6 +10,8 @@ export type BlockType =
   | 'heading4'
   | 'heading5'
   | 'heading6'
+  | 'bullet-list'
+  | 'numbered-list'
   | 'toggle'
   | 'quote'
   | 'table'
@@ -31,6 +33,7 @@ export interface InfoColumnDef {
 export type InfoCellValue = string | string[] | boolean;
 
 export interface InfoTableData {
+  title?: string;
   columns: InfoColumnDef[];
   values: Record<string, InfoCellValue>;
 }

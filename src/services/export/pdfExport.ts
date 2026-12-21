@@ -148,6 +148,13 @@ export async function generateAndDownloadPdf(
     if (block.type === 'infotable' && block.infoTable) {
       const cols = block.infoTable.columns;
       const vals = block.infoTable.values;
+      if (block.infoTable.title && block.infoTable.title !== 'Script Properties') {
+        parts.push(
+          `<div style="font-size:13px;font-weight:700;margin:14px 0 6px;color:#1d1d1f;">${escapeHtml(
+            block.infoTable.title
+          )}</div>`
+        );
+      }
       parts.push(
         `<table style="width:100%;border-collapse:collapse;margin:14px 0 20px;font-size:12px;border:1px solid #e5e5ea;">
           <thead>
@@ -252,6 +259,30 @@ export async function generateAndDownloadPdf(
         `<blockquote style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #007aff;font-style:italic;font-size:14.5px;color:#3a3a3c;${bgStyle}">${escapeHtml(
           block.content
         )}</blockquote>`
+      );
+      continue;
+    }
+
+    if (block.type === 'bullet-list') {
+      parts.push(
+        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:14px;${colorStyle}${bgStyle}"><span>•</span><span style="white-space:pre-wrap;">${escapeHtml(
+          block.content
+        )}</span></div>`
+      );
+      continue;
+    }
+
+    if (block.type === 'numbered-list') {
+      let itemOrder = 1;
+      const curIdx = doc.blocks.indexOf(block);
+      for (let p = curIdx - 1; p >= 0; p--) {
+        if (doc.blocks[p].type === 'numbered-list') itemOrder++;
+        else break;
+      }
+      parts.push(
+        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:14px;${colorStyle}${bgStyle}"><strong>${itemOrder}.</strong><span style="white-space:pre-wrap;">${escapeHtml(
+          block.content
+        )}</span></div>`
       );
       continue;
     }

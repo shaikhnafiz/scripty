@@ -253,7 +253,11 @@ export async function generateDocxBlob(
     })
   );
 
+  let numberedIndex = 1;
   for (const block of blocks) {
+    if (block.type !== 'numbered-list') {
+      numberedIndex = 1;
+    }
     if (block.type === 'divider') {
       children.push(
         new Paragraph({
@@ -267,6 +271,21 @@ export async function generateDocxBlob(
     }
 
     if (block.type === 'infotable' && block.infoTable && block.infoTable.columns.length > 0) {
+      if (block.infoTable.title && block.infoTable.title !== 'Script Properties') {
+        children.push(
+          new Paragraph({
+            spacing: { before: 140, after: 60 },
+            children: [
+              new TextRun({
+                text: block.infoTable.title,
+                bold: true,
+                font: primaryFontName,
+                size: 22,
+              }),
+            ],
+          })
+        );
+      }
       const cols = block.infoTable.columns;
       const values = block.infoTable.values;
       children.push(
@@ -431,6 +450,56 @@ export async function generateDocxBlob(
           ],
         })
       );
+      continue;
+    }
+
+    if (block.type === 'bullet-list') {
+      children.push(
+        new Paragraph({
+          bullet: { level: 0 },
+          spacing: { after: 80 },
+          shading: block.highlightColor
+            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+            : undefined,
+          children: [
+            new TextRun({
+              text: block.content,
+              font: primaryFontName,
+              size: 22,
+              color: cleanColorHex(block.textColor),
+            }),
+          ],
+        })
+      );
+      continue;
+    }
+
+    if (block.type === 'numbered-list') {
+      children.push(
+        new Paragraph({
+          indent: { left: 360 },
+          spacing: { after: 80 },
+          shading: block.highlightColor
+            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+            : undefined,
+          children: [
+            new TextRun({
+              text: `${numberedIndex}. `,
+              bold: true,
+              font: primaryFontName,
+              size: 22,
+              color: cleanColorHex(block.textColor) || '800020',
+            }),
+            new TextRun({
+              text: block.content,
+              font: primaryFontName,
+              size: 22,
+              color: cleanColorHex(block.textColor),
+            }),
+          ],
+        })
+      );
+      numberedIndex++;
       continue;
     }
 

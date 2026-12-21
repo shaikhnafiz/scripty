@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BookmarkPlus,
   Check,
   ChevronDown,
   ChevronRight,
   Columns2,
+  Copy,
   Database,
   EyeOff,
   Film,
+  GripVertical,
   Hash,
   Heading1,
   Heading2,
@@ -17,10 +22,13 @@ import {
   Heading5,
   Heading6,
   Image as ImageIcon,
+  List,
   ListCollapse,
+  ListOrdered,
   Minus,
   MoreVertical,
-  Palette,
+  Pilcrow,
+  Pipette,
   Plus,
   Quote,
   RectangleVertical,
@@ -49,6 +57,7 @@ import {
   formatDuration,
   normalizeTemplateKeyword,
 } from '../utils/metrics';
+import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
 import { InfoTableBlock } from './InfoTableBlock';
 import { MediaImage } from './MediaImage';
 
@@ -75,8 +84,18 @@ interface SlashItem {
   action: (blockId: string) => void;
 }
 
-const TEXT_COLORS = ['#1D1D1F', '#007AFF', '#5856D6', '#FF2D55', '#FF9500', '#248A3D'];
-const HIGHLIGHT_COLORS = ['', '#FEF3C7', '#DBEAFE', '#FCE7F3', '#DCFCE7', '#F3E8FF'];
+const TEXT_COLORS = ['#1D1D1F', '#800020', '#007AFF', '#5856D6', '#248A3D'];
+const HIGHLIGHT_COLORS = ['', '#FEF3C7', '#FCE7F3', '#DBEAFE', '#DCFCE7'];
+
+function normalizeHexColor(input: string): string | null {
+  const raw = input.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    const [, r, g, b] = raw;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return null;
+}
 
 function normalizeDisplayMode(mode?: string): CardDisplayMode {
   const m = (mode || '').toLowerCase().trim();
@@ -195,9 +214,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     doc.blocks[0]?.id ?? null
   );
   const [menuOpen, setMenuOpen] = useState(false);
-  const [showColorMenuFor, setShowColorMenuFor] = useState<string | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [turnIntoMenu, setTurnIntoMenu] = useState<{
+    blockId: string;
+    anchor: AnchorRect;
+  } | null>(null);
+  const [customColorPopover, setCustomColorPopover] = useState<{
+    blockId: string;
+    target: 'text' | 'highlight';
+    anchor: AnchorRect;
+  } | null>(null);
+  const [hexDraft, setHexDraft] = useState('#800020');
+  const [dragBlockId, setDragBlockId] = useState<string | null>(null);
+  const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
+
   const menuRef = useRef<HTMLDivElement>(null);
+  const floatingPortalRef = useRef<HTMLDivElement>(null);
 
   const [slashState, setSlashState] = useState<{
     blockId: string;
@@ -399,11 +431,27 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         };
       }),
       {
+        id: 'bullet-list',
+        label: 'Bullet List',
+        category: 'Blocks',
+        icon: <List className="w-5 h-5" />,
+        keywords: 'bullet list unordered points',
+        action: (blockId) => convertBlockType(blockId, 'bullet-list'),
+      },
+      {
+        id: 'numbered-list',
+        label: 'Numbered List',
+        category: 'Blocks',
+        icon: <ListOrdered className="w-5 h-5" />,
+        keywords: 'numbered list ordered steps',
+        action: (blockId) => convertBlockType(blockId, 'numbered-list'),
+      },
+      {
         id: 'toggle',
         label: 'Toggle Section',
         category: 'Blocks',
         icon: <ListCollapse className="w-5 h-5" />,
-        keywords: 'toggle collapsible section fold',
+        keywords: 'toggle callout collapsible section fold',
         action: (blockId) =>
           convertBlockType(blockId, 'toggle', {
             label: 'Section Heading',
@@ -637,10 +685,34 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
+      (block.type === 'bullet-list' || block.type === 'numbered-list')
+    ) {
+      e.preventDefault();
+      if (block.content.trim() === '') {
+        turnBlockIntoType(block.id, 'paragraph');
+      } else {
+        addBlockAfter(index, block.type);
+      }
+      return;
+    }
+
+    if (
+      e.key === 'Enter' &&
+      !e.shiftKey &&
       (block.type.startsWith('heading') || block.type === 'paragraph')
     ) {
       e.preventDefault();
       addBlockAfter(index, 'paragraph');
+      return;
+    }
+
+    if (
+      e.key === 'Backspace' &&
+      block.content === '' &&
+      (block.type === 'bullet-list' || block.type === 'numbered-list')
+    ) {
+      e.preventDefault();
+      turnBlockIntoType(block.id, 'paragraph');
       return;
     }
 
@@ -653,6 +725,81 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       e.preventDefault();
       removeBlock(block.id);
     }
+  };
+
+  const turnBlockIntoType = (blockId: string, nextType: BlockType) => {
+    const next = doc.blocks.map((b) => {
+      if (b.id !== blockId || b.type === nextType) return b;
+
+      // Preserve text cleanly across Toggle <-> text/list/quote/heading conversions
+      let nextContent = b.content;
+      let nextLabel = b.label;
+
+      if (b.type === 'toggle' && nextType !== 'toggle') {
+        nextContent = [b.label, b.content].filter((x) => x && x.trim()).join('\n');
+        nextLabel = undefined;
+      } else if (b.type !== 'toggle' && nextType === 'toggle') {
+        nextLabel = b.label || 'Section Heading';
+        nextContent = b.content;
+      }
+
+      return {
+        ...b,
+        type: nextType,
+        content: nextContent,
+        label: nextLabel,
+        collapsed: nextType === 'toggle' ? false : undefined,
+      };
+    });
+    updateDoc(next);
+    setFocusedBlockId(blockId);
+  };
+
+  const moveBlockByDelta = (blockId: string, delta: -1 | 1) => {
+    const idx = doc.blocks.findIndex((b) => b.id === blockId);
+    const target = idx + delta;
+    if (idx === -1 || target < 0 || target >= doc.blocks.length) return;
+    const next = [...doc.blocks];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    updateDoc(next);
+    setFocusedBlockId(blockId);
+  };
+
+  const reorderBlockOnDrop = (sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    const fromIdx = doc.blocks.findIndex((b) => b.id === sourceId);
+    const toIdx = doc.blocks.findIndex((b) => b.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...doc.blocks];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    updateDoc(next);
+    setFocusedBlockId(sourceId);
+  };
+
+  const duplicateBlock = (blockId: string) => {
+    const idx = doc.blocks.findIndex((b) => b.id === blockId);
+    if (idx === -1) return;
+    const src = doc.blocks[idx];
+    const copy: ScriptBlock = {
+      ...src,
+      id: createId('blk'),
+      tableData: src.tableData ? src.tableData.map((r) => [...r]) : undefined,
+    };
+    const next = [...doc.blocks];
+    next.splice(idx + 1, 0, copy);
+    updateDoc(next);
+    setFocusedBlockId(copy.id);
+  };
+
+  const updateBlockColors = (
+    blockId: string,
+    patch: { textColor?: string | undefined; highlightColor?: string | undefined }
+  ) => {
+    updateDoc(
+      doc.blocks.map((b) => (b.id === blockId ? { ...b, ...patch } : b))
+    );
   };
 
   const handleUploadMedia = async (
@@ -718,10 +865,38 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, [menuOpen]);
 
   useEffect(() => {
+    if (!turnIntoMenu && !customColorPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        floatingPortalRef.current &&
+        floatingPortalRef.current.contains(e.target as Node)
+      ) {
+        return;
+      }
+      setTurnIntoMenu(null);
+      setCustomColorPopover(null);
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTurnIntoMenu(null);
+        setCustomColorPopover(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [turnIntoMenu, customColorPopover]);
+
+  useEffect(() => {
     return () => {
       setSlashState(null);
       setHashState(null);
       setMenuOpen(false);
+      setTurnIntoMenu(null);
+      setCustomColorPopover(null);
     };
   }, [doc.metadata.id]);
 
@@ -1063,7 +1238,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
           {/* Right Editor Column: Full White Script Paper */}
           <div
-            className="flex-1 min-w-0 w-full max-w-4xl bg-white sq-lg shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)] border border-black/[0.08] px-8 sm:px-14 py-10 min-h-[78vh]"
+            className="flex-1 min-w-0 w-full max-w-4xl bg-white sq-lg shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)] border border-black/[0.08] px-14 sm:px-18 py-10 min-h-[78vh]"
             style={{ fontFamily: fontStack }}
           >
             {/* Top Visuals for Thumbnail-Only & Both Modes */}
@@ -1133,105 +1308,214 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
 
             {/* Blocks List */}
-            <div className="space-y-3.5">
+            <div className="mt-7 space-y-4">
               {doc.blocks.map((block, index) => {
                 const isFocused = focusedBlockId === block.id;
                 const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
+                const showFloatingColorBar =
+                  isFocused &&
+                  block.type !== 'infotable' &&
+                  !(slashState?.blockId === block.id) &&
+                  !(hashState?.blockId === block.id);
+
+                // Compute sequential number for numbered-list blocks
+                let numberedOrder = 1;
+                if (block.type === 'numbered-list') {
+                  for (let p = index - 1; p >= 0; p--) {
+                    if (doc.blocks[p].type === 'numbered-list') numberedOrder++;
+                    else break;
+                  }
+                }
 
                 return (
                   <div
                     key={block.id}
-                    className={`script-block-row relative group rounded-2xl px-2.5 py-1 ${
+                    onDragOver={(e) => {
+                      if (!dragBlockId || dragBlockId === block.id) return;
+                      e.preventDefault();
+                      setDragOverBlockId(block.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverBlockId === block.id) setDragOverBlockId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragBlockId) reorderBlockOnDrop(dragBlockId, block.id);
+                      setDragBlockId(null);
+                      setDragOverBlockId(null);
+                    }}
+                    className={`script-block-row relative group sq-md px-2.5 py-1.5 transition-shadow ${
                       isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''
-                    }`}
+                    } ${dragOverBlockId === block.id ? 'ring-2 ring-[#D45060]/50' : ''}`}
                     style={{
                       backgroundColor: block.highlightColor || undefined,
                     }}
                     onFocus={() => setFocusedBlockId(block.id)}
                   >
-                  {block.type !== 'infotable' && (
-                    <>
-                      <div className="absolute -left-11 top-2 opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity">
+                    {/* Top-Right Floating Color Palette (above active or newly created section, never overlapping text or left handles) */}
+                    {showFloatingColorBar && (
+                      <div
+                        onMouseDown={(e) => e.preventDefault()}
+                        className="absolute right-1 bottom-full mb-1.5 z-30 apple-popover px-2.5 py-1 sq-md flex items-center gap-2.5 animate-apple-popover"
+                      >
+                        {/* Text Color Swatches + Custom Picker */}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[13px] font-semibold text-[#6E6E73] mr-0.5 select-none">
+                            A
+                          </span>
+                          {TEXT_COLORS.map((c) => {
+                            const active = (block.textColor || '#1D1D1F').toUpperCase() === c;
+                            return (
+                              <button
+                                key={c}
+                                type="button"
+                                title={`Text color ${c}`}
+                                onClick={() => updateBlockColors(block.id, { textColor: c })}
+                                className={`w-4 h-4 sq-xs border border-black/15 transition-transform ${
+                                  active ? 'scale-120 ring-2 ring-[#800020]/35' : 'hover:scale-110'
+                                }`}
+                                style={{ backgroundColor: c }}
+                              />
+                            );
+                          })}
+                          <button
+                            type="button"
+                            title="Custom text color"
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setTurnIntoMenu(null);
+                              setHexDraft(block.textColor || '#800020');
+                              setCustomColorPopover((cur) =>
+                                cur?.blockId === block.id && cur.target === 'text'
+                                  ? null
+                                  : {
+                                      blockId: block.id,
+                                      target: 'text',
+                                      anchor: {
+                                        top: rect.top,
+                                        left: rect.left,
+                                        bottom: rect.bottom,
+                                        right: rect.right,
+                                      },
+                                    }
+                              );
+                            }}
+                            className="w-5 h-5 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 text-[#1D1D1F] transition-colors"
+                          >
+                            <Pipette className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        <span className="w-px h-4 bg-black/10 shrink-0" />
+
+                        {/* Highlight Swatches + Custom Picker + Clear */}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[13px] font-medium text-[#6E6E73] mr-0.5 select-none">
+                            Fill
+                          </span>
+                          {HIGHLIGHT_COLORS.map((c, idx) => {
+                            const active = (block.highlightColor || '') === c;
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                title={c ? `Highlight ${c}` : 'Clear highlight'}
+                                onClick={() =>
+                                  updateBlockColors(block.id, { highlightColor: c || undefined })
+                                }
+                                className={`w-4 h-4 sq-xs border border-black/15 flex items-center justify-center text-[13px] leading-none transition-transform ${
+                                  active ? 'scale-120 ring-2 ring-[#800020]/35' : 'hover:scale-110'
+                                }`}
+                                style={{ backgroundColor: c || '#FFFFFF' }}
+                              >
+                                {!c && <span className="text-[#86868B] -mt-0.5">×</span>}
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            title="Custom highlight color"
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setTurnIntoMenu(null);
+                              setHexDraft(block.highlightColor || '#FCE7F3');
+                              setCustomColorPopover((cur) =>
+                                cur?.blockId === block.id && cur.target === 'highlight'
+                                  ? null
+                                  : {
+                                      blockId: block.id,
+                                      target: 'highlight',
+                                      anchor: {
+                                        top: rect.top,
+                                        left: rect.left,
+                                        bottom: rect.bottom,
+                                        right: rect.right,
+                                      },
+                                    }
+                              );
+                            }}
+                            className="w-5 h-5 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 text-[#1D1D1F] transition-colors"
+                          >
+                            <Pipette className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Clean Left Gutter (+ only at rest; grip ⋮⋮ on hover/focus; zero overlap) */}
+                    {block.type !== 'infotable' && (
+                      <div className="absolute -left-13 sm:-left-14 top-1.5 flex items-center gap-0.5 select-none">
                         <button
                           type="button"
                           onClick={() => addBlockAfter(index, 'paragraph')}
                           title="Add block below"
-                          className="p-1.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70"
+                          aria-label="Add block below"
+                          className="w-6 h-6 sq-xs flex items-center justify-center text-[#86868B] opacity-40 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all"
                         >
-                          <Plus className="w-4 h-4" />
+                          <Plus className="w-[18px] h-[18px]" />
                         </button>
+
                         <button
                           type="button"
-                          onClick={() =>
-                            setShowColorMenuFor((cur) => (cur === block.id ? null : block.id))
-                          }
-                          title="Text & Highlight Color"
-                          className="p-1.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70"
+                          draggable
+                          onDragStart={(e) => {
+                            setDragBlockId(block.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragEnd={() => {
+                            setDragBlockId(null);
+                            setDragOverBlockId(null);
+                          }}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setCustomColorPopover(null);
+                            setTurnIntoMenu((cur) =>
+                              cur?.blockId === block.id
+                                ? null
+                                : {
+                                    blockId: block.id,
+                                    anchor: {
+                                      top: rect.top,
+                                      left: rect.left,
+                                      bottom: rect.bottom,
+                                      right: rect.right,
+                                    },
+                                  }
+                            );
+                          }}
+                          title="Turn Into or drag to reorder"
+                          aria-label="Block Turn Into and actions"
+                          className={`w-6 h-6 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
+                            turnIntoMenu?.blockId === block.id
+                              ? 'opacity-100 text-[#800020] bg-[#F3E6D5]/80'
+                              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+                          }`}
                         >
-                          <Palette className="w-4 h-4" />
+                          <GripVertical className="w-[18px] h-[18px]" />
                         </button>
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => removeBlock(block.id)}
-                        title="Delete block"
-                        className="absolute -right-8 top-2 opacity-0 group-hover:opacity-100 p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] transition-opacity"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-
-                  {showColorMenuFor === block.id && (
-                    <div className="mb-2 p-3 rounded-2xl bg-white shadow-xl border border-black/[0.08] flex flex-wrap items-center gap-4 z-30 animate-fade-up">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[14px] font-medium text-[#6E6E73]">Text:</span>
-                        {TEXT_COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() =>
-                              updateDoc(
-                                doc.blocks.map((b) =>
-                                  b.id === block.id ? { ...b, textColor: c } : b
-                                )
-                              )
-                            }
-                            className="w-5 h-5 rounded-full border border-black/15"
-                            style={{ backgroundColor: c }}
-                          />
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[14px] font-medium text-[#6E6E73]">Highlight:</span>
-                        {HIGHLIGHT_COLORS.map((c, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() =>
-                              updateDoc(
-                                doc.blocks.map((b) =>
-                                  b.id === block.id ? { ...b, highlightColor: c || undefined } : b
-                                )
-                              )
-                            }
-                            className="w-5 h-5 rounded-full border border-black/15 flex items-center justify-center text-[13px]"
-                            style={{ backgroundColor: c || '#ffffff' }}
-                          >
-                            {!c && '×'}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowColorMenuFor(null)}
-                        className="ml-auto text-[14px] text-[#800020] font-semibold"
-                      >
-                        Done
-                      </button>
-                    </div>
-                  )}
+                    )}
 
                   {block.type === 'infotable' && block.infoTable && (
                     <InfoTableBlock
@@ -1277,6 +1561,43 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 : 'text-[16px]'
                       }`}
                     />
+                  )}
+
+                  {block.type === 'bullet-list' && (
+                    <div className="flex items-start gap-2.5 pl-1">
+                      <span
+                        className="mt-2 w-2 h-2 rounded-full bg-[#800020] shrink-0"
+                        aria-hidden="true"
+                      />
+                      <AutoResizeTextarea
+                        autoFocus={isFocused}
+                        value={block.content}
+                        onChangeValue={(val) => handleBlockTextChange(block.id, val)}
+                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:bullet`}
+                        placeholder="List item..."
+                        style={{ color: block.textColor || '#1D1D1F' }}
+                        className="text-[16.5px] leading-relaxed"
+                      />
+                    </div>
+                  )}
+
+                  {block.type === 'numbered-list' && (
+                    <div className="flex items-start gap-2.5 pl-1">
+                      <span className="mt-0.5 text-[16px] font-semibold text-[#800020] tabular-nums shrink-0 select-none">
+                        {numberedOrder}.
+                      </span>
+                      <AutoResizeTextarea
+                        autoFocus={isFocused}
+                        value={block.content}
+                        onChangeValue={(val) => handleBlockTextChange(block.id, val)}
+                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:numbered`}
+                        placeholder="List item..."
+                        style={{ color: block.textColor || '#1D1D1F' }}
+                        className="text-[16.5px] leading-relaxed"
+                      />
+                    </div>
                   )}
 
                   {block.type === 'toggle' && (
@@ -1646,6 +1967,231 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           <span>{toastMsg}</span>
         </div>
       )}
+
+      {/* PORTAL: Notion-Style Grip "Turn Into" & Block Actions Menu */}
+      {turnIntoMenu &&
+        (() => {
+          const targetBlock = doc.blocks.find((b) => b.id === turnIntoMenu.blockId);
+          if (!targetBlock) return null;
+          const targetIndex = doc.blocks.findIndex((b) => b.id === targetBlock.id);
+          const pos = computeApplePopoverPosition(turnIntoMenu.anchor, 240, 410);
+          const turnIntoOptions: Array<{
+            type: BlockType;
+            label: string;
+            Icon: React.ComponentType<{ className?: string }>;
+          }> = [
+            { type: 'paragraph', label: 'Paragraph', Icon: Pilcrow },
+            { type: 'heading1', label: 'Heading 1', Icon: Heading1 },
+            { type: 'heading2', label: 'Heading 2', Icon: Heading2 },
+            { type: 'heading3', label: 'Heading 3', Icon: Heading3 },
+            { type: 'bullet-list', label: 'Bullet List', Icon: List },
+            { type: 'numbered-list', label: 'Numbered List', Icon: ListOrdered },
+            { type: 'toggle', label: 'Callout / Toggle', Icon: ListCollapse },
+            { type: 'quote', label: 'Quote', Icon: Quote },
+          ];
+          const convertibleTypes = new Set<BlockType>([
+            'paragraph',
+            'heading1',
+            'heading2',
+            'heading3',
+            'heading4',
+            'heading5',
+            'heading6',
+            'bullet-list',
+            'numbered-list',
+            'toggle',
+            'quote',
+          ]);
+
+          return createPortal(
+            <div
+              ref={floatingPortalRef}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                maxHeight: pos.maxHeight,
+                zIndex: 9999,
+              }}
+              className="w-[240px] apple-popover p-2 overflow-y-auto animate-apple-popover"
+            >
+              {convertibleTypes.has(targetBlock.type) && (
+                <div className="mb-2">
+                  <div className="px-2.5 py-1 text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
+                    Turn Into
+                  </div>
+                  <div className="space-y-0.5">
+                    {turnIntoOptions.map(({ type, label, Icon }) => {
+                      const active = targetBlock.type === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => {
+                            turnBlockIntoType(targetBlock.id, type);
+                            setTurnIntoMenu(null);
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center justify-between gap-2 text-[14px] transition-colors ${
+                            active
+                              ? 'bg-[#800020] text-white font-medium'
+                              : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/65'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Icon className="w-4 h-4 shrink-0" />
+                            <span>{label}</span>
+                          </span>
+                          {active && <Check className="w-4 h-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <hr className="my-2 border-black/[0.07]" />
+                </div>
+              )}
+
+              <div className="space-y-0.5">
+                <button
+                  type="button"
+                  disabled={targetIndex <= 0}
+                  onClick={() => {
+                    moveBlockByDelta(targetBlock.id, -1);
+                    setTurnIntoMenu(null);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[#1D1D1F] hover:bg-[#F3E6D5]/65 disabled:opacity-35"
+                >
+                  <ArrowUp className="w-4 h-4 text-[#6E6E73]" />
+                  <span>Move Up</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={targetIndex >= doc.blocks.length - 1}
+                  onClick={() => {
+                    moveBlockByDelta(targetBlock.id, 1);
+                    setTurnIntoMenu(null);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[#1D1D1F] hover:bg-[#F3E6D5]/65 disabled:opacity-35"
+                >
+                  <ArrowDown className="w-4 h-4 text-[#6E6E73]" />
+                  <span>Move Down</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    duplicateBlock(targetBlock.id);
+                    setTurnIntoMenu(null);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[#1D1D1F] hover:bg-[#F3E6D5]/65"
+                >
+                  <Copy className="w-4 h-4 text-[#6E6E73]" />
+                  <span>Duplicate</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeBlock(targetBlock.id);
+                    setTurnIntoMenu(null);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] font-medium text-[#D45060] hover:text-[#800020] hover:bg-[#D45060]/12"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete Block</span>
+                </button>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
+
+      {/* PORTAL: Custom Color Picker Popover (Text & Highlight) */}
+      {customColorPopover &&
+        (() => {
+          const targetBlock = doc.blocks.find((b) => b.id === customColorPopover.blockId);
+          if (!targetBlock) return null;
+          const isText = customColorPopover.target === 'text';
+          const currentVal = isText
+            ? targetBlock.textColor || '#1D1D1F'
+            : targetBlock.highlightColor || '#FCE7F3';
+          const pickerVal = normalizeHexColor(hexDraft) || currentVal;
+          const pos = computeApplePopoverPosition(customColorPopover.anchor, 260, 230, {
+            align: 'right',
+          });
+
+          const applyColor = (val: string | undefined) => {
+            if (isText) {
+              updateBlockColors(targetBlock.id, { textColor: val });
+            } else {
+              updateBlockColors(targetBlock.id, { highlightColor: val });
+            }
+          };
+
+          return createPortal(
+            <div
+              ref={floatingPortalRef}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                zIndex: 9999,
+              }}
+              className="w-[260px] apple-popover p-3.5 animate-apple-popover space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[14px] font-semibold text-[#1D1D1F]">
+                  {isText ? 'Custom Text Color' : 'Custom Highlight'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    applyColor(undefined);
+                    setCustomColorPopover(null);
+                  }}
+                  className="text-[13px] font-medium text-[#D45060] hover:text-[#800020]"
+                >
+                  Reset
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <input
+                  type="color"
+                  value={pickerVal}
+                  onChange={(e) => {
+                    const nextHex = e.target.value.toUpperCase();
+                    setHexDraft(nextHex);
+                    applyColor(nextHex);
+                  }}
+                  aria-label="Color wheel picker"
+                  className="w-11 h-10 p-0.5 sq-sm bg-white border border-black/[0.12] cursor-pointer shrink-0"
+                />
+                <input
+                  type="text"
+                  value={hexDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setHexDraft(raw);
+                    const normalized = normalizeHexColor(raw);
+                    if (normalized) applyColor(normalized);
+                  }}
+                  placeholder="#800020"
+                  aria-label="Hex color code"
+                  className="flex-1 min-w-0 px-3 py-2 sq-sm bg-[#F3E6D5]/60 border border-black/[0.08] font-mono text-[14px] uppercase text-[#1D1D1F] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCustomColorPopover(null)}
+                  className="px-4 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                >
+                  Done
+                </button>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 };
