@@ -35,12 +35,12 @@ interface DashboardViewProps {
 }
 
 const BAR_COLORS = [
-  'bg-[#007AFF]',
-  'bg-[#5856D6]',
-  'bg-[#34C759]',
-  'bg-[#FF9500]',
-  'bg-[#FF2D55]',
-  'bg-[#AF52DE]',
+  'bg-[#800020]',
+  'bg-[#D45060]',
+  'bg-[#A62639]',
+  'bg-[#C47C83]',
+  'bg-[#5C0018]',
+  'bg-[#E2858E]',
 ];
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -159,7 +159,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return (
         <div>
           <div className="flex items-baseline gap-3">
-            <span className="text-[36px] font-bold tracking-tight text-[#34C759] tabular-nums">
+            <span className="text-[36px] font-bold tracking-tight text-[#800020] tabular-nums">
               {count}
             </span>
             <span className="text-[14px] text-[#6E6E73]">last 30 days</span>
@@ -183,16 +183,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return (
         <div>
           <div className="flex items-baseline justify-between mb-2">
-            <span className="text-[32px] font-bold tracking-tight text-[#007AFF] tabular-nums">
+            <span className="text-[32px] font-bold tracking-tight text-[#800020] tabular-nums">
               {pct}%
             </span>
             <span className="text-[13.5px] text-[#6E6E73] tabular-nums">
               {checkedCount} / {scopedScripts.length} checked
             </span>
           </div>
-          <div className="h-2.5 rounded-full bg-[#F2F2F7] overflow-hidden">
+          <div className="h-2.5 rounded-full bg-[#F3E6D5] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#007AFF] transition-all duration-500"
+              className="h-full rounded-full bg-[#800020] transition-all duration-500"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -242,7 +242,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {count} ({pct}%)
                   </span>
                 </div>
-                <div className="h-2.5 rounded-full bg-[#EFECE4] overflow-hidden">
+                <div className="h-2.5 rounded-full bg-[#F3E6D5] overflow-hidden">
                   <div
                     className={`h-full rounded-full ${BAR_COLORS[idx % BAR_COLORS.length]} transition-all duration-500`}
                     style={{ width: `${Math.max(8, pct)}%` }}
@@ -304,7 +304,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               type="button"
               onClick={() => onOpenScript(sc.id)}
               aria-label={sc.title || 'Untitled Script'}
-              className={`group relative sq-lg overflow-hidden border border-black/[0.08] bg-black/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] cursor-pointer ${tileSpanClass}`}
+              className={`group relative sq-lg overflow-hidden border border-black/[0.08] bg-black/[0.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] cursor-pointer ${tileSpanClass}`}
             >
               {/* Full-Bleed Visual Only by Default */}
               <MediaImage
@@ -346,15 +346,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const widgetIcon = (kind: WidgetKind) => {
     switch (kind) {
       case 'weekly-activity':
-        return <Flame className="w-6 h-6 text-[#FF9500] shrink-0" />;
+        return <Flame className="w-6 h-6 text-[#D45060] shrink-0" />;
       case 'monthly-done':
-        return <CheckCircle2 className="w-6 h-6 text-[#34C759] shrink-0" />;
+        return <CheckCircle2 className="w-6 h-6 text-[#800020] shrink-0" />;
       case 'checkbox-progress':
-        return <CheckSquare className="w-6 h-6 text-[#007AFF] shrink-0" />;
+        return <CheckSquare className="w-6 h-6 text-[#800020] shrink-0" />;
       case 'breakdown':
-        return <BarChart3 className="w-6 h-6 text-[#5856D6] shrink-0" />;
+        return <BarChart3 className="w-6 h-6 text-[#D45060] shrink-0" />;
       case 'script-list':
-        return <Calendar className="w-6 h-6 text-[#007AFF] shrink-0" />;
+        return <Calendar className="w-6 h-6 text-[#800020] shrink-0" />;
     }
   };
 
@@ -368,7 +368,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Dashboard
             </h1>
             <p className="text-[15px] text-[#6E6E73] mt-0.5">
-              Modular analytics powered by each Space’s <code className="px-1.5 py-0.5 rounded bg-black/[0.05]">/infotable</code> properties.
+              Modular analytics powered by each Space’s <code className="px-1.5 py-0.5 rounded bg-[#F3E6D5]/80 text-[#800020]">/infotable</code> properties.
             </p>
           </div>
         </div>
@@ -376,15 +376,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="flex items-center gap-3">
           <button
             onClick={openAddWidget}
-            className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-[#007AFF]/40 text-[#1D1D1F] text-[14px] font-semibold shadow-xs transition-all"
+            className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-[#D45060]/50 text-[#1D1D1F] text-[14px] font-semibold shadow-xs transition-all"
           >
-            <Plus className="w-4 h-4 text-[#007AFF]" />
+            <Plus className="w-4 h-4 text-[#800020]" />
             <span>Add Widget</span>
           </button>
 
           <button
             onClick={onNewScript}
-            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all"
+            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#800020] text-white text-[14px] font-semibold shadow-sm hover:bg-[#D45060] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>New Script</span>
@@ -442,14 +442,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     onClick={() => setConfiguringWidget({ ...widget })}
                     title="Configure data source"
-                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#007AFF] hover:bg-black/[0.05]"
+                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/60"
                   >
                     <Settings2 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => removeWidget(widget.id)}
                     title="Remove widget"
-                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10"
+                    className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -467,7 +467,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="w-full max-w-lg sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-fade-up">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
-                <ListFilter className="w-5 h-5 text-[#007AFF]" />
+                <ListFilter className="w-5 h-5 text-[#800020]" />
                 <h3 className="text-[19px] font-bold text-[#1D1D1F]">
                   Configure Dashboard Widget
                 </h3>
@@ -490,7 +490,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onChange={(e) =>
                     setConfiguringWidget({ ...configuringWidget, title: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
+                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
                 />
               </div>
 
@@ -607,7 +607,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       })
                     }
                     placeholder="e.g. Completed, Thriller, YouTube..."
-                    className="w-full px-3.5 py-2.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/30"
+                    className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
                   />
                 </div>
               )}
@@ -616,13 +616,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <div className="mt-6 flex justify-end gap-2.5">
               <button
                 onClick={() => setConfiguringWidget(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
               >
                 Cancel
               </button>
               <button
                 onClick={saveConfiguredWidget}
-                className="px-5 py-2 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold hover:bg-[#0066D6]"
+                className="px-5 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060] transition-colors"
               >
                 Save Widget
               </button>

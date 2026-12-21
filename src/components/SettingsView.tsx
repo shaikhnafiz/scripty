@@ -101,7 +101,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Manage local workspace folders, debounced auto-backup, and separate Bangla & English typography.
           </p>
         </div>
-        <span className="inline-flex items-center px-3 py-1 sq-xs bg-white border border-black/[0.08] shadow-2xs text-[12.5px] font-semibold text-[#6E6E73] tabular-nums">
+        <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5] border border-[#800020]/[0.1] shadow-2xs text-[12.5px] font-semibold text-[#800020] tabular-nums">
           Scripty v{appVersion}
         </span>
       </div>
@@ -110,7 +110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="apple-card sq-lg p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <HardDrive className="w-6 h-6 text-[#007AFF] shrink-0" />
+            <HardDrive className="w-6 h-6 text-[#800020] shrink-0" />
             <div>
               <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
                 Local Folders & Debounced Backup
@@ -127,15 +127,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               await onRunBackupNow();
               setBackingUp(false);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F4F1EA] hover:bg-[#EAE5DB] text-[13.5px] font-medium text-[#1D1D1F] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[13.5px] font-medium text-[#1D1D1F] transition-colors"
           >
-            <RefreshCw className={`w-4 h-4 ${backingUp ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-[#800020] ${backingUp ? 'animate-spin' : ''}`} />
             <span>Mirror Backup Now</span>
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] flex items-center justify-between gap-3">
+          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
                 Main Folder
@@ -150,14 +150,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               onClick={onPickMainFolder}
               disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#007AFF] disabled:opacity-40 text-white text-[13.5px] font-medium hover:bg-[#0066D6]"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#800020] disabled:opacity-40 text-white text-[13.5px] font-medium hover:bg-[#D45060] transition-colors"
             >
               <FolderOpen className="w-4 h-4" />
               <span>Select</span>
             </button>
           </div>
 
-          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] flex items-center justify-between gap-3">
+          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
                 Backup Folder (Auto-Mirror)
@@ -174,23 +174,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               onClick={onPickBackupFolder}
               disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[13.5px] font-medium hover:bg-[#F4F1EA]"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[13.5px] font-medium hover:bg-[#F3E6D5]/60 transition-colors"
             >
-              <ShieldCheck className="w-4 h-4 text-[#34C759]" />
+              <ShieldCheck className="w-4 h-4 text-[#800020]" />
               <span>Select</span>
             </button>
           </div>
         </div>
 
         {/* Clean Disabled Future Google Drive Hook */}
-        <div className="p-4 sq-md bg-black/[0.025] border border-dashed border-black/[0.1] flex items-center justify-between gap-3 text-[13.5px] text-[#6E6E73]">
+        <div className="p-4 sq-md bg-[#F3E6D5]/30 border border-dashed border-[#800020]/[0.15] flex items-center justify-between gap-3 text-[13.5px] text-[#6E6E73]">
           <div className="flex items-center gap-2.5">
             <CloudOff className="w-4 h-4 text-[#86868B]" />
             <span>
               <strong className="text-[#3A3A3C]">Google Drive Sync:</strong> Disabled in local-first prototype (reserved future hook).
             </span>
           </div>
-          <span className="px-2.5 py-0.5 sq-xs bg-black/[0.05] text-[11.5px] font-medium">
+          <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[11.5px] font-medium">
             Future Hook
           </span>
         </div>
@@ -199,7 +199,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Dual Font Settings: Separate Bangla & English */}
       <section className="apple-card sq-lg p-6 space-y-6">
         <div className="flex items-center gap-3">
-          <Type className="w-6 h-6 text-[#FF9500] shrink-0" />
+          <Type className="w-6 h-6 text-[#D45060] shrink-0" />
           <div>
             <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
               Dual Typography (Separate Bangla & English Fonts)
@@ -235,16 +235,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Bangla Font Column */}
-          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] space-y-3">
+          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-[13px] font-semibold uppercase tracking-wider text-[#5856D6]">
+              <label className="text-[13px] font-semibold uppercase tracking-wider text-[#800020]">
                 Bangla Font (বাংলা)
               </label>
               <button
                 onClick={() => banglaFontInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#5856D6]/40 text-[12.5px] font-medium text-[#1D1D1F]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[12.5px] font-medium text-[#1D1D1F] transition-colors"
               >
-                <Upload className="w-3.5 h-3.5 text-[#5856D6]" />
+                <Upload className="w-3.5 h-3.5 text-[#800020]" />
                 <span>Load .ttf/.otf/.woff2</span>
               </button>
             </div>
@@ -278,7 +278,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {f.family}
                     <button
                       onClick={() => removeCustomFont(f.id)}
-                      className="text-[#86868B] hover:text-[#FF3B30]"
+                      className="text-[#86868B] hover:text-[#D45060]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -289,16 +289,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* English Font Column */}
-          <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] space-y-3">
+          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-[13px] font-semibold uppercase tracking-wider text-[#007AFF]">
+              <label className="text-[13px] font-semibold uppercase tracking-wider text-[#800020]">
                 English Font (Latin)
               </label>
               <button
                 onClick={() => englishFontInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#007AFF]/40 text-[12.5px] font-medium text-[#1D1D1F]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[12.5px] font-medium text-[#1D1D1F] transition-colors"
               >
-                <Upload className="w-3.5 h-3.5 text-[#007AFF]" />
+                <Upload className="w-3.5 h-3.5 text-[#800020]" />
                 <span>Load .ttf/.otf/.woff2</span>
               </button>
             </div>
@@ -332,7 +332,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {f.family}
                     <button
                       onClick={() => removeCustomFont(f.id)}
-                      className="text-[#86868B] hover:text-[#FF3B30]"
+                      className="text-[#86868B] hover:text-[#D45060]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -364,32 +364,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <section className="apple-card sq-lg p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Archive className="w-6 h-6 text-[#FF9500] shrink-0" />
+            <Archive className="w-6 h-6 text-[#800020] shrink-0" />
             <div>
               <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
-                Archive & Retention Schedule
+                Archive / Auto-Purge Retention
               </h2>
               <p className="text-[13.5px] text-[#6E6E73]">
-                Deleted scripts always move to Archive first and permanently delete after your
-                chosen retention period.
+                Archived scripts are retained globally for this duration (default: 30 days) before
+                permanent deletion.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] flex flex-wrap items-center justify-between gap-4">
+        <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="text-[14px] font-semibold text-[#1D1D1F]">
-              Default Auto-Purge Retention
+              Global Retention Schedule
             </div>
             <div className="text-[12.5px] text-[#6E6E73] mt-0.5">
-              Currently set to purge archived scripts after <strong>{defaultRetention}</strong>{' '}
+              Currently set to auto-purge archived scripts after{' '}
+              <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
               {defaultRetention === 1 ? 'day' : 'days'}.
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-black/[0.05]">
+            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F3E6D5]">
               {ARCHIVE_RETENTION_PRESETS.map((days) => {
                 const active = retentionMode === 'preset' && defaultRetention === days;
                 return (
@@ -403,7 +404,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className={`px-3 py-1.5 sq-xs text-[12.5px] font-semibold transition-all ${
                       active
-                        ? 'bg-white text-[#1D1D1F] shadow-xs'
+                        ? 'bg-white text-[#800020] shadow-xs'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                     }`}
                   >
@@ -416,7 +417,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => setRetentionMode('custom')}
                 className={`px-3 py-1.5 sq-xs text-[12.5px] font-semibold transition-all ${
                   retentionMode === 'custom'
-                    ? 'bg-white text-[#1D1D1F] shadow-xs'
+                    ? 'bg-white text-[#800020] shadow-xs'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                 }`}
               >
@@ -443,7 +444,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   onBlur={() => setCustomRetentionInput(String(defaultRetention))}
                   aria-label="Custom default retention days"
-                  className="w-20 px-2.5 py-1.5 sq-sm bg-white border border-black/[0.09] text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#007AFF]/25"
+                  className="w-20 px-2.5 py-1.5 sq-sm bg-white border border-black/[0.09] text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
                 />
                 <span className="text-[12.5px] text-[#6E6E73]">days</span>
               </div>

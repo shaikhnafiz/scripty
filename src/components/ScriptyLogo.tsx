@@ -10,7 +10,7 @@ export const ScriptyLogo: React.FC<ScriptyLogoProps> = ({ className = 'w-8 h-8' 
   const [failed, setFailed] = useState(false);
 
   if (failed) {
-    return <Layers className={`${className} text-[#007AFF] shrink-0`} />;
+    return <Layers className={`${className} text-[#800020] shrink-0`} />;
   }
 
   return (

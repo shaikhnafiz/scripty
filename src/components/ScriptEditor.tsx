@@ -732,7 +732,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   return (
     <div
-      className={`h-full flex flex-col bg-[#FBF9F5] ${
+      className={`h-full flex flex-col bg-[#FFF9F2] ${
         writingEffectsEnabled ? 'writing-effects-on' : ''
       }`}
     >
@@ -775,7 +775,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onBack}
-            className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-black/[0.05] hover:bg-black/[0.09] text-[14px] font-medium text-[#1D1D1F] transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[14px] font-medium text-[#1D1D1F] transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back</span>
@@ -812,9 +812,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       thumbInputRef.current?.click();
                     }}
-                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F4F1EA] hover:bg-[#EAE5DB] text-[13px] font-medium text-[#1D1D1F] whitespace-nowrap"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] text-[13px] font-medium text-[#1D1D1F] whitespace-nowrap transition-colors"
                   >
-                    <ImageIcon className="w-4 h-4 text-[#007AFF] shrink-0" />
+                    <ImageIcon className="w-4 h-4 text-[#800020] shrink-0" />
                     <span>{doc.metadata.thumbnailMediaId ? 'Change Thumb' : 'Add Thumbnail'}</span>
                   </button>
                   <button
@@ -822,14 +822,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       posterInputRef.current?.click();
                     }}
-                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F4F1EA] hover:bg-[#EAE5DB] text-[13px] font-medium text-[#1D1D1F] whitespace-nowrap"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] text-[13px] font-medium text-[#1D1D1F] whitespace-nowrap transition-colors"
                   >
-                    <Film className="w-4 h-4 text-[#5856D6] shrink-0" />
+                    <Film className="w-4 h-4 text-[#D45060] shrink-0" />
                     <span>{doc.metadata.posterMediaId ? 'Change Poster' : 'Add Poster'}</span>
                   </button>
                 </div>
 
-                <div className="mt-2.5 grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F4F1EA]">
+                <div className="mt-2.5 grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F3E6D5]/80">
                   {(
                     [
                       { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
@@ -843,7 +843,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onClick={() => updateMetadata({ displayModeOverride: id })}
                       className={`flex flex-col items-center gap-0.5 py-1.5 sq-xs text-[11px] font-medium transition-all ${
                         effectiveDisplayMode === id
-                          ? 'bg-white text-[#007AFF] shadow-xs'
+                          ? 'bg-white text-[#800020] shadow-xs'
                           : 'text-[#6E6E73]'
                       }`}
                     >
@@ -860,15 +860,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <button
                 type="button"
                 onClick={onToggleWritingEffects}
-                className="w-full flex items-center justify-between px-2 py-1.5 sq-sm hover:bg-black/[0.03] transition-colors"
+                className="w-full flex items-center justify-between px-2 py-1.5 sq-sm hover:bg-[#F3E6D5]/45 transition-colors"
               >
                 <span className="flex items-center gap-2.5 text-[14px] font-semibold text-[#1D1D1F]">
-                  <Sparkles className="w-4 h-4 text-[#5856D6]" />
+                  <Sparkles className="w-4 h-4 text-[#800020]" />
                   <span>Focus Mode</span>
                 </span>
                 <span
                   className={`w-12 h-7 sq-toggle-track p-1 transition-colors flex items-center ${
-                    writingEffectsEnabled ? 'bg-[#5856D6] justify-end' : 'bg-black/[0.16] justify-start'
+                    writingEffectsEnabled ? 'bg-[#800020] justify-end' : 'bg-[#F3E6D5] justify-start'
                   }`}
                 >
                   <span className="w-5 h-5 sq-toggle-thumb bg-white shadow-sm block" />
@@ -891,7 +891,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     );
                     setTplModalOpen(true);
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm hover:bg-[#5856D6]/10 text-[13.5px] font-semibold text-[#5856D6] whitespace-nowrap"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm hover:bg-[#D45060]/12 text-[13.5px] font-semibold text-[#800020] whitespace-nowrap transition-colors"
                 >
                   <BookmarkPlus className="w-4 h-4 shrink-0" />
                   <span>Make it a Template</span>
@@ -902,7 +902,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     {templates.map((tpl) => (
                       <div
                         key={tpl.id}
-                        className="flex items-center justify-between px-2.5 py-1.5 sq-sm hover:bg-black/[0.04]"
+                        className="flex items-center justify-between px-2.5 py-1.5 sq-sm hover:bg-[#F3E6D5]/55"
                       >
                         <button
                           onClick={() => {
@@ -914,14 +914,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           <div className="text-[13px] font-medium text-[#1D1D1F] truncate">
                             {tpl.name}
                           </div>
-                          <div className="text-[11px] font-mono text-[#5856D6]">
+                          <div className="text-[11px] font-mono text-[#D45060]">
                             #{tpl.keyword}
                           </div>
                         </button>
                         <button
                           onClick={() => onDeleteTemplate(tpl.id)}
                           title="Delete saved template"
-                          className="p-1 sq-xs text-[#86868B] hover:text-[#FF3B30]"
+                          className="p-1 sq-xs text-[#86868B] hover:text-[#D45060]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -944,7 +944,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       void handleExportDocx();
                     }}
-                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F4F1EA] hover:bg-[#EAE5DB] text-[#1D1D1F] text-[13.5px] font-semibold whitespace-nowrap transition-colors"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] text-[#1D1D1F] text-[13.5px] font-semibold whitespace-nowrap transition-colors"
                   >
                     <DocxFileIcon />
                     <span>DOCX</span>
@@ -955,7 +955,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       void handleExportPdf();
                     }}
                     disabled={exportingPdf}
-                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F4F1EA] hover:bg-[#EAE5DB] text-[#1D1D1F] text-[13.5px] font-semibold whitespace-nowrap disabled:opacity-50 transition-colors"
+                    className="flex items-center justify-center gap-2 px-3 py-2.5 sq-sm bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] text-[#1D1D1F] text-[13.5px] font-semibold whitespace-nowrap disabled:opacity-50 transition-colors"
                   >
                     <PdfFileIcon />
                     <span>{exportingPdf ? 'Exporting...' : 'PDF'}</span>
@@ -969,9 +969,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       {/* Confirm Replace/Insert Prompt for #keyword */}
       {pendingTemplatePrompt && (
-        <div className="bg-[#5856D6]/10 border-b border-[#5856D6]/20 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-[#F3E6D5]/80 border-b border-[#800020]/15 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="text-[14px] text-[#1D1D1F]">
-            Apply template <strong>#{pendingTemplatePrompt.template.keyword}</strong> ({pendingTemplatePrompt.template.name})?
+            Apply template <strong className="text-[#800020]">#{pendingTemplatePrompt.template.keyword}</strong> ({pendingTemplatePrompt.template.name})?
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -983,7 +983,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 );
                 setPendingTemplatePrompt(null);
               }}
-              className="px-3.5 py-1.5 rounded-xl bg-white text-[13px] font-medium text-[#1D1D1F] shadow-xs"
+              className="px-3.5 py-1.5 sq-sm bg-white text-[13px] font-medium text-[#1D1D1F] shadow-xs"
             >
               Insert Below
             </button>
@@ -992,7 +992,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 applyTemplateBlocks(pendingTemplatePrompt.template, 'replace');
                 setPendingTemplatePrompt(null);
               }}
-              className="px-3.5 py-1.5 rounded-xl bg-[#5856D6] text-[13px] font-medium text-white"
+              className="px-3.5 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-[13px] font-medium text-white transition-colors"
             >
               Replace Content
             </button>
@@ -1156,7 +1156,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           type="button"
                           onClick={() => addBlockAfter(index, 'paragraph')}
                           title="Add block below"
-                          className="p-1.5 rounded-lg text-[#86868B] hover:text-[#007AFF] hover:bg-black/[0.05]"
+                          className="p-1.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -1166,7 +1166,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             setShowColorMenuFor((cur) => (cur === block.id ? null : block.id))
                           }
                           title="Text & Highlight Color"
-                          className="p-1.5 rounded-lg text-[#86868B] hover:text-[#5856D6] hover:bg-black/[0.05]"
+                          className="p-1.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70"
                         >
                           <Palette className="w-4 h-4" />
                         </button>
@@ -1176,7 +1176,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         type="button"
                         onClick={() => removeBlock(block.id)}
                         title="Delete block"
-                        className="absolute -right-8 top-2 opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-[#86868B] hover:text-[#FF3B30] transition-opacity"
+                        className="absolute -right-8 top-2 opacity-0 group-hover:opacity-100 p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] transition-opacity"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1226,7 +1226,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <button
                         type="button"
                         onClick={() => setShowColorMenuFor(null)}
-                        className="ml-auto text-[12.5px] text-[#007AFF] font-semibold"
+                        className="ml-auto text-[12.5px] text-[#800020] font-semibold"
                       >
                         Done
                       </button>
@@ -1280,7 +1280,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'toggle' && (
-                    <div className="sq-md border border-black/[0.08] bg-[#F7F5F0] p-4">
+                    <div className="sq-md border border-black/[0.08] bg-[#F3E6D5]/45 p-4">
                       <div className="flex items-center gap-2 mb-1.5">
                         <button
                           type="button"
@@ -1291,7 +1291,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               )
                             )
                           }
-                          className="text-[#6E6E73] hover:text-[#1D1D1F]"
+                          className="text-[#6E6E73] hover:text-[#800020]"
                         >
                           {block.collapsed ? (
                             <ChevronRight className="w-5 h-5" />
@@ -1309,7 +1309,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             )
                           }
                           placeholder="Section heading..."
-                          className="flex-1 text-[16px] font-semibold text-[#007AFF] bg-transparent outline-none"
+                          className="flex-1 text-[16px] font-semibold text-[#800020] bg-transparent outline-none"
                         />
                       </div>
                       {!block.collapsed && (
@@ -1327,8 +1327,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'quote' && (
-                    <div className="border-l-4 border-[#007AFF] pl-4 py-1.5 flex items-start gap-2.5">
-                      <Quote className="w-5 h-5 text-[#007AFF] shrink-0 mt-1 opacity-60" />
+                    <div className="border-l-4 border-[#800020] pl-4 py-1.5 flex items-start gap-2.5">
+                      <Quote className="w-5 h-5 text-[#800020] shrink-0 mt-1 opacity-65" />
                       <textarea
                         rows={2}
                         value={block.content}
@@ -1343,9 +1343,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'table' && block.tableData && (
                     <div className="sq-md border border-black/[0.08] overflow-hidden bg-white">
-                      <div className="px-4 py-2.5 bg-[#F4F1EA] border-b border-black/[0.06] flex items-center justify-between">
+                      <div className="px-4 py-2.5 bg-[#F3E6D5]/75 border-b border-black/[0.06] flex items-center justify-between">
                         <div className="flex items-center gap-2 text-[13px] font-semibold text-[#3A3A3C]">
-                          <TableIcon className="w-4 h-4 text-[#007AFF]" />
+                          <TableIcon className="w-4 h-4 text-[#800020]" />
                           <input
                             value={block.label || 'Table'}
                             onChange={(e) =>
@@ -1370,7 +1370,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 )
                               );
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-black/[0.08] hover:border-[#007AFF]"
+                            className="px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50"
                           >
                             + Row
                           </button>
@@ -1387,7 +1387,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 )
                               );
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-black/[0.08] hover:border-[#007AFF]"
+                            className="px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50"
                           >
                             + Col
                           </button>
@@ -1399,7 +1399,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             {block.tableData.map((row, rIdx) => (
                               <tr
                                 key={rIdx}
-                                className={rIdx === 0 ? 'bg-[#F7F5F0] font-semibold' : ''}
+                                className={rIdx === 0 ? 'bg-[#FFF9F2] font-semibold' : ''}
                               >
                                 {row.map((cell, cIdx) => (
                                   <td
@@ -1437,7 +1437,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'image' && (
-                    <div className="sq-md border border-black/[0.08] p-3.5 bg-[#F7F5F0]">
+                    <div className="sq-md border border-black/[0.08] p-3.5 bg-[#F3E6D5]/45">
                       <div className="w-full sq-sm overflow-hidden flex items-center justify-center">
                         <MediaImage
                           mediaId={block.imageId}
@@ -1505,8 +1505,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     }}
                                     className={`w-full text-left px-3 py-2 sq-sm flex items-center gap-3 transition-colors ${
                                       active
-                                        ? 'bg-[#007AFF] text-white'
-                                        : 'hover:bg-black/[0.045] text-[#1D1D1F]'
+                                        ? 'bg-[#800020] text-white'
+                                        : 'hover:bg-[#F3E6D5]/60 text-[#1D1D1F]'
                                     }`}
                                   >
                                     <span
@@ -1531,8 +1531,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {/* Hash (#) Quick-Template Autocomplete */}
                   {hashState && hashState.blockId === block.id && (
-                    <div className="mt-2 w-80 max-h-64 overflow-y-auto apple-popover border-[#5856D6]/25 p-2 z-40 animate-apple-popover">
-                      <div className="px-2.5 py-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5856D6]">
+                    <div className="mt-2 w-80 max-h-64 overflow-y-auto apple-popover border-[#800020]/20 p-2 z-40 animate-apple-popover">
+                      <div className="px-2.5 py-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#800020]">
                         <Hash className="w-3.5 h-3.5" />
                         <span>Templates</span>
                       </div>
@@ -1551,8 +1551,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             }}
                             className={`w-full text-left px-3 py-2 sq-sm transition-colors flex items-center justify-between ${
                               idx === hashState.selectedIndex
-                                ? 'bg-[#5856D6] text-white'
-                                : 'hover:bg-black/[0.045] text-[#1D1D1F]'
+                                ? 'bg-[#800020] text-white'
+                                : 'hover:bg-[#F3E6D5]/60 text-[#1D1D1F]'
                             }`}
                           >
                             <span className="text-[14.5px] font-medium truncate">{tpl.name}</span>
@@ -1585,7 +1585,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <h3 className="text-[20px] font-bold text-[#1D1D1F]">Make it a Template</h3>
             <p className="text-[13.5px] text-[#6E6E73] mt-1">
               Set a quick keyword to trigger this script layout via{' '}
-              <code className="px-1.5 py-0.5 sq-xs bg-[#F4F1EA] text-[#5856D6]">#keyword</code>.
+              <code className="px-1.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020]">#keyword</code>.
             </p>
             <div className="mt-4 space-y-3.5">
               <div>
@@ -1595,15 +1595,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 <input
                   value={tplName}
                   onChange={(e) => setTplName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#5856D6]/30"
+                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
                 />
               </div>
               <div>
                 <label className="block text-[12px] font-semibold uppercase text-[#86868B] mb-1">
                   Shortcut Keyword
                 </label>
-                <div className="flex items-center sq-sm bg-[#F4F1EA] border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#5856D6]/30">
-                  <span className="text-[16px] font-bold text-[#5856D6] mr-1">#</span>
+                <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
+                  <span className="text-[16px] font-bold text-[#800020] mr-1">#</span>
                   <input
                     autoFocus
                     value={tplKeyword}
@@ -1618,7 +1618,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setTplModalOpen(false)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
               >
                 Cancel
               </button>
@@ -1631,7 +1631,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   setTplModalOpen(false);
                   showToast(`Saved template #${kw}`);
                 }}
-                className="px-5 py-2 sq-sm bg-[#5856D6] text-white text-[14px] font-semibold hover:bg-[#4B49C8]"
+                className="px-5 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060] transition-colors"
               >
                 Save Template
               </button>
@@ -1642,7 +1642,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       {toastMsg && (
         <div className="fixed bottom-6 right-6 px-4 py-3 sq-sm bg-[#1D1D1F] text-white text-[13.5px] font-medium shadow-xl flex items-center gap-2 z-50 animate-fade-up">
-          <Check className="w-4 h-4 text-[#34C759]" />
+          <Check className="w-4 h-4 text-[#D45060]" />
           <span>{toastMsg}</span>
         </div>
       )}

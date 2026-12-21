@@ -371,7 +371,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
           <div
             className="w-full h-full"
             style={{
-              background: `linear-gradient(135deg, ${space.color}2E 0%, ${space.color}12 50%, #E5E5EA 100%)`,
+              background: `linear-gradient(135deg, ${space.color}24 0%, #F3E6D5 100%)`,
             }}
           />
         )}
@@ -386,7 +386,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 onUpdateSpace({ ...space, coverPositionY: draftCoverY });
                 setRepositioningCover(false);
               }}
-              className="ml-2 px-2.5 py-1 sq-xs bg-[#007AFF] hover:bg-[#0066D6] text-white text-[12px] font-semibold"
+              className="ml-2 px-2.5 py-1 sq-xs bg-[#800020] hover:bg-[#D45060] text-white text-[12px] font-semibold"
             >
               Save
             </button>
@@ -435,7 +435,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             <button
               onClick={() => dpInputRef.current?.click()}
               title="Change Space DP"
-              className="relative -mt-14 sm:-mt-16 w-[130px] h-[130px] sq-avatar bg-white shadow-[0_12px_32px_rgba(29,29,31,0.14)] border-4 border-[#FBF9F5] ring-1 ring-black/[0.08] overflow-hidden group shrink-0 flex items-center justify-center"
+              className="relative -mt-14 sm:-mt-16 w-[130px] h-[130px] sq-avatar bg-white shadow-[0_12px_32px_rgba(128,0,32,0.14)] border-4 border-[#FFF9F2] ring-1 ring-[#800020]/[0.1] overflow-hidden group shrink-0 flex items-center justify-center"
             >
               {resolvedDpUrl ? (
                 <img
@@ -470,14 +470,14 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search in ${space.name}...`}
                 aria-label={`Search in ${space.name}`}
-                className="w-full h-11 pl-10 pr-8 sq-sm bg-white border border-black/[0.09] shadow-2xs text-[13.5px] text-[#1D1D1F] placeholder:text-[#8E8E93] outline-none focus:border-[#007AFF]/50 focus:ring-2 focus:ring-[#007AFF]/20 transition-all"
+                className="w-full h-11 pl-10 pr-8 sq-sm bg-white border border-black/[0.09] shadow-2xs text-[13.5px] text-[#1D1D1F] placeholder:text-[#8E8E93] outline-none focus:border-[#D45060]/60 focus:ring-2 focus:ring-[#D45060]/20 transition-all"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 sq-xs text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -493,8 +493,8 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 title="View and display options"
                 className={`inline-flex items-center justify-center w-11 h-11 sq-sm border transition-all ${
                   viewSettingsOpen
-                    ? 'bg-white border-[#007AFF]/45 text-[#007AFF] shadow-sm ring-2 ring-[#007AFF]/15'
-                    : 'bg-white border-black/[0.09] text-[#1D1D1F] shadow-xs hover:border-black/20'
+                    ? 'bg-white border-[#800020]/45 text-[#800020] shadow-sm ring-2 ring-[#D45060]/20'
+                    : 'bg-white border-black/[0.09] text-[#1D1D1F] shadow-xs hover:border-[#D45060]/45'
                 }`}
               >
                 <SlidersHorizontal className="w-5 h-5" />
@@ -507,7 +507,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
                       View Mode
                     </div>
-                    <div className="grid grid-cols-3 gap-1 p-1 sq-sm bg-black/[0.05]">
+                    <div className="grid grid-cols-3 gap-1 p-1 sq-sm bg-[#F3E6D5]/80">
                       {(
                         [
                           { id: 'gallery', label: 'Gallery', Icon: LayoutGrid },
@@ -521,7 +521,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                           onClick={() => setViewMode(id)}
                           className={`inline-flex items-center justify-center gap-1.5 h-8 sq-xs text-[12.5px] font-medium transition-all ${
                             space.viewMode === id
-                              ? 'bg-white text-[#1D1D1F] shadow-sm'
+                              ? 'bg-white text-[#800020] shadow-sm'
                               : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                           }`}
                         >
@@ -541,7 +541,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       <AppleSelect
                         ariaLabel="Sort By"
                         leadingIcon={<ArrowUpDown className="w-3.5 h-3.5" />}
-                        triggerClassName="py-2 h-9 bg-[#F4F1EA]"
+                        triggerClassName="py-2 h-9 bg-[#F3E6D5]/55"
                         value={space.sortBy || 'date-desc'}
                         onChange={(val) => onUpdateSpace({ ...space, sortBy: val })}
                         options={[
@@ -561,7 +561,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
                         Group Timeline By
                       </div>
-                      <div className="grid grid-cols-3 gap-1 p-1 sq-sm bg-black/[0.05]">
+                      <div className="grid grid-cols-3 gap-1 p-1 sq-sm bg-[#F3E6D5]/80">
                         {(
                           [
                             { id: 'date', label: 'Date' },
@@ -575,7 +575,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             onClick={() => setTimelineGroupBy(tab.id)}
                             className={`h-8 sq-xs text-[12.5px] font-medium transition-all ${
                               timelineGroupBy === tab.id
-                                ? 'bg-white text-[#1D1D1F] shadow-sm'
+                                ? 'bg-white text-[#800020] shadow-sm'
                                 : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                             }`}
                           >
@@ -592,7 +592,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868B] mb-1.5">
                         Card Visuals
                       </div>
-                      <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-black/[0.05]">
+                      <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F3E6D5]/80">
                         {(
                           [
                             { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
@@ -607,7 +607,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             onClick={() => setDisplayMode(id)}
                             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 sq-xs text-[11px] font-medium transition-all ${
                               space.displayMode === id
-                                ? 'bg-white text-[#1D1D1F] shadow-sm'
+                                ? 'bg-white text-[#800020] shadow-sm'
                                 : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                             }`}
                           >
@@ -624,7 +624,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
             <button
               onClick={() => onCreateScript(space.id)}
-              className="inline-flex items-center gap-2 h-11 px-5 sq-sm bg-[#007AFF] text-white text-[14px] font-semibold shadow-sm hover:bg-[#0066D6] transition-all shrink-0"
+              className="inline-flex items-center gap-2 h-11 px-5 sq-sm bg-[#800020] text-white text-[14px] font-semibold shadow-sm hover:bg-[#D45060] transition-all shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>New Script</span>
@@ -689,7 +689,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         {/* Matched-Width Bottom Info Card Surface */}
                         <div className="flex-1 flex flex-col justify-between p-3.5 bg-white min-w-0">
                           <div className="min-w-0">
-                            <h3 className="text-sm sm:text-[15.5px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
+                            <h3 className="text-sm sm:text-[15.5px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
                               {script.title || 'Untitled Script'}
                             </h3>
 
@@ -724,7 +724,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                               }}
                               aria-label={`Archive ${script.title || 'Untitled Script'}`}
                               title="Move to Archive"
-                              className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
+                              className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -792,7 +792,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       {/* Compact Info Area */}
                       <div className="p-4 flex-1 flex flex-col justify-between">
                         <div>
-                          <h3 className="text-[16px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
+                          <h3 className="text-[16px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#800020] transition-colors">
                             {script.title || 'Untitled Script'}
                           </h3>
 
@@ -827,7 +827,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             }}
                             aria-label={`Archive ${script.title || 'Untitled Script'}`}
                             title="Move to Archive"
-                            className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
+                            className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -859,13 +859,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2.5">
                       <h2 className="text-[17px] font-bold text-[#1D1D1F]">{group.label}</h2>
-                      <span className="px-2.5 py-0.5 sq-xs bg-black/[0.05] text-[12px] font-medium text-[#6E6E73]">
+                      <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[12px] font-medium text-[#6E6E73]">
                         {group.items.length}
                       </span>
                     </div>
                     <button
                       onClick={() => onCreateScript(space.id, group.defaultDate)}
-                      className="inline-flex items-center gap-1 px-3 py-1 sq-sm bg-white border border-black/[0.08] hover:border-[#007AFF]/40 text-[12.5px] font-medium text-[#007AFF]"
+                      className="inline-flex items-center gap-1 px-3 py-1 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[12.5px] font-medium text-[#800020]"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add</span>
@@ -893,7 +893,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                           </div>
 
                           <div className="flex-1 min-w-0">
-                            <h3 className="text-[16px] font-semibold text-[#1D1D1F] whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
+                            <h3 className="text-[16px] font-semibold text-[#1D1D1F] whitespace-normal break-words group-hover:text-[#800020] transition-colors">
                               {sc.title || 'Untitled Script'}
                             </h3>
                             <div className="mt-1 flex flex-wrap items-center gap-3 text-[12.5px] text-[#6E6E73]">
@@ -922,7 +922,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             }}
                             aria-label={`Archive ${sc.title || 'Untitled Script'}`}
                             title="Move to Archive"
-                            className="p-2 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0 self-end sm:self-center"
+                            className="p-2 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0 self-end sm:self-center"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -942,7 +942,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F4F1EA] border-b border-black/[0.07] text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  <tr className="bg-[#F3E6D5]/75 border-b border-black/[0.07] text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
                     <th className="py-3.5 px-4">Script</th>
                     <th className="py-3.5 px-4">Date</th>
                     {aggregatedColumns.map((col) => (
@@ -959,7 +959,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     <tr
                       key={script.id}
                       onClick={() => onOpenScript(script.id)}
-                      className="hover:bg-[#007AFF]/[0.03] cursor-pointer transition-colors"
+                      className="hover:bg-[#800020]/[0.03] cursor-pointer transition-colors"
                     >
                       <td className="py-3.5 px-4 font-semibold text-[#1D1D1F]">
                         <div className="flex items-center gap-3">

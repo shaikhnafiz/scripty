@@ -60,9 +60,6 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
   }, [archivedScripts]);
 
   const normalizedDefault = clampRetentionDays(defaultRetentionDays);
-  const defaultIsPreset = (ARCHIVE_RETENTION_PRESETS as readonly number[]).includes(
-    normalizedDefault
-  );
 
   const openPermanentPurgeDialog = (sc: ScriptMetadata) => {
     setPurgeConfirmedCheckbox(false);
@@ -75,7 +72,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <span className="w-12 h-12 sq-md bg-white border border-black/[0.08] shadow-2xs flex items-center justify-center shrink-0">
-            <Archive className="w-6 h-6 text-[#FF9500]" />
+            <Archive className="w-6 h-6 text-[#800020]" />
           </span>
           <div>
             <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
@@ -88,37 +85,12 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 bg-white sq-md border border-black/[0.08] px-3.5 py-2 shadow-2xs">
-          <CalendarClock className="w-4 h-4 text-[#86868B] shrink-0" />
-          <span className="text-[12.5px] font-medium text-[#6E6E73] whitespace-nowrap">
-            Default purge:
+        <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[12.5px] font-medium text-[#1D1D1F] shadow-2xs">
+          <CalendarClock className="w-4 h-4 text-[#800020] shrink-0" />
+          <span>
+            Auto-purge: <strong className="text-[#800020]">{normalizedDefault} days</strong>{' '}
+            <span className="text-[#6E6E73]">(Settings)</span>
           </span>
-          <div className="w-36">
-            <AppleSelect
-              ariaLabel="Default archive retention"
-              triggerClassName="py-1.5 h-8 bg-[#F4F1EA]"
-              value={defaultIsPreset ? String(normalizedDefault) : 'custom'}
-              onChange={(val) => {
-                if (val === 'custom') {
-                  setCustomModalTarget({
-                    mode: 'default',
-                    days: String(normalizedDefault),
-                  });
-                } else {
-                  onUpdateDefaultRetention(clampRetentionDays(Number(val)));
-                }
-              }}
-              options={[
-                { value: '3', label: '3 days' },
-                { value: '5', label: '5 days' },
-                { value: '30', label: '30 days' },
-                {
-                  value: 'custom',
-                  label: defaultIsPreset ? 'Custom...' : `Custom (${normalizedDefault}d)`,
-                },
-              ]}
-            />
-          </div>
         </div>
       </div>
 
@@ -169,7 +141,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                         {sc.title || 'Untitled Script'}
                       </h3>
                       {originSpace && (
-                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 sq-xs bg-[#F4F1EA] text-[12px] font-medium text-[#3A3A3C]">
+                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 sq-xs bg-[#F3E6D5] text-[12px] font-medium text-[#3A3A3C]">
                           <span
                             className="w-2 h-2 sq-xs"
                             style={{ backgroundColor: originSpace.color }}
@@ -184,7 +156,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       <span>·</span>
                       <span>{formatFullDuration(sc.durationMinutes)}</span>
                       <span>·</span>
-                      <span className="text-[#FF9500] font-medium">
+                      <span className="text-[#D45060] font-medium">
                         {formatRemainingRetention(sc.purgeAt)} (purges {purgeDateFormatted})
                       </span>
                     </div>
@@ -195,7 +167,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <div className="w-36">
                     <AppleSelect
                       ariaLabel="Item retention schedule"
-                      triggerClassName="py-1.5 h-9 bg-[#F4F1EA]"
+                      triggerClassName="py-1.5 h-9 bg-[#F3E6D5]/60"
                       value={isPreset ? String(daysVal) : 'custom'}
                       onChange={(val) => {
                         if (val === 'custom') {
@@ -223,7 +195,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onRestoreScript(sc.id)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[#007AFF] hover:bg-[#0066D6] text-white text-[13px] font-semibold shadow-2xs transition-colors"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[13px] font-semibold shadow-2xs transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Restore</span>
@@ -232,7 +204,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openPermanentPurgeDialog(sc)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-white border border-[#FF3B30]/30 text-[#FF3B30] hover:bg-[#FF3B30]/10 text-[13px] font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-white border border-[#D45060]/40 text-[#800020] hover:bg-[#D45060]/12 text-[13px] font-semibold transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Delete Permanently</span>
@@ -290,7 +262,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   onChange={(e) =>
                     setCustomModalTarget({ ...customModalTarget, days: e.target.value })
                   }
-                  className="w-28 px-3.5 py-2 sq-sm bg-[#F4F1EA] border border-black/[0.08] text-[15px] font-semibold tabular-nums outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/25"
+                  className="w-28 px-3.5 py-2 sq-sm bg-[#F3E6D5]/60 border border-black/[0.08] text-[15px] font-semibold tabular-nums outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
                 />
                 <span className="text-[14px] text-[#6E6E73]">days</span>
               </div>
@@ -299,13 +271,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCustomModalTarget(null)}
-                  className="px-4 py-2 sq-sm text-[13.5px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
+                  className="px-4 py-2 sq-sm text-[13.5px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 sq-sm bg-[#007AFF] hover:bg-[#0066D6] text-white text-[13.5px] font-semibold"
+                  className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[13.5px] font-semibold transition-colors"
                 >
                   Apply
                 </button>
@@ -327,11 +299,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="purge-modal-title"
-            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-[#FF3B30]/20 animate-apple-popover"
+            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-[#D45060]/25 animate-apple-popover"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 sq-sm bg-[#FF3B30]/12 text-[#FF3B30] flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 sq-sm bg-[#D45060]/12 text-[#800020] flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </span>
                 <div>
@@ -346,13 +318,13 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPurgeCandidate(null)}
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-black/[0.05]"
+                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-[#F3E6D5]/70"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="mt-4 p-3.5 sq-md bg-[#FF3B30]/[0.07] border border-[#FF3B30]/20 text-[13px] text-[#B42318] leading-relaxed">
+            <div className="mt-4 p-3.5 sq-md bg-[#D45060]/[0.09] border border-[#D45060]/25 text-[13px] text-[#800020] leading-relaxed">
               This action is <strong>irreversible</strong>. The script file, its saved DOCX copy,
               and its unshared thumbnails/posters/images will be permanently erased from local
               storage and your backup folder and cannot be retrieved.
@@ -363,7 +335,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 type="checkbox"
                 checked={purgeConfirmedCheckbox}
                 onChange={(e) => setPurgeConfirmedCheckbox(e.target.checked)}
-                className="mt-0.5 w-4 h-4 accent-[#FF3B30] sq-xs"
+                className="mt-0.5 w-4 h-4 accent-[#800020] sq-xs"
               />
               <span className="text-[13.5px] text-[#1D1D1F] leading-snug">
                 I understand that this script and its files will be permanently deleted forever.
@@ -374,7 +346,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
               <button
                 type="button"
                 onClick={() => setPurgeCandidate(null)}
-                className="px-4 py-2.5 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.05]"
+                className="px-4 py-2.5 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
               >
                 Cancel
               </button>
@@ -386,7 +358,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   setPurgeCandidate(null);
                   onPermanentlyDeleteScript(id);
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#FF3B30] hover:bg-[#D92D20] disabled:opacity-40 disabled:cursor-not-allowed text-white text-[14px] font-semibold shadow-sm transition-all"
+                className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#800020] hover:bg-[#D45060] disabled:opacity-40 disabled:cursor-not-allowed text-white text-[14px] font-semibold shadow-sm transition-all"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Delete Permanently</span>

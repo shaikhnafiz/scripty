@@ -8,7 +8,7 @@ export const SPACE_ICONS = [
   { id: 'Sparkles', Icon: Sparkles },
 ];
 
-export const SPACE_COLORS = ['#007AFF', '#5856D6', '#FF2D55', '#FF9500', '#34C759', '#AF52DE'];
+export const SPACE_COLORS = ['#800020', '#D45060', '#9E2A3B', '#B85D43', '#6E3B4B', '#4A1C2A'];
 
 export function renderSpaceIcon(
   iconName: string,

@@ -177,8 +177,8 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
         onKeyDown={handleKeyDown}
         className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 sq-sm bg-white border transition-all text-left outline-none ${
           open
-            ? 'border-[#007AFF]/50 ring-2 ring-[#007AFF]/20'
-            : 'border-black/[0.09] hover:border-black/20'
+            ? 'border-[#D45060]/60 ring-2 ring-[#D45060]/20'
+            : 'border-black/[0.09] hover:border-[#D45060]/45'
         } ${triggerClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1">
@@ -200,7 +200,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
         </span>
         <ChevronDown
           className={`w-4 h-4 text-[#86868B] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#007AFF]' : ''
+            open ? 'rotate-180 text-[#800020]' : ''
           }`}
         />
       </button>
@@ -248,10 +248,10 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                         opt.disabled
                           ? 'opacity-40 cursor-not-allowed'
                           : isActive
-                            ? 'bg-[#007AFF] text-white'
+                            ? 'bg-[#800020] text-white'
                             : isSelected
-                              ? 'bg-black/[0.045] text-[#1D1D1F]'
-                              : 'text-[#1D1D1F] hover:bg-black/[0.04]'
+                              ? 'bg-[#F3E6D5]/70 text-[#1D1D1F]'
+                              : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/50'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0 flex-1">
@@ -282,7 +282,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                       {isSelected && (
                         <Check
                           className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-white' : 'text-[#007AFF]'
+                            isActive ? 'text-white' : 'text-[#800020]'
                           }`}
                         />
                       )}

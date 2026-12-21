@@ -285,11 +285,11 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
   const typeIcon = (type: InfoColumnType) => {
     switch (type) {
       case 'dropdown':
-        return <List className="w-4 h-4 text-[#007AFF] shrink-0" />;
+        return <List className="w-4 h-4 text-[#800020] shrink-0" />;
       case 'multi-select':
-        return <Tags className="w-4 h-4 text-[#5856D6] shrink-0" />;
+        return <Tags className="w-4 h-4 text-[#D45060] shrink-0" />;
       case 'checkbox':
-        return <CheckSquare className="w-4 h-4 text-[#34C759] shrink-0" />;
+        return <CheckSquare className="w-4 h-4 text-[#800020] shrink-0" />;
       default:
         return <Type className="w-4 h-4 text-[#6E6E73] shrink-0" />;
     }
@@ -297,25 +297,25 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
 
   return (
     <div className="my-4 sq-lg border border-black/[0.09] bg-white shadow-xs overflow-hidden">
-      <div className="px-4 py-2.5 bg-[#F4F1EA] border-b border-black/[0.07] flex items-center justify-between">
+      <div className="px-4 py-2.5 bg-[#F3E6D5]/75 border-b border-black/[0.07] flex items-center justify-between">
         <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1D1D1F]">
-          <span className="text-[#007AFF] font-mono">/infotable</span>
+          <span className="text-[#800020] font-mono">/infotable</span>
           <span className="text-[#6E6E73] font-normal">Script Properties</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={addColumn}
-            className="inline-flex items-center gap-1 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#007AFF]/40 text-[12px] font-medium text-[#1D1D1F]"
+            className="inline-flex items-center gap-1 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[12px] font-medium text-[#1D1D1F] transition-colors"
           >
-            <Plus className="w-3.5 h-3.5 text-[#007AFF]" />
+            <Plus className="w-3.5 h-3.5 text-[#800020]" />
             <span>Column</span>
           </button>
           <button
             type="button"
             onClick={onRemoveTable}
             title="Remove /infotable"
-            className="p-1.5 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-black/[0.05]"
+            className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -330,7 +330,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
             ))}
           </colgroup>
           <thead>
-            <tr className="border-b border-black/[0.06] bg-[#F7F5F0]">
+            <tr className="border-b border-black/[0.06] bg-[#FFF9F2]">
               {data.columns.map((col) => (
                 <th
                   key={col.id}
@@ -363,7 +363,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                             }
                       );
                     }}
-                    className="w-full flex items-center justify-between gap-1.5 text-[13.5px] font-semibold text-[#3A3A3C] hover:text-[#007AFF] pr-1.5"
+                    className="w-full flex items-center justify-between gap-1.5 text-[13.5px] font-semibold text-[#3A3A3C] hover:text-[#800020] pr-1.5"
                   >
                     <span className="flex items-center gap-1.5 truncate">
                       {typeIcon(col.type)}
@@ -376,7 +376,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                   <div
                     onMouseDown={(e) => startColumnResize(e, col)}
                     title="Drag to resize column"
-                    className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-[#007AFF]/40 active:bg-[#007AFF] transition-colors"
+                    className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-[#D45060]/45 active:bg-[#800020] transition-colors"
                   />
                 </th>
               ))}
@@ -552,7 +552,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                   onChange={(e) =>
                     updateColumn(activeColForHeader.id, { name: e.target.value })
                   }
-                  className="w-full px-3 py-1.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] text-[13.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/25"
+                  className="w-full px-3 py-1.5 sq-sm bg-[#F3E6D5]/60 border border-black/[0.06] text-[13.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
                 />
               </div>
 
@@ -572,16 +572,16 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                         onClick={() => updateColumn(activeColForHeader.id, { type: opt.id })}
                         className={`w-full text-left px-2.5 py-1.5 sq-xs text-[13px] flex items-center justify-between transition-colors ${
                           isHighlighted
-                            ? 'bg-[#007AFF] text-white'
+                            ? 'bg-[#800020] text-white'
                             : isSelected
-                              ? 'bg-black/[0.045] text-[#1D1D1F]'
-                              : 'hover:bg-black/[0.04] text-[#1D1D1F]'
+                              ? 'bg-[#F3E6D5]/70 text-[#1D1D1F]'
+                              : 'hover:bg-[#F3E6D5]/50 text-[#1D1D1F]'
                         }`}
                       >
                         <span className="font-medium">{opt.label}</span>
                         {isSelected && (
                           <Check
-                            className={`w-4 h-4 ${isHighlighted ? 'text-white' : 'text-[#007AFF]'}`}
+                            className={`w-4 h-4 ${isHighlighted ? 'text-white' : 'text-[#800020]'}`}
                           />
                         )}
                       </button>
@@ -594,14 +594,14 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                 <button
                   type="button"
                   onClick={() => deleteColumn(activeColForHeader.id)}
-                  className="text-[12.5px] text-[#FF3B30] hover:underline font-medium"
+                  className="text-[12.5px] text-[#D45060] hover:text-[#800020] hover:underline font-medium"
                 >
                   Delete Column
                 </button>
                 <button
                   type="button"
                   onClick={() => setOpenColMenu(null)}
-                  className="text-[12.5px] font-semibold text-[#007AFF]"
+                  className="text-[12.5px] font-semibold text-[#800020]"
                 >
                   Done
                 </button>
@@ -661,10 +661,10 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           }}
                           className={`flex-1 text-left px-2 py-1.5 sq-xs text-[13px] flex items-center justify-between transition-colors ${
                             isHighlighted
-                              ? 'bg-[#007AFF]/10 ring-1 ring-[#007AFF]/30'
+                              ? 'bg-[#F3E6D5]/80 ring-1 ring-[#D45060]/40'
                               : isSelected
-                                ? 'bg-black/[0.05]'
-                                : 'hover:bg-black/[0.04]'
+                                ? 'bg-[#F3E6D5]/55'
+                                : 'hover:bg-[#F3E6D5]/40'
                           }`}
                         >
                           <span className="inline-flex items-center gap-2 min-w-0">
@@ -679,7 +679,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                               {opt}
                             </span>
                           </span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-[#007AFF] shrink-0" />}
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#800020] shrink-0" />}
                         </button>
 
                         {/* Option Color Dot Trigger */}
@@ -699,7 +699,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                       </div>
 
                       {colorEditingOption === opt && (
-                        <div className="px-2 py-1.5 sq-sm bg-[#F4F1EA] flex items-center justify-between gap-1">
+                        <div className="px-2 py-1.5 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-1">
                           {OPTION_COLOR_PRESETS.map((c) => (
                             <button
                               key={c.id}
@@ -738,11 +738,11 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                   placeholder={
                     activeColForCell.type === 'multi-select' ? 'Add tag...' : 'New option...'
                   }
-                  className="flex-1 px-2.5 py-1.5 sq-sm bg-[#F4F1EA] border border-black/[0.06] text-[12.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#007AFF]/20"
+                  className="flex-1 px-2.5 py-1.5 sq-sm bg-[#F3E6D5]/60 border border-black/[0.06] text-[12.5px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/25"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 sq-sm bg-[#007AFF] text-white text-[12px] font-medium"
+                  className="px-3 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[12px] font-medium transition-colors"
                 >
                   Add
                 </button>

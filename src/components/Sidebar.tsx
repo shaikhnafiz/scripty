@@ -55,7 +55,7 @@ const SpaceAvatar: React.FC<{ space: Space }> = ({ space }) => {
   }
 
   return (
-    <span className="w-[43px] h-[43px] sq-avatar bg-white/85 ring-1 ring-black/[0.07] shrink-0 flex items-center justify-center shadow-2xs">
+    <span className="w-[43px] h-[43px] sq-avatar bg-[#FFF9F2] ring-1 ring-[#800020]/[0.12] shrink-0 flex items-center justify-center shadow-2xs">
       {renderSpaceIcon(space.icon, 'w-5 h-5 shrink-0', space.color)}
     </span>
   );
@@ -78,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newIcon, setNewIcon] = useState('Film');
-  const [newColor, setNewColor] = useState('#007AFF');
+  const [newColor, setNewColor] = useState('#800020');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,7 +93,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside
       className={`${
         collapsed ? 'w-[84px]' : 'w-68'
-      } shrink-0 h-full apple-sidebar-glass border-r border-black/[0.08] flex flex-col select-none transition-all duration-200`}
+      } shrink-0 h-full apple-sidebar-glass border-r border-[#800020]/[0.1] flex flex-col select-none transition-all duration-200`}
     >
       {/* Brand + Collapse Toggle (Logo prominent, compact text) */}
       <div
@@ -116,7 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           onClick={() => setCollapsed((c) => !c)}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0"
+          className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#800020]/[0.07] transition-colors shrink-0"
         >
           {collapsed ? (
             <PanelLeftOpen className="w-5 h-5" />
@@ -135,13 +135,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
           } py-3 sq-sm text-[15px] font-medium transition-all ${
             activeView === 'dashboard'
-              ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
-              : 'text-[#3A3A3C] hover:bg-black/[0.045]'
+              ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+              : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
           <LayoutDashboard
             className={`w-[21px] h-[21px] shrink-0 ${
-              activeView === 'dashboard' ? 'text-[#007AFF]' : 'text-[#6E6E73]'
+              activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
             }`}
           />
           {!collapsed && <span>Dashboard</span>}
@@ -158,7 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               onClick={() => setCreating((v) => !v)}
               title="New Space"
-              className="p-1 sq-xs text-[#6E6E73] hover:text-[#007AFF] hover:bg-black/[0.05] transition-colors"
+              className="p-1 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#800020]/[0.07] transition-colors"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -168,14 +168,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {creating && !collapsed && (
           <form
             onSubmit={handleSubmit}
-            className="mb-3 p-3 sq-lg bg-white/95 border border-black/[0.08] shadow-sm space-y-2.5 animate-fade-up"
+            className="mb-3 p-3 sq-lg bg-white border border-[#800020]/[0.1] shadow-sm space-y-2.5 animate-fade-up"
           >
             <input
               autoFocus
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Space name..."
-              className="w-full px-3 py-2 text-[14px] sq-sm bg-[#F4F1EA] border border-transparent focus:border-[#007AFF]/40 focus:bg-white outline-none"
+              className="w-full px-3 py-2 text-[14px] sq-sm bg-[#F3E6D5]/60 border border-transparent focus:border-[#D45060]/55 focus:bg-white outline-none"
             />
             <div className="flex items-center justify-between gap-1">
               <div className="flex items-center gap-1">
@@ -185,7 +185,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     type="button"
                     onClick={() => setNewIcon(id)}
                     className={`p-1.5 sq-xs ${
-                      newIcon === id ? 'text-[#007AFF]' : 'text-[#6E6E73]'
+                      newIcon === id ? 'text-[#800020]' : 'text-[#6E6E73]'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -199,7 +199,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     type="button"
                     onClick={() => setNewColor(c)}
                     className={`w-4 h-4 sq-xs transition-transform ${
-                      newColor === c ? 'scale-125 ring-2 ring-offset-1 ring-black/20' : ''
+                      newColor === c ? 'scale-125 ring-2 ring-offset-1 ring-[#800020]/30' : ''
                     }`}
                     style={{ backgroundColor: c }}
                   />
@@ -216,7 +216,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-3 py-1 text-[12.5px] font-medium sq-sm bg-[#007AFF] text-white hover:bg-[#0066D6]"
+                className="px-3 py-1 text-[12.5px] font-medium sq-sm bg-[#800020] text-white hover:bg-[#D45060] transition-colors"
               >
                 Create
               </button>
@@ -238,8 +238,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
                 } sq-sm text-[15px] font-medium transition-all ${
                   isSelected
-                    ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.06]'
-                    : 'text-[#3A3A3C] hover:bg-black/[0.05]'
+                    ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+                    : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -258,7 +258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Bottom: Archive + Settings + Dynamic App Version */}
-      <div className="p-3 border-t border-black/[0.07] space-y-1">
+      <div className="p-3 border-t border-[#800020]/[0.09] space-y-1">
         <button
           onClick={onSelectArchive}
           title={archivedCount > 0 ? `Archive (${archivedCount})` : 'Archive'}
@@ -266,25 +266,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
             collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
           } py-2.5 sq-sm text-[15px] font-medium transition-all ${
             activeView === 'archive'
-              ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.07]'
-              : 'text-[#3A3A3C] hover:bg-black/[0.045]'
+              ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+              : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
           <span className="flex items-center gap-3.5 min-w-0">
             <Archive
               className={`w-[21px] h-[21px] shrink-0 ${
-                activeView === 'archive' ? 'text-[#007AFF]' : 'text-[#6E6E73]'
+                activeView === 'archive' ? 'text-[#800020]' : 'text-[#6E6E73]'
               }`}
             />
             {!collapsed && <span>Archive</span>}
           </span>
           {!collapsed && archivedCount > 0 && (
-            <span className="px-2 py-0.5 sq-xs bg-black/[0.06] text-[12px] text-[#6E6E73] font-medium tabular-nums">
+            <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[12px] text-[#800020] font-semibold tabular-nums">
               {archivedCount}
             </span>
           )}
           {collapsed && archivedCount > 0 && (
-            <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[#FF9500]" />
+            <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[#D45060]" />
           )}
         </button>
 
@@ -295,13 +295,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             collapsed ? 'justify-center px-2' : 'gap-3.5 px-3.5'
           } py-2.5 sq-sm text-[15px] font-medium transition-all ${
             activeView === 'settings'
-              ? 'bg-white text-[#1D1D1F] shadow-sm ring-1 ring-black/[0.07]'
-              : 'text-[#3A3A3C] hover:bg-black/[0.045]'
+              ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+              : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
           <Settings
             className={`w-[21px] h-[21px] shrink-0 ${
-              activeView === 'settings' ? 'text-[#007AFF]' : 'text-[#6E6E73]'
+              activeView === 'settings' ? 'text-[#800020]' : 'text-[#6E6E73]'
             }`}
           />
           {!collapsed && (
