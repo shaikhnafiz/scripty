@@ -238,7 +238,7 @@ const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
 
 function DocxFileIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="w-6 h-6 shrink-0" fill="none">
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none">
       <path
         d="M6 2.5h8.2L19.5 7.8V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z"
         fill="#2B579A"
@@ -261,7 +261,7 @@ function DocxFileIcon() {
 
 function PdfFileIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="w-6 h-6 shrink-0" fill="none">
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" fill="none">
       <path
         d="M6 2.5h8.2L19.5 7.8V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20V4A1.5 1.5 0 0 1 6 2.5Z"
         fill="#D93829"
@@ -285,13 +285,17 @@ function PdfFileIcon() {
 function TactileSwitch({ checked }: { checked: boolean }) {
   return (
     <span
-      className={`w-[50px] h-[28px] sq-toggle-track p-[3px] transition-all duration-200 flex items-center border shrink-0 ${
+      className={`w-[48px] h-[27px] sq-toggle-track p-[2.5px] transition-colors duration-200 motion-reduce:transition-none flex items-center border shrink-0 ${
         checked
-          ? 'bg-gradient-to-b from-[#660018] via-[#800020] to-[#9E1938] border-[#5B0014]/65 shadow-[inset_0_2px_4px_rgba(24,0,6,0.45),inset_0_-1px_0_rgba(255,255,255,0.16)] justify-end'
-          : 'bg-gradient-to-b from-[#DECEBA] to-[#EFE3D2] border-[#C6B39A]/80 shadow-[inset_0_2px_4px_rgba(58,42,24,0.2),inset_0_-1px_0_rgba(255,255,255,0.72)] justify-start'
+          ? 'bg-gradient-to-b from-[#6B001B] via-[#800020] to-[#981836] border-[#5B0014]/65 shadow-[inset_0_2px_4px_rgba(24,0,6,0.42),inset_0_-1px_0_rgba(255,255,255,0.16)]'
+          : 'bg-gradient-to-b from-[#E0D2BE] to-[#EFE4D4] border-[#C9B79E]/80 shadow-[inset_0_2px_4px_rgba(58,42,24,0.18),inset_0_-1px_0_rgba(255,255,255,0.72)]'
       }`}
     >
-      <span className="w-[22px] h-[22px] sq-toggle-thumb block bg-gradient-to-b from-[#FFFFFF] via-[#FFF9F2] to-[#EBDDCB] border border-black/[0.08] shadow-[0_2px_5px_rgba(24,16,12,0.28),0_1px_1.5px_rgba(24,16,12,0.16),inset_0_1.5px_0_rgba(255,255,255,0.96),inset_0_-1.5px_2px_rgba(120,96,72,0.16)]" />
+      <span
+        className={`w-[21px] h-[21px] sq-toggle-thumb block transition-transform duration-200 ease-out motion-reduce:transition-none bg-gradient-to-b from-[#FFFFFF] via-[#FFF9F2] to-[#ECE0CF] border border-black/[0.08] shadow-[0_2px_5px_rgba(24,16,12,0.26),0_1px_1.5px_rgba(24,16,12,0.14),inset_0_1.5px_0_rgba(255,255,255,0.96),inset_0_-1px_1.5px_rgba(120,96,72,0.14)] ${
+          checked ? 'translate-x-[20px]' : 'translate-x-0'
+        }`}
+      />
     </span>
   );
 }
@@ -1898,13 +1902,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <div
               role="dialog"
               aria-label="Script actions and reading settings"
-              className="font-sans absolute right-0 top-full mt-2.5 w-[376px] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover space-y-5"
+              className="font-sans absolute right-0 top-full mt-2.5 w-[364px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover border border-black/[0.08] shadow-[0_20px_54px_rgba(24,18,14,0.14),0_4px_14px_rgba(24,18,14,0.06)] p-5 z-50 animate-apple-popover space-y-4"
             >
               {/* Reading & Typewriter */}
               {(onChangeWriterMode || onUpdateWriterModePrefs) && (
                 <>
-                  <div className="space-y-3.5">
-                    <div className="px-1 text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+                  <div className="space-y-3">
+                    <div className="px-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
                       Reading & Typewriter
                     </div>
 
@@ -1912,7 +1916,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <div
                         role="radiogroup"
                         aria-label="Writing Mode"
-                        className="grid grid-cols-3 gap-1.5 p-1.5 sq-md bg-[#F3E6D5]/75 border border-[#800020]/[0.06]"
+                        className="grid grid-cols-3 gap-1 p-1 sq-md bg-[#FFF9F2] border border-black/[0.06]"
                       >
                         {(
                           [
@@ -1947,18 +1951,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               onClick={() =>
                                 onChangeWriterMode(active && id !== 'off' ? 'off' : id)
                               }
-                              className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 sq-sm transition-all ${
+                              className={`flex flex-col items-center justify-center gap-1 py-2 px-2 sq-sm border transition-all ${
                                 active
-                                  ? 'bg-[#800020] text-white shadow-[0_3px_10px_rgba(128,0,32,0.28)]'
-                                  : 'text-[#5A4D41] hover:bg-white/80 hover:text-[#1D1D1F]'
+                                  ? 'bg-[#F3E6D5]/95 border-[#800020]/35 text-[#800020] shadow-[0_1px_2px_rgba(128,0,32,0.08)]'
+                                  : 'border-transparent text-[#5A4D41] hover:bg-white/80 hover:text-[#1D1D1F]'
                               }`}
                             >
-                              <Icon className="w-[22px] h-[22px] shrink-0" strokeWidth={1.85} />
-                              <span
-                                className={`text-[12.5px] font-medium leading-none ${
-                                  active ? 'text-white/95' : 'text-[#5A4D41]'
-                                }`}
-                              >
+                              <Icon className="w-[21px] h-[21px] shrink-0" strokeWidth={1.85} />
+                              <span className="text-[12.5px] font-medium leading-none">
                                 {label}
                               </span>
                             </button>
@@ -1974,14 +1974,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           role="switch"
                           aria-checked={typewriterSliderEnabled}
                           onClick={toggleTypewriterSlider}
-                          className="w-full flex items-center justify-between px-2.5 py-2 sq-sm hover:bg-[#F3E6D5]/45 transition-colors"
+                          className="w-full flex items-center justify-between gap-4 px-2.5 py-2 sq-sm hover:bg-[#F3E6D5]/45 transition-colors"
                         >
-                          <span className="flex items-center gap-3">
+                          <span className="flex items-center gap-3 min-w-0">
                             <SlidersHorizontal
-                              className="w-[20px] h-[20px] text-[#800020] shrink-0"
+                              className="w-5 h-5 text-[#800020] shrink-0"
                               strokeWidth={1.9}
                             />
-                            <span className="text-[13.5px] font-medium text-[#2A2420]">
+                            <span className="text-[13.5px] font-medium text-[#2A2420] truncate">
                               Typewriter Slider
                             </span>
                           </span>
@@ -1989,20 +1989,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         </button>
 
                         {isNightWriter && (
-                          <div className="p-3.5 sq-md bg-[#FFF9F2] border border-[#F3E6D5] space-y-3">
+                          <div className="p-3 sq-md bg-[#FFF9F2] border border-black/[0.06] space-y-2.5">
                             <button
                               type="button"
                               role="switch"
                               aria-checked={lampEnabled}
                               onClick={toggleLampEnabled}
-                              className="w-full flex items-center justify-between px-1 py-0.5 sq-xs transition-colors"
+                              className="w-full flex items-center justify-between gap-4 px-1 py-0.5 sq-xs transition-colors"
                             >
-                              <span className="flex items-center gap-3">
+                              <span className="flex items-center gap-2.5 min-w-0">
                                 <MoonStar
-                                  className="w-[20px] h-[20px] text-[#800020] shrink-0"
+                                  className="w-5 h-5 text-[#800020] shrink-0"
                                   strokeWidth={1.9}
                                 />
-                                <span className="text-[13.5px] font-medium text-[#2A2420]">
+                                <span className="text-[13.5px] font-medium text-[#2A2420] truncate">
                                   Carriage Lamp
                                 </span>
                               </span>
@@ -2012,7 +2012,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             <div
                               role="radiogroup"
                               aria-label="Lamp beam spread"
-                              className={`grid grid-cols-3 gap-1.5 p-1 sq-sm bg-[#F3E6D5]/75 transition-opacity ${
+                              className={`grid grid-cols-3 gap-1 p-1 sq-sm bg-white/80 border border-black/[0.05] transition-opacity ${
                                 lampEnabled ? 'opacity-100' : 'opacity-45 pointer-events-none'
                               }`}
                             >
@@ -2037,10 +2037,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                         spotlightIntensity: opt.id,
                                       })
                                     }
-                                    className={`py-2 sq-xs text-[13px] font-medium transition-all ${
+                                    className={`py-1.5 sq-xs border text-[13px] font-medium transition-all ${
                                       active
-                                        ? 'bg-[#800020] text-white shadow-xs'
-                                        : 'text-[#5A4D41] hover:bg-white/80'
+                                        ? 'bg-[#F3E6D5]/95 border-[#800020]/35 text-[#800020]'
+                                        : 'border-transparent text-[#5A4D41] hover:bg-[#FFF9F2]'
                                     }`}
                                   >
                                     {opt.label}
@@ -2059,9 +2059,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                   lineFocusDimming: !writerModePrefs.lineFocusDimming,
                                 })
                               }
-                              className="w-full flex items-center justify-between px-1 pt-1 sq-xs transition-colors"
+                              className="w-full flex items-center justify-between gap-4 px-1 pt-0.5 sq-xs transition-colors"
                             >
-                              <span className="text-[13px] font-medium text-[#5A4D41]">
+                              <span className="text-[13px] font-medium text-[#5A4D41] truncate">
                                 Line Focus Dimming
                               </span>
                               <TactileSwitch checked={writerModePrefs.lineFocusDimming} />
@@ -2077,20 +2077,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               )}
 
               {/* Visuals */}
-              <div className="space-y-3">
-                <div className="px-1 text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+              <div className="space-y-2.5">
+                <div className="px-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
                   Visuals
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => {
                       setMenuOpen(false);
                       thumbInputRef.current?.click();
                     }}
-                    className="flex flex-col items-center justify-center gap-1.5 px-3 py-3 sq-md bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] transition-colors"
+                    className="h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-black/[0.07] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <ImageIcon className="w-[22px] h-[22px] text-[#800020] shrink-0" strokeWidth={1.85} />
-                    <span className="text-[12.5px] font-medium text-[#3A322C] whitespace-nowrap">
+                    <ImageIcon className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.85} />
+                    <span className="text-[13px] font-medium text-[#2A2420] whitespace-nowrap">
                       {doc.metadata.thumbnailMediaId ? 'Change Thumb' : 'Add Thumbnail'}
                     </span>
                   </button>
@@ -2099,16 +2099,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       posterInputRef.current?.click();
                     }}
-                    className="flex flex-col items-center justify-center gap-1.5 px-3 py-3 sq-md bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] transition-colors"
+                    className="h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-black/[0.07] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Film className="w-[22px] h-[22px] text-[#D45060] shrink-0" strokeWidth={1.85} />
-                    <span className="text-[12.5px] font-medium text-[#3A322C] whitespace-nowrap">
+                    <Film className="w-[18px] h-[18px] text-[#D45060] shrink-0" strokeWidth={1.85} />
+                    <span className="text-[13px] font-medium text-[#2A2420] whitespace-nowrap">
                       {doc.metadata.posterMediaId ? 'Change Poster' : 'Add Poster'}
                     </span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1.5 p-1.5 sq-md bg-[#F3E6D5]/75">
+                <div className="grid grid-cols-4 gap-1 p-1 sq-md bg-[#FFF9F2] border border-black/[0.06]">
                   {(
                     [
                       { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
@@ -2122,13 +2122,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <button
                         key={id}
                         onClick={() => updateMetadata({ displayModeOverride: id })}
-                        className={`flex flex-col items-center gap-1.5 py-2.5 sq-sm transition-all ${
+                        className={`flex flex-col items-center gap-1 py-2 sq-sm border transition-all ${
                           active
-                            ? 'bg-white text-[#800020] shadow-xs'
-                            : 'text-[#6E6E73] hover:bg-white/60'
+                            ? 'bg-[#F3E6D5]/95 border-[#800020]/35 text-[#800020] shadow-[0_1px_2px_rgba(128,0,32,0.06)]'
+                            : 'border-transparent text-[#5A4D41] hover:bg-white/80 hover:text-[#1D1D1F]'
                         }`}
                       >
-                        <Icon className="w-5 h-5" strokeWidth={1.85} />
+                        <Icon className="w-[19px] h-[19px]" strokeWidth={1.85} />
                         <span className="text-[12px] font-medium leading-none">{label}</span>
                       </button>
                     );
@@ -2138,10 +2138,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-black/[0.06]" />
 
-              {/* Scoped Paragraph Font Size Presets (Clean Labels Only) */}
-              <div className="space-y-3">
+              {/* Scoped Paragraph Font Size Presets (Calm Tinted Active States, Clean Labels Only) */}
+              <div className="space-y-2.5">
                 <div className="px-1 flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
                     Paragraph Font Size
                   </span>
                   <button
@@ -2154,16 +2154,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       })
                     }
                     title="Reset paragraph font size"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[13px] font-medium text-[#800020] hover:bg-[#F3E6D5]/70 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[#800020] hover:bg-[#F3E6D5]/70 disabled:opacity-35 disabled:pointer-events-none transition-colors"
                   >
-                    <RotateCcw className="w-4 h-4" />
+                    <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset</span>
                   </button>
                 </div>
                 <div
                   role="radiogroup"
                   aria-label="Paragraph Font Size"
-                  className="grid grid-cols-2 gap-2 p-1.5 sq-md bg-[#F3E6D5]/75"
+                  className="grid grid-cols-2 gap-1.5 p-1 sq-md bg-[#FFF9F2] border border-black/[0.06]"
                 >
                   {BODY_TYPOGRAPHY_PRESETS.map((preset) => {
                     const isActive = activeBodyPreset === preset.id;
@@ -2174,10 +2174,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         role="radio"
                         aria-checked={isActive}
                         onClick={() => updateMetadata({ bodyFontSizePreset: preset.id })}
-                        className={`px-3 py-2.5 sq-sm text-center text-[13.5px] font-medium transition-all ${
+                        className={`px-3 py-2 sq-sm border text-center text-[13px] font-medium transition-all ${
                           isActive
-                            ? 'bg-[#800020] text-white shadow-[0_3px_10px_rgba(128,0,32,0.25)]'
-                            : 'bg-[#FFF9F2]/85 text-[#3A322C] hover:bg-white'
+                            ? 'bg-[#F3E6D5]/95 border-[#800020]/35 text-[#800020] shadow-[0_1px_2px_rgba(128,0,32,0.06)]'
+                            : 'border-transparent text-[#5A4D41] hover:bg-white/80 hover:text-[#1D1D1F]'
                         }`}
                       >
                         {preset.label}
@@ -2195,11 +2195,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 role="switch"
                 aria-checked={writingEffectsEnabled}
                 onClick={onToggleWritingEffects}
-                className="w-full flex items-center justify-between px-2.5 py-2 sq-sm hover:bg-[#F3E6D5]/45 transition-colors"
+                className="w-full flex items-center justify-between gap-4 px-2.5 py-2 sq-sm hover:bg-[#F3E6D5]/45 transition-colors"
               >
-                <span className="flex items-center gap-3">
-                  <Sparkles className="w-[20px] h-[20px] text-[#800020] shrink-0" strokeWidth={1.9} />
-                  <span className="text-[13.5px] font-medium text-[#2A2420]">
+                <span className="flex items-center gap-3 min-w-0">
+                  <Sparkles className="w-5 h-5 text-[#800020] shrink-0" strokeWidth={1.9} />
+                  <span className="text-[13.5px] font-medium text-[#2A2420] truncate">
                     Focus Mode
                   </span>
                 </span>
@@ -2208,9 +2208,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-black/[0.06]" />
 
-              {/* Make it a Template + Saved Templates */}
+              {/* Make it a Template + Saved Templates (Clean Labels, Zero Raw Slugs) */}
               <div className="space-y-2.5">
-                <div className="px-1 text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+                <div className="px-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
                   Templates
                 </div>
                 <button
@@ -2222,22 +2222,24 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     );
                     setTplModalOpen(true);
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 sq-md bg-[#F3E6D5]/45 hover:bg-[#F3E6D5]/80 text-[13.5px] font-medium text-[#800020] whitespace-nowrap transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-black/[0.07] text-[13.5px] font-medium text-[#800020] whitespace-nowrap transition-colors"
                 >
-                  <BookmarkPlus className="w-[20px] h-[20px] shrink-0" strokeWidth={1.9} />
+                  <BookmarkPlus className="w-5 h-5 shrink-0" strokeWidth={1.85} />
                   <span>Make it a Template</span>
                 </button>
 
                 {templates.length > 0 && (
-                  <div className="mt-1.5 max-h-40 overflow-y-auto space-y-1.5">
+                  <div className="max-h-40 overflow-y-auto space-y-1">
                     {templates.map((tpl) => {
                       const tplPresetInfo = resolveBodyTypographyPreset(tpl.paragraphFontSize);
                       const isCurrentTpl = doc.metadata.appliedTemplateId === tpl.id;
                       return (
                         <div
                           key={tpl.id}
-                          className={`flex items-center justify-between px-3 py-2 sq-sm transition-colors ${
-                            isCurrentTpl ? 'bg-[#F3E6D5]/80' : 'hover:bg-[#F3E6D5]/55'
+                          className={`group/tpl flex items-center justify-between gap-2 px-2.5 py-1.5 sq-sm border transition-colors ${
+                            isCurrentTpl
+                              ? 'bg-[#F3E6D5]/70 border-[#800020]/20'
+                              : 'border-transparent hover:bg-[#FFF9F2] hover:border-black/[0.05]'
                           }`}
                         >
                           <button
@@ -2245,20 +2247,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               setMenuOpen(false);
                               applyTemplateBlocks(tpl, 'insert');
                             }}
-                            className="flex-1 text-left min-w-0 pr-2"
+                            className="flex-1 flex items-center justify-between gap-2 text-left min-w-0"
                           >
-                            <div className="text-[13.5px] font-medium text-[#1D1D1F] truncate">
+                            <span className="text-[13.5px] font-medium text-[#1D1D1F] truncate">
                               {tpl.name}
-                            </div>
-                            <div className="font-sans text-[12.5px] text-[#6E6E73] flex items-center gap-2 truncate mt-0.5">
-                              <span className="font-medium text-[#D45060]">#{tpl.keyword}</span>
-                              <span>· {tplPresetInfo.label}</span>
-                            </div>
+                            </span>
+                            <span className="px-2 py-0.5 sq-xs bg-[#F3E6D5]/80 text-[#5A4D41] text-[12px] font-medium shrink-0">
+                              {tplPresetInfo.label}
+                            </span>
                           </button>
                           <button
                             onClick={() => onDeleteTemplate(tpl.id)}
                             title="Delete saved template"
-                            className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] transition-colors"
+                            aria-label={`Delete template ${tpl.name}`}
+                            className="p-1.5 sq-xs text-[#86868B] opacity-70 group-hover/tpl:opacity-100 hover:text-[#D45060] transition-all shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -2271,21 +2273,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-black/[0.06]" />
 
-              {/* Export: Clean DOCX & PDF buttons */}
-              <div className="space-y-3">
-                <div className="px-1 text-[12px] font-semibold uppercase tracking-wider text-[#86868B]">
+              {/* Compact Equal-Height Export Bar */}
+              <div className="space-y-2.5">
+                <div className="px-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#86868B]">
                   Export
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => {
                       setMenuOpen(false);
                       void handleExportDocx();
                     }}
-                    className="flex flex-col items-center justify-center gap-1.5 px-3 py-3 sq-md bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] transition-colors"
+                    className="h-10 px-3 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/80 border border-black/[0.08] flex items-center justify-center gap-2 transition-colors"
                   >
                     <DocxFileIcon />
-                    <span className="text-[12.5px] font-medium text-[#3A322C]">DOCX</span>
+                    <span className="text-[13.5px] font-medium text-[#2A2420]">DOCX</span>
                   </button>
                   <button
                     onClick={() => {
@@ -2293,10 +2295,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       void handleExportPdf();
                     }}
                     disabled={exportingPdf}
-                    className="flex flex-col items-center justify-center gap-1.5 px-3 py-3 sq-md bg-[#F3E6D5]/65 hover:bg-[#F3E6D5] disabled:opacity-50 transition-colors"
+                    className="h-10 px-3 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/80 border border-black/[0.08] flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
                   >
                     <PdfFileIcon />
-                    <span className="text-[12.5px] font-medium text-[#3A322C]">
+                    <span className="text-[13.5px] font-medium text-[#2A2420]">
                       {exportingPdf ? 'Exporting...' : 'PDF'}
                     </span>
                   </button>
