@@ -28,6 +28,7 @@ import type {
   ScriptTemplate,
   Space,
   WorkspaceIndex,
+  WriterMode,
   WriterModePrefs,
 } from './types/scripty';
 import {
@@ -53,7 +54,7 @@ export function App() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
   const [activeScript, setActiveScript] = useState<ScriptDocument | null>(null);
-  const [writerModeActive, setWriterModeActive] = useState(false);
+  const [writerMode, setWriterMode] = useState<WriterMode>('off');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [archivePendingScript, setArchivePendingScript] = useState<ScriptMetadata | null>(null);
   const [folderStatus, setFolderStatus] = useState<FolderConnectionStatus>(
@@ -591,17 +592,21 @@ export function App() {
   const activeSpace =
     index.spaces.find((sp) => sp.id === activeSpaceId) || index.spaces[0] || null;
 
-  const isWriterShellActive = writerModeActive && activeView === 'editor' && Boolean(activeScript);
-  const defaultWriterPrefs: WriterModePrefs = index.settings.writerModePrefs ?? {
+  const activeWriterMode: WriterMode =
+    activeView === 'editor' && activeScript ? writerMode : 'off';
+  const isNightWriterShell = activeWriterMode === 'night';
+  const defaultWriterPrefs: WriterModePrefs = {
     spotlightIntensity: 'focused',
     lineFocusDimming: true,
     carriageRail: true,
+    dayCarriageSlider: true,
+    ...index.settings.writerModePrefs,
   };
 
   return (
     <div
       className={`h-screen w-screen flex overflow-hidden scripty-font transition-colors duration-300 ${
-        isWriterShellActive
+        isNightWriterShell
           ? 'bg-[#0B0A0A] text-[#F5EFE6]'
           : 'bg-[#FFF9F2] text-[#1D1D1F]'
       }`}
@@ -612,23 +617,23 @@ export function App() {
         spaces={index.spaces}
         scriptCounts={scriptCountsBySpace}
         archivedCount={archivedScripts.length}
-        writerDimmed={isWriterShellActive}
+        writerDimmed={isNightWriterShell}
         onSelectDashboard={() => {
-          setWriterModeActive(false);
+          setWriterMode('off');
           setActiveView('dashboard');
         }}
         onSelectSpace={(spaceId) => {
-          setWriterModeActive(false);
+          setWriterMode('off');
           setActiveSpaceId(spaceId);
           setActiveView('space');
         }}
         onCreateSpace={handleCreateSpace}
         onSelectArchive={() => {
-          setWriterModeActive(false);
+          setWriterMode('off');
           setActiveView('archive');
         }}
         onSelectSettings={() => {
-          setWriterModeActive(false);
+          setWriterMode('off');
           setActiveView('settings');
         }}
       />
@@ -682,7 +687,7 @@ export function App() {
             englishFont={index.settings.englishFont}
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             inspectorPinned={Boolean(index.settings.inspectorPinned)}
-            writerModeActive={isWriterShellActive}
+            writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
             saveStatus={saveStatus}
             onToggleWritingEffects={() =>
@@ -697,7 +702,7 @@ export function App() {
                 inspectorPinned: !index.settings.inspectorPinned,
               })
             }
-            onToggleWriterMode={() => setWriterModeActive((v) => !v)}
+            onChangeWriterMode={setWriterMode}
             onUpdateWriterModePrefs={(nextPrefs) =>
               handleUpdateSettings({
                 ...index.settings,
@@ -706,7 +711,7 @@ export function App() {
             }
             onChange={handleEditorChange}
             onBack={() => {
-              setWriterModeActive(false);
+              setWriterMode('off');
               setActiveView('space');
             }}
             onSaveTemplate={handleSaveTemplate}

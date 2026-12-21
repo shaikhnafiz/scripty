@@ -95,6 +95,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     spotlightIntensity: 'focused',
     lineFocusDimming: true,
     carriageRail: true,
+    dayCarriageSlider: true,
   },
   banglaFont: 'Noto Sans Bengali',
   englishFont: 'Inter',

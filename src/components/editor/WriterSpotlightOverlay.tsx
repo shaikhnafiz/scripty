@@ -1,56 +1,52 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import type { SpotlightIntensity } from '../../types/scripty';
+import type { SpotlightIntensity, WriterMode } from '../../types/scripty';
 
 interface WriterSpotlightOverlayProps {
-  active: boolean;
+  mode: WriterMode;
   paperRef: React.RefObject<HTMLDivElement | null>;
   focusedBlockId: string | null;
   intensity: SpotlightIntensity;
   carriageRail: boolean;
 }
 
-const INTENSITY_CONFIG: Record<
+const NIGHT_INTENSITY_CONFIG: Record<
   SpotlightIntensity,
   {
-    coreWidth: number;
-    coreHeight: number;
-    coneWidth: number;
-    coneHeight: number;
-    coreAlpha: number;
-    coneAlpha: number;
+    fanWidth: number;
+    fanHeight: number;
+    innerWidth: number;
+    innerHeight: number;
+    fanAlpha: number;
+    innerAlpha: number;
     grainOpacity: number;
-    vignetteStrength: number;
   }
 > = {
   subtle: {
-    coreWidth: 520,
-    coreHeight: 190,
-    coneWidth: 740,
-    coneHeight: 420,
-    coreAlpha: 0.56,
-    coneAlpha: 0.34,
-    grainOpacity: 0.068,
-    vignetteStrength: 0.28,
+    fanWidth: 440,
+    fanHeight: 230,
+    innerWidth: 220,
+    innerHeight: 165,
+    fanAlpha: 0.24,
+    innerAlpha: 0.22,
+    grainOpacity: 0.036,
   },
   focused: {
-    coreWidth: 680,
-    coreHeight: 230,
-    coneWidth: 940,
-    coneHeight: 520,
-    coreAlpha: 0.72,
-    coneAlpha: 0.44,
-    grainOpacity: 0.08,
-    vignetteStrength: 0.34,
+    fanWidth: 600,
+    fanHeight: 300,
+    innerWidth: 290,
+    innerHeight: 215,
+    fanAlpha: 0.34,
+    innerAlpha: 0.3,
+    grainOpacity: 0.046,
   },
   wide: {
-    coreWidth: 880,
-    coreHeight: 300,
-    coneWidth: 1180,
-    coneHeight: 640,
-    coreAlpha: 0.82,
-    coneAlpha: 0.52,
-    grainOpacity: 0.09,
-    vignetteStrength: 0.22,
+    fanWidth: 820,
+    fanHeight: 390,
+    innerWidth: 380,
+    innerHeight: 275,
+    fanAlpha: 0.42,
+    innerAlpha: 0.34,
+    grainOpacity: 0.056,
   },
 };
 
@@ -111,17 +107,21 @@ function measureViaHiddenMirror(
 }
 
 export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
-  active,
+  mode,
   paperRef,
   focusedBlockId,
   intensity,
   carriageRail,
 }) => {
+  const active = mode !== 'off';
+  const isNight = mode === 'night';
+  const isDay = mode === 'day';
+
   const baseId = useId().replace(/:/g, '_');
   const grainFilterId = `${baseId}_grain`;
   const fiberFilterId = `${baseId}_fiber`;
-  const coreSpotRef = useRef<HTMLDivElement>(null);
-  const coneSpotRef = useRef<HTMLDivElement>(null);
+  const fanBeamRef = useRef<HTMLDivElement>(null);
+  const innerBeamRef = useRef<HTMLDivElement>(null);
   const contactGlowRef = useRef<HTMLDivElement>(null);
   const contactShadowRef = useRef<HTMLDivElement>(null);
   const railBarRef = useRef<HTMLDivElement>(null);
@@ -152,11 +152,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   const rafRef = useRef<number | null>(null);
   const reducedMotionRef = useRef(false);
 
-  const cfg = INTENSITY_CONFIG[intensity];
-  const halfCoreW = cfg.coreWidth / 2;
-  const halfCoreH = cfg.coreHeight / 2;
-  const halfConeW = cfg.coneWidth / 2;
-  const halfConeH = cfg.coneHeight / 2;
+  const cfg = NIGHT_INTENSITY_CONFIG[intensity];
+  const halfFanW = cfg.fanWidth / 2;
+  const halfInnerW = cfg.innerWidth / 2;
 
   useEffect(() => {
     if (!active) {
@@ -178,23 +176,23 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     mq.addEventListener('change', handleMotionChange);
 
     const applyTransforms = (x: number, baselineY: number) => {
-      const core = coreSpotRef.current;
-      const cone = coneSpotRef.current;
+      const fan = fanBeamRef.current;
+      const inner = innerBeamRef.current;
       const contact = contactGlowRef.current;
       const contactShadow = contactShadowRef.current;
       const rail = railBarRef.current;
       const puck = carriagePuckRef.current;
 
       const railY = baselineY + 18;
-      if (core) {
-        core.style.transform = `translate3d(${x - halfCoreW}px, ${baselineY - halfCoreH * 0.56}px, 0)`;
+      // Fan cone apex originates directly from the carriage puck collar (railY + 2) and flares upward over the strike-pin & caret
+      if (fan) {
+        fan.style.transform = `translate3d(${x - halfFanW}px, ${railY - cfg.fanHeight + 10}px, 0)`;
       }
-      if (cone) {
-        // Anchored slightly above the active line to simulate an overhead desk lamp
-        cone.style.transform = `translate3d(${x - halfConeW}px, ${baselineY - halfConeH * 0.62}px, 0)`;
+      if (inner) {
+        inner.style.transform = `translate3d(${x - halfInnerW}px, ${railY - cfg.innerHeight + 6}px, 0)`;
       }
       if (contact) {
-        contact.style.transform = `translate3d(${x - 42}px, ${baselineY - 12}px, 0)`;
+        contact.style.transform = `translate3d(${x - 32}px, ${baselineY - 10}px, 0)`;
       }
       if (contactShadow) {
         contactShadow.style.transform = `translate3d(${x - 46}px, ${railY + 14}px, 0)`;
@@ -413,80 +411,102 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         rafRef.current = null;
       }
     };
-  }, [active, focusedBlockId, halfConeH, halfConeW, halfCoreH, halfCoreW, paperRef]);
+  }, [active, cfg.fanHeight, cfg.innerHeight, focusedBlockId, halfFanW, halfInnerW, paperRef]);
 
   if (!active) return null;
 
   return (
     <>
-      {/* 1. Multi-Layered Vintage Parchment Texture + Overhead Desk-Lamp Key Light (z-0, pointer-events: none) */}
+      {/* 1. Paper Texture + Mode-Tuned Lighting (z-0, pointer-events: none) */}
       <div
         aria-hidden="true"
         className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
       >
-        {/* Subtle Tea-Stained / Aged Cotton Parchment Tonal Variation */}
-        <div
-          className="absolute inset-0 mix-blend-multiply"
-          style={{
-            background: [
-              'radial-gradient(ellipse 64% 48% at 18% 22%, rgba(176, 138, 86, 0.14) 0%, rgba(176, 138, 86, 0) 70%)',
-              'radial-gradient(ellipse 58% 52% at 82% 76%, rgba(154, 114, 66, 0.15) 0%, rgba(154, 114, 66, 0) 72%)',
-              'radial-gradient(ellipse 72% 44% at 68% 18%, rgba(196, 162, 114, 0.1) 0%, rgba(196, 162, 114, 0) 68%)',
-              'radial-gradient(ellipse 46% 36% at 32% 84%, rgba(162, 124, 74, 0.11) 0%, rgba(162, 124, 74, 0) 70%)',
-            ].join(', '),
-          }}
-        />
+        {/* Day Mode: Aged Cotton-Rag Tonal Warmth */}
+        {isDay && (
+          <div
+            className="absolute inset-0 mix-blend-multiply"
+            style={{
+              background: [
+                'radial-gradient(ellipse 64% 48% at 18% 22%, rgba(178, 144, 96, 0.085) 0%, rgba(178, 144, 96, 0) 70%)',
+                'radial-gradient(ellipse 58% 52% at 82% 76%, rgba(162, 126, 78, 0.095) 0%, rgba(162, 126, 78, 0) 72%)',
+                'radial-gradient(ellipse 72% 44% at 68% 18%, rgba(196, 166, 122, 0.065) 0%, rgba(196, 166, 122, 0) 68%)',
+              ].join(', '),
+            }}
+          />
+        )}
 
-        {/* Directional Overhead Desk-Lamp Falloff Cone (Warm Tungsten / Ivory) */}
-        <div
-          ref={coneSpotRef}
-          className="absolute top-0 left-0 will-change-transform transition-opacity duration-300"
-          style={{
-            width: `${cfg.coneWidth}px`,
-            height: `${cfg.coneHeight}px`,
-            opacity: hasFocus ? 1 : 0.4,
-            background: `radial-gradient(ellipse 52% 46% at 50% 42%, rgba(255, 253, 247, ${cfg.coneAlpha}) 0%, rgba(247, 232, 204, ${
-              cfg.coneAlpha * 0.68
-            }) 36%, rgba(240, 219, 184, ${cfg.coneAlpha * 0.24}) 62%, rgba(232, 218, 195, 0) 82%)`,
-          }}
-        />
+        {/* Night Mode: Reference-Matched Directional Fan Beam Originating From Carriage Puck Upward */}
+        {isNight && (
+          <>
+            {/* Outer Feathered Conic Fan Beam */}
+            <div
+              ref={fanBeamRef}
+              className="absolute top-0 left-0 will-change-transform mix-blend-screen transition-opacity duration-300"
+              style={{
+                width: `${cfg.fanWidth}px`,
+                height: `${cfg.fanHeight}px`,
+                opacity: hasFocus ? 1 : 0.3,
+                background: `conic-gradient(from 316deg at 50% 96%, rgba(255, 249, 242, 0) 0deg, rgba(243, 230, 213, ${
+                  cfg.fanAlpha * 0.25
+                }) 18deg, rgba(255, 249, 242, ${cfg.fanAlpha * 0.72}) 38deg, rgba(255, 253, 247, ${
+                  cfg.fanAlpha
+                }) 44deg, rgba(255, 249, 242, ${cfg.fanAlpha * 0.72}) 50deg, rgba(243, 230, 213, ${
+                  cfg.fanAlpha * 0.25
+                }) 70deg, rgba(255, 249, 242, 0) 88deg, rgba(255, 249, 242, 0) 360deg)`,
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 64% 92% at 50% 96%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.82) 34%, rgba(0,0,0,0.34) 64%, rgba(0,0,0,0) 94%)',
+                maskImage:
+                  'radial-gradient(ellipse 64% 92% at 50% 96%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.82) 34%, rgba(0,0,0,0.34) 64%, rgba(0,0,0,0) 94%)',
+              }}
+            />
 
-        {/* Active-Sentence Tungsten Key-Light Pool */}
-        <div
-          ref={coreSpotRef}
-          className="absolute top-0 left-0 will-change-transform transition-opacity duration-300"
-          style={{
-            width: `${cfg.coreWidth}px`,
-            height: `${cfg.coreHeight}px`,
-            opacity: hasFocus ? 1 : 0.35,
-            background: `radial-gradient(ellipse 50% 48% at 50% 50%, rgba(255, 253, 247, ${cfg.coreAlpha}) 0%, rgba(247, 232, 204, ${
-              cfg.coreAlpha * 0.56
-            }) 42%, rgba(242, 224, 192, ${cfg.coreAlpha * 0.16}) 70%, rgba(232, 218, 195, 0) 86%)`,
-          }}
-        />
+            {/* Focused Warm Inner Cone Along Strike-Pin & Active Sentence */}
+            <div
+              ref={innerBeamRef}
+              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[9px] transition-opacity duration-300"
+              style={{
+                width: `${cfg.innerWidth}px`,
+                height: `${cfg.innerHeight}px`,
+                opacity: hasFocus ? 1 : 0.25,
+                background: `conic-gradient(from 333deg at 50% 96%, rgba(255, 249, 242, 0) 0deg, rgba(255, 249, 242, ${
+                  cfg.innerAlpha * 0.52
+                }) 14deg, rgba(255, 253, 247, ${cfg.innerAlpha}) 27deg, rgba(255, 249, 242, ${
+                  cfg.innerAlpha * 0.52
+                }) 40deg, rgba(255, 249, 242, 0) 54deg, rgba(255, 249, 242, 0) 360deg)`,
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 62% 90% at 50% 96%, rgba(0,0,0,1) 10%, rgba(0,0,0,0.75) 45%, rgba(0,0,0,0) 92%)',
+                maskImage:
+                  'radial-gradient(ellipse 62% 90% at 50% 96%, rgba(0,0,0,1) 10%, rgba(0,0,0,0.75) 45%, rgba(0,0,0,0) 92%)',
+              }}
+            />
 
-        {/* Subtle Specular Paper Illumination Right Behind Caret / Strike-Pin */}
-        <div
-          ref={contactGlowRef}
-          className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-200"
-          style={{
-            width: '84px',
-            height: '28px',
-            opacity: hasFocus ? 0.55 : 0,
-            background:
-              'radial-gradient(ellipse at center, rgba(255, 253, 247, 0.72) 0%, rgba(247, 232, 204, 0.28) 54%, rgba(255, 253, 247, 0) 100%)',
-          }}
-        />
+            {/* Pin-to-Caret Baseline Contact Highlight */}
+            <div
+              ref={contactGlowRef}
+              className="absolute top-0 left-0 will-change-transform mix-blend-screen transition-opacity duration-200"
+              style={{
+                width: '64px',
+                height: '22px',
+                opacity: hasFocus ? 0.92 : 0,
+                background:
+                  'radial-gradient(ellipse at center, rgba(255, 253, 247, 0.45) 0%, rgba(212, 80, 96, 0.16) 54%, rgba(0, 0, 0, 0) 100%)',
+              }}
+            />
+          </>
+        )}
 
-        {/* Fine Rag Paper Grain (SVG Fractal Noise) */}
+        {/* Lightweight Procedural Paper Grain (3%-6% opacity) */}
         <svg
-          className="absolute inset-0 w-full h-full mix-blend-multiply transition-opacity duration-300"
-          style={{ opacity: cfg.grainOpacity }}
+          className={`absolute inset-0 w-full h-full transition-opacity duration-300 ${
+            isNight ? 'mix-blend-overlay' : 'mix-blend-multiply'
+          }`}
+          style={{ opacity: isNight ? cfg.grainOpacity : 0.048 }}
         >
           <filter id={grainFilterId}>
             <feTurbulence
               type="fractalNoise"
-              baseFrequency="0.88"
+              baseFrequency="0.86"
               numOctaves="3"
               stitchTiles="stitch"
             />
@@ -495,10 +515,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
           <rect width="100%" height="100%" filter={`url(#${grainFilterId})`} />
         </svg>
 
-        {/* Organic Laid / Cotton Fiber Texture */}
+        {/* Subtle Cotton/Rag Fiber Texture */}
         <svg
           className="absolute inset-0 w-full h-full mix-blend-soft-light"
-          style={{ opacity: 0.065 }}
+          style={{ opacity: isNight ? 0.036 : 0.045 }}
         >
           <filter id={fiberFilterId}>
             <feTurbulence
@@ -512,18 +532,18 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
           <rect width="100%" height="100%" filter={`url(#${fiberFilterId})`} />
         </svg>
 
-        {/* Soft Edge Vignette & Deckle Depth Around Parchment Perimeter */}
+        {/* Soft Perimeter Vignette & Inner Edge Depth */}
         <div
           className="absolute inset-0 mix-blend-multiply"
           style={{
-            background: `radial-gradient(ellipse 88% 84% at 50% 48%, rgba(232, 218, 195, 0) 52%, rgba(168, 136, 96, ${
-              cfg.vignetteStrength * 0.55
-            }) 82%, rgba(114, 84, 48, ${cfg.vignetteStrength}) 100%)`,
+            background: isNight
+              ? 'radial-gradient(ellipse 88% 84% at 50% 48%, rgba(23, 21, 22, 0) 56%, rgba(8, 7, 8, 0.42) 100%)'
+              : 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(239, 229, 212, 0) 58%, rgba(176, 146, 108, 0.14) 85%, rgba(132, 102, 66, 0.22) 100%)',
           }}
         />
       </div>
 
-      {/* 2. Tactile Mechanical Typewriter Carriage Rail, Contact Shadow, Puck & Strike-Pin (z-20, pointer-events: none) */}
+      {/* 2. Tactile Mechanical Typewriter Carriage Rail, Puck & Strike-Pin (z-20, pointer-events: none) */}
       {carriageRail && (
         <div
           aria-hidden="true"
@@ -531,15 +551,16 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             hasFocus ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          {/* Subtle Contact Shadow Cast Beneath Puck & Pin on the Parchment */}
+          {/* Contact Shadow Beneath Carriage Puck */}
           <div
             ref={contactShadowRef}
             className="absolute top-0 left-0 will-change-transform mix-blend-multiply"
             style={{
               width: '92px',
               height: '22px',
-              background:
-                'radial-gradient(ellipse at center, rgba(44, 30, 18, 0.34) 0%, rgba(58, 42, 26, 0.14) 55%, rgba(0, 0, 0, 0) 100%)',
+              background: isNight
+                ? 'radial-gradient(ellipse at center, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.22) 55%, rgba(0, 0, 0, 0) 100%)'
+                : 'radial-gradient(ellipse at center, rgba(44, 30, 18, 0.28) 0%, rgba(58, 42, 26, 0.12) 55%, rgba(0, 0, 0, 0) 100%)',
             }}
           />
 
@@ -554,53 +575,62 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               marginTop: '-2px',
             }}
           >
-            {/* Left Rail End-Mount */}
-            <span className="w-2 h-2.5 rounded-[3px] bg-[#2B221D] border border-[#5B493B]/45 shadow-xs -ml-1 shrink-0" />
-            {/* Dark Cylindrical Carriage Rod with Warm Lamp Specular Rim */}
+            <span className="w-2 h-2.5 rounded-[3px] bg-[#2D2623] border border-white/[0.08] shadow-xs -ml-1 shrink-0" />
             <span
-              className="flex-1 h-[4px] rounded-full border-t border-[#FFFDF7]/25 shadow-[0_3px_7px_rgba(36,24,14,0.42)]"
+              className="flex-1 h-[4px] rounded-full border-t border-white/[0.16] shadow-[0_3px_8px_rgba(0,0,0,0.48)]"
               style={{
                 background:
                   'linear-gradient(180deg, #433730 0%, #241D19 60%, #120E0C 100%)',
               }}
             />
-            {/* Right Rail End-Mount */}
-            <span className="w-2 h-2.5 rounded-[3px] bg-[#2B221D] border border-[#5B493B]/45 shadow-xs -mr-1 shrink-0" />
+            <span className="w-2 h-2.5 rounded-[3px] bg-[#2D2623] border border-white/[0.08] shadow-xs -mr-1 shrink-0" />
           </div>
 
-          {/* Sliding Squircle Tactile Carriage Puck + Vertical I-Beam Strike-Pin */}
+          {/* Sliding Squircle Tactile Carriage Puck + Vertical I-Beam Strike-Pin Aligned to Caret Baseline */}
           <div
             ref={carriagePuckRef}
             className="absolute top-0 left-0 will-change-transform flex flex-col items-center"
             style={{
               width: `${PUCK_WIDTH}px`,
-              marginTop: '-13px',
+              marginTop: '-18px',
             }}
           >
-            {/* Thin Vertical Steel / Sepia-Charcoal Strike-Pin Connecting Puck Upward to Baseline */}
+            {/* Vertical I-Beam Strike-Pin: top serif bar sits right at caret baseline */}
             <div className="relative flex flex-col items-center -mb-[1px]">
-              {/* Top Serif / Hammer Bar Touching Caret Baseline */}
-              <span className="w-[10px] h-[2.5px] rounded-full bg-[#241B16] shadow-[0_1px_2px_rgba(44,30,18,0.35)]" />
-              {/* Vertical Strike-Pin Stem */}
-              <span className="w-[2px] h-[13px] bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#241B16] shadow-[1px_1px_3px_rgba(44,30,18,0.28)]" />
-              {/* Collar Socket Where Pin Meets Puck */}
-              <span className="w-[7px] h-[3px] rounded-t-[2px] bg-[#2B221D] border-t border-[#8C765C]/45" />
+              <span
+                className={`w-[10px] h-[2.5px] rounded-full ${
+                  isNight
+                    ? 'bg-gradient-to-r from-[#D45060] via-[#FFF9F2] to-[#D45060] shadow-[0_0_8px_rgba(255,249,242,0.5)]'
+                    : 'bg-[#241B16] shadow-[0_1px_2px_rgba(44,30,18,0.35)]'
+                }`}
+              />
+              <span
+                className={`w-[2px] h-[13px] ${
+                  isNight
+                    ? 'bg-gradient-to-b from-[#FFF9F2] via-[#D45060] to-[#3A322E] shadow-[0_0_6px_rgba(212,80,96,0.35)]'
+                    : 'bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#241B16] shadow-[1px_1px_3px_rgba(44,30,18,0.28)]'
+                }`}
+              />
+              <span className="w-[7px] h-[3px] rounded-t-[2px] bg-[#2B221D] border-t border-white/20" />
             </div>
 
-            {/* Tactile Warm-Ivory Squircle Carriage Puck with 3 Micro Status Dots */}
+            {/* Tactile Cream Squircle Carriage Puck with 3 Micro Status Dots */}
             <div
               className="w-full h-[26px] rounded-[14px] px-3 flex items-center justify-start gap-[5px]"
               style={{
                 background:
-                  'linear-gradient(180deg, #FFFDF7 0%, #F7EFE2 58%, #E4D4BE 100%)',
-                border: '1px solid rgba(114, 84, 48, 0.34)',
-                boxShadow:
-                  '0 7px 14px rgba(38, 25, 14, 0.34), 0 2px 4px rgba(38, 25, 14, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+                  'linear-gradient(180deg, #FFFDF9 0%, #F7EFE2 58%, #E4D4BE 100%)',
+                border: isNight
+                  ? '1px solid rgba(255, 249, 242, 0.35)'
+                  : '1px solid rgba(114, 84, 48, 0.32)',
+                boxShadow: isNight
+                  ? '0 8px 18px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.95)'
+                  : '0 6px 14px rgba(38, 25, 14, 0.28), 0 2px 4px rgba(38, 25, 14, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
               }}
             >
-              <span className="w-[5px] h-[5px] rounded-full bg-[#800020] shadow-[0_0_5px_rgba(212,80,96,0.55)] ring-1 ring-[#D45060]/30" />
-              <span className="w-[5px] h-[5px] rounded-full bg-[#6E6052]" />
-              <span className="w-[5px] h-[5px] rounded-full bg-[#8C7D6D]/75" />
+              <span className="w-[5px] h-[5px] rounded-full bg-[#D45060] shadow-[0_0_6px_rgba(212,80,96,0.75)] ring-1 ring-[#800020]/30" />
+              <span className="w-[5px] h-[5px] rounded-full bg-[#7A6E62]" />
+              <span className="w-[5px] h-[5px] rounded-full bg-[#9E9183]/75" />
             </div>
           </div>
         </div>

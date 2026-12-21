@@ -91,11 +91,13 @@ export interface Space {
 
 export type BodyFontSizePreset = 'default' | 'medium' | 'comfortable' | 'large';
 export type SpotlightIntensity = 'subtle' | 'focused' | 'wide';
+export type WriterMode = 'off' | 'day' | 'night';
 
 export interface WriterModePrefs {
   spotlightIntensity: SpotlightIntensity;
   lineFocusDimming: boolean;
   carriageRail: boolean;
+  dayCarriageSlider?: boolean;
 }
 
 export interface ScriptMetadata {
