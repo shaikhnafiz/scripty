@@ -252,6 +252,13 @@
   opacity: 1 !important;
 }
 
+.writer-mode-paper.writer-line-dimming
+  .writer-toggle-card:has(.writer-toggle-heading:focus)
+  .writer-toggle-body {
+  opacity: 0.52;
+  transition: opacity 220ms ease;
+}
+
 .writer-mode-night .rich-inline-content code {
   background-color: rgba(243, 230, 213, 0.14);
   color: #f3e6d5;

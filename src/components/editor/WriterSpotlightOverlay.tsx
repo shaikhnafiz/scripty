@@ -50,14 +50,14 @@ const NIGHT_INTENSITY_CONFIG: Record<
   },
 };
 
-const DEFAULT_RAIL_INSET = 34;
-const PUCK_WIDTH = 72;
+const DEFAULT_RAIL_INSET = 30;
+const PUCK_WIDTH = 68;
 const PUCK_HALF_WIDTH = PUCK_WIDTH / 2;
-const PUCK_HEIGHT = 30;
+const PUCK_HEIGHT = 26;
 const PUCK_HALF_HEIGHT = PUCK_HEIGHT / 2;
-const BAR_HEIGHT = 5; // Crisp 4px-6px cylindrical mechanical rod
-const PIN_HEIGHT = 13; // I-beam strike-pin rising from centered 3D knob top to caret baseline
-const RAIL_OFFSET_BELOW_BASELINE = PIN_HEIGHT + PUCK_HALF_HEIGHT;
+const BAR_HEIGHT = 5; // Crisp cylindrical mechanical rod
+const MIN_PIN_HEIGHT = 4;
+const MAX_PIN_HEIGHT = 72;
 
 const cachedPaperTiles = new Map<'day' | 'night', string>();
 
@@ -201,7 +201,7 @@ function extractPrecedingText(hostEl: HTMLElement, range: Range): string {
 function measureViaHiddenMirror(
   hostEl: HTMLElement,
   offsetText: string
-): { x: number; baselineY: number } | null {
+): { x: number; baselineY: number; lineHeight: number } | null {
   const hostRect = hostEl.getBoundingClientRect();
   if (hostRect.width === 0 || hostRect.height === 0) return null;
 
@@ -242,9 +242,12 @@ function measureViaHiddenMirror(
     const scrollX = hostEl.scrollLeft || 0;
     const scrollY = hostEl.scrollTop || 0;
     const relX = probeRect.left - mirrorRect.left - scrollX;
-    const relBaselineY = isSingleLineInput
-      ? hostRect.height * 0.5 + probeRect.height * 0.34
-      : probeRect.top - mirrorRect.top - scrollY + probeRect.height * 0.85;
+    const lineH = probeRect.height || parseFloat(cs.lineHeight) || 22;
+    const vCenterOffset = isSingleLineInput
+      ? Math.max(0, (hostRect.height - mirrorRect.height) / 2)
+      : 0;
+    const relBaselineY =
+      vCenterOffset + (probeRect.top - mirrorRect.top - scrollY) + lineH * 0.85;
 
     return {
       x: Math.max(hostRect.left, Math.min(hostRect.right, hostRect.left + relX)),
@@ -252,6 +255,7 @@ function measureViaHiddenMirror(
         hostRect.top + 8,
         Math.min(hostRect.bottom, hostRect.top + relBaselineY)
       ),
+      lineHeight: lineH,
     };
   } finally {
     document.body.removeChild(mirror);
@@ -271,37 +275,43 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   const fanBeamRef = useRef<HTMLDivElement>(null);
   const ambientBeamRef = useRef<HTMLDivElement>(null);
   const contactGlowRef = useRef<HTMLDivElement>(null);
-  const belowVeilRef = useRef<HTMLDivElement>(null);
   const railBarRef = useRef<HTMLDivElement>(null);
   const carriagePuckRef = useRef<HTMLDivElement>(null);
+  const strikePinRef = useRef<HTMLDivElement>(null);
 
   const [hasFocus, setHasFocus] = useState(true);
   const paperTileUrl = active ? getRoughPaperTileUrl(isNight ? 'night' : 'day') : '';
 
   const springRef = useRef<{
     x: number;
-    y: number;
+    caretY: number;
+    railY: number;
     railLeft: number;
     railRight: number;
+    vx: number;
+    vyCaret: number;
+    vyRail: number;
+    tx: number;
+    tCaretY: number;
+    tRailY: number;
     targetRailLeft: number;
     targetRailRight: number;
-    vx: number;
-    vy: number;
-    tx: number;
-    ty: number;
     initialized: boolean;
     lastTime: number;
   }>({
     x: 180,
-    y: 220,
+    caretY: 220,
+    railY: 250,
     railLeft: DEFAULT_RAIL_INSET,
     railRight: DEFAULT_RAIL_INSET,
+    vx: 0,
+    vyCaret: 0,
+    vyRail: 0,
+    tx: 180,
+    tCaretY: 220,
+    tRailY: 250,
     targetRailLeft: DEFAULT_RAIL_INSET,
     targetRailRight: DEFAULT_RAIL_INSET,
-    vx: 0,
-    vy: 0,
-    tx: 180,
-    ty: 220,
     initialized: false,
     lastTime: 0,
   });
@@ -322,7 +332,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       }
       springRef.current.initialized = false;
       springRef.current.vx = 0;
-      springRef.current.vy = 0;
+      springRef.current.vyCaret = 0;
+      springRef.current.vyRail = 0;
       return;
     }
 
@@ -335,31 +346,33 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
     const applyTransforms = (
       x: number,
-      baselineY: number,
+      caretBaselineY: number,
+      railY: number,
       railLeft: number,
       railRight: number
     ) => {
       const fan = fanBeamRef.current;
       const ambient = ambientBeamRef.current;
       const contact = contactGlowRef.current;
-      const veil = belowVeilRef.current;
       const rail = railBarRef.current;
       const puck = carriagePuckRef.current;
+      const pin = strikePinRef.current;
 
-      const railY = baselineY + RAIL_OFFSET_BELOW_BASELINE;
       const knobTopY = railY - PUCK_HALF_HEIGHT;
+      // Dynamically span vertical distance from 3D knob top up to live caret baseline
+      const deltaY = Math.max(
+        MIN_PIN_HEIGHT,
+        Math.min(MAX_PIN_HEIGHT, knobTopY - caretBaselineY)
+      );
 
       if (fan) {
         fan.style.transform = `translate3d(${x - halfFanW}px, ${knobTopY - cfg.fanHeight + 8}px, 0)`;
       }
       if (ambient) {
-        ambient.style.transform = `translate3d(${x - halfAmbientW}px, ${baselineY - halfAmbientH * 0.72}px, 0)`;
+        ambient.style.transform = `translate3d(${x - halfAmbientW}px, ${caretBaselineY - halfAmbientH * 0.72}px, 0)`;
       }
       if (contact) {
-        contact.style.transform = `translate3d(${x - 24}px, ${baselineY - 8}px, 0)`;
-      }
-      if (veil) {
-        veil.style.transform = `translate3d(0px, ${railY - BAR_HEIGHT / 2 - 4}px, 0)`;
+        contact.style.transform = `translate3d(${x - 24}px, ${caretBaselineY - 8}px, 0)`;
       }
       if (rail) {
         rail.style.left = `${railLeft}px`;
@@ -369,6 +382,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (puck) {
         puck.style.transform = `translate3d(${x - PUCK_HALF_WIDTH}px, ${railY}px, 0)`;
       }
+      if (pin) {
+        pin.style.height = `${deltaY}px`;
+      }
     };
 
     const tick = (now: number) => {
@@ -377,14 +393,16 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       if (!s.initialized || reducedMotionRef.current) {
         s.x = s.tx;
-        s.y = s.ty;
+        s.caretY = s.tCaretY;
+        s.railY = s.tRailY;
         s.railLeft = s.targetRailLeft;
         s.railRight = s.targetRailRight;
         s.vx = 0;
-        s.vy = 0;
+        s.vyCaret = 0;
+        s.vyRail = 0;
         s.initialized = true;
         s.lastTime = now;
-        applyTransforms(s.x, s.y, s.railLeft, s.railRight);
+        applyTransforms(s.x, s.caretY, s.railY, s.railLeft, s.railRight);
         return;
       }
 
@@ -393,20 +411,28 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         : 0.016;
       s.lastTime = now;
 
-      const stiffness = 260;
+      const stiffness = 270;
       const damping = 28;
+      const railStiffness = 210;
+      const railDamping = 25;
 
       const ax = (s.tx - s.x) * stiffness - s.vx * damping;
-      const ay = (s.ty - s.y) * stiffness - s.vy * damping;
+      const ayCaret = (s.tCaretY - s.caretY) * stiffness - s.vyCaret * damping;
+      const ayRail = (s.tRailY - s.railY) * railStiffness - s.vyRail * railDamping;
       s.vx += ax * dt;
-      s.vy += ay * dt;
+      s.vyCaret += ayCaret * dt;
+      s.vyRail += ayRail * dt;
       s.x += s.vx * dt;
-      s.y += s.vy * dt;
+      s.caretY += s.vyCaret * dt;
+      s.railY += s.vyRail * dt;
       s.railLeft += (s.targetRailLeft - s.railLeft) * 0.28;
       s.railRight += (s.targetRailRight - s.railRight) * 0.28;
 
-      const dist = Math.hypot(s.tx - s.x, s.ty - s.y);
-      const speed = Math.hypot(s.vx, s.vy);
+      const dist = Math.hypot(
+        s.tx - s.x,
+        Math.max(Math.abs(s.tCaretY - s.caretY), Math.abs(s.tRailY - s.railY))
+      );
+      const speed = Math.hypot(s.vx, Math.max(Math.abs(s.vyCaret), Math.abs(s.vyRail)));
       const railDiff = Math.max(
         Math.abs(s.targetRailLeft - s.railLeft),
         Math.abs(s.targetRailRight - s.railRight)
@@ -414,16 +440,18 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       if (dist < 0.35 && speed < 1.2 && railDiff < 0.5) {
         s.x = s.tx;
-        s.y = s.ty;
+        s.caretY = s.tCaretY;
+        s.railY = s.tRailY;
         s.railLeft = s.targetRailLeft;
         s.railRight = s.targetRailRight;
         s.vx = 0;
-        s.vy = 0;
-        applyTransforms(s.x, s.y, s.railLeft, s.railRight);
+        s.vyCaret = 0;
+        s.vyRail = 0;
+        applyTransforms(s.x, s.caretY, s.railY, s.railLeft, s.railRight);
         return;
       }
 
-      applyTransforms(s.x, s.y, s.railLeft, s.railRight);
+      applyTransforms(s.x, s.caretY, s.railY, s.railLeft, s.railRight);
       rafRef.current = requestAnimationFrame(tick);
     };
 
@@ -435,85 +463,93 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       let clientX = 0;
       let clientBaselineY = 0;
+      let activeLineBottomY = 0;
+      let caretLineHeight = 24;
       let activeHostEl: HTMLElement | null = null;
       let resolved = false;
 
-      // 1. Primary: Live DOM Selection Range inside paper
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        if (paper.contains(range.startContainer)) {
-          const startNode = range.startContainer;
-          const anchorEl =
-            startNode.nodeType === Node.ELEMENT_NODE
-              ? (startNode as Element)
-              : startNode.parentElement;
-          activeHostEl = anchorEl?.closest('[data-rich-block-id]') as HTMLElement | null;
-
-          const collapsed = range.cloneRange();
-          collapsed.collapse(true);
-          let caretRect = collapsed.getBoundingClientRect();
-
-          if (caretRect.height === 0 || (caretRect.left === 0 && caretRect.top === 0)) {
-            const clientRects = collapsed.getClientRects();
-            if (clientRects.length > 0 && clientRects[0].height > 0) {
-              caretRect = clientRects[0];
-            }
-          }
-
-          // Guard against detached rects outside the active host container
-          const hostRect = activeHostEl?.getBoundingClientRect();
-          const rectInsideHost =
-            !hostRect ||
-            (caretRect.left >= hostRect.left - 8 &&
-              caretRect.left <= hostRect.right + 8 &&
-              caretRect.top >= hostRect.top - 8 &&
-              caretRect.bottom <= hostRect.bottom + 8);
-
-          if (
-            caretRect.height > 0 &&
-            (caretRect.left !== 0 || caretRect.top !== 0) &&
-            rectInsideHost
-          ) {
-            clientX = caretRect.left;
-            clientBaselineY = caretRect.top + caretRect.height * 0.86;
-            resolved = true;
-          } else if (activeHostEl) {
-            // 2. Fallback: Hidden mirror span measurement (handles headings, empty blocks, Bangla ligatures)
-            const mirrored = measureViaHiddenMirror(
-              activeHostEl,
-              extractPrecedingText(activeHostEl, range)
-            );
-            if (mirrored) {
-              clientX = mirrored.x;
-              clientBaselineY = mirrored.baselineY;
-              resolved = true;
-            }
-          }
+      // 1. Check focused native <input> / <textarea> FIRST (Title, Collapsible Section Heading, Code, Table)
+      //    so stale DOM Selection ranges in sibling contentEditable blocks never hijack focus.
+      const activeEl = document.activeElement;
+      if (
+        (activeEl instanceof HTMLTextAreaElement ||
+          (activeEl instanceof HTMLInputElement &&
+            activeEl.type !== 'checkbox' &&
+            activeEl.type !== 'file' &&
+            activeEl.type !== 'color')) &&
+        paper.contains(activeEl)
+      ) {
+        activeHostEl = activeEl;
+        const caretOffset = activeEl.selectionStart ?? activeEl.value.length;
+        const mirrored = measureViaHiddenMirror(
+          activeEl,
+          activeEl.value.slice(0, caretOffset)
+        );
+        if (mirrored) {
+          clientX = mirrored.x;
+          clientBaselineY = mirrored.baselineY;
+          caretLineHeight = mirrored.lineHeight;
+          activeLineBottomY = mirrored.baselineY + caretLineHeight * 0.14;
+          resolved = true;
         }
       }
 
-      // 2b. Native <textarea> or <input> (Title, Toggle/Collapsible Heading, Code Block, Table Cell)
+      // 2. Live DOM Selection Range inside contentEditable (Headings, Paragraphs, Lists, Quotes, Callouts)
       if (!resolved) {
-        const activeEl = document.activeElement;
-        if (
-          (activeEl instanceof HTMLTextAreaElement ||
-            (activeEl instanceof HTMLInputElement &&
-              activeEl.type !== 'checkbox' &&
-              activeEl.type !== 'file' &&
-              activeEl.type !== 'color')) &&
-          paper.contains(activeEl)
-        ) {
-          activeHostEl = activeEl;
-          const caretOffset = activeEl.selectionStart ?? activeEl.value.length;
-          const mirrored = measureViaHiddenMirror(
-            activeEl,
-            activeEl.value.slice(0, caretOffset)
-          );
-          if (mirrored) {
-            clientX = mirrored.x;
-            clientBaselineY = mirrored.baselineY;
-            resolved = true;
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0);
+          if (paper.contains(range.startContainer)) {
+            const startNode = range.startContainer;
+            const anchorEl =
+              startNode.nodeType === Node.ELEMENT_NODE
+                ? (startNode as Element)
+                : startNode.parentElement;
+            activeHostEl = anchorEl?.closest('[data-rich-block-id]') as HTMLElement | null;
+
+            const collapsed = range.cloneRange();
+            collapsed.collapse(true);
+            let caretRect = collapsed.getBoundingClientRect();
+
+            if (caretRect.height === 0 || (caretRect.left === 0 && caretRect.top === 0)) {
+              const clientRects = collapsed.getClientRects();
+              if (clientRects.length > 0 && clientRects[0].height > 0) {
+                caretRect = clientRects[0];
+              }
+            }
+
+            const hostRect = activeHostEl?.getBoundingClientRect();
+            const rectInsideHost =
+              !hostRect ||
+              (caretRect.left >= hostRect.left - 8 &&
+                caretRect.left <= hostRect.right + 8 &&
+                caretRect.top >= hostRect.top - 8 &&
+                caretRect.bottom <= hostRect.bottom + 8);
+
+            if (
+              caretRect.height > 0 &&
+              (caretRect.left !== 0 || caretRect.top !== 0) &&
+              rectInsideHost
+            ) {
+              clientX = caretRect.left;
+              clientBaselineY = caretRect.top + caretRect.height * 0.85;
+              activeLineBottomY = caretRect.bottom;
+              caretLineHeight = caretRect.height;
+              resolved = true;
+            } else if (activeHostEl) {
+              // Fallback: hidden mirror span measurement for headings, empty blocks & Bangla conjuncts
+              const mirrored = measureViaHiddenMirror(
+                activeHostEl,
+                extractPrecedingText(activeHostEl, range)
+              );
+              if (mirrored) {
+                clientX = mirrored.x;
+                clientBaselineY = mirrored.baselineY;
+                caretLineHeight = mirrored.lineHeight;
+                activeLineBottomY = mirrored.baselineY + caretLineHeight * 0.14;
+                resolved = true;
+              }
+            }
           }
         }
       }
@@ -533,6 +569,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
           const lh = parseFloat(cs.lineHeight) || 26;
           clientX = rRect.left + padLeft + 4;
           clientBaselineY = rRect.top + Math.min(lh * 0.84, rRect.height * 0.84);
+          activeLineBottomY = rRect.top + Math.min(lh, rRect.height);
+          caretLineHeight = lh;
           resolved = true;
         }
       }
@@ -547,15 +585,76 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const railScopeEl = scopedBox || activeHostEl || blockRow;
       if (railScopeEl && paper.contains(railScopeEl)) {
         const sRect = railScopeEl.getBoundingClientRect();
+        const hostLeft = activeHostEl ? activeHostEl.getBoundingClientRect().left : sRect.left;
         if (sRect.width > PUCK_WIDTH + 24) {
-          const padAllowance = scopedBox ? 12 : 4;
-          railLeft = Math.max(20, sRect.left - paperRect.left + padAllowance);
-          railRight = Math.max(20, paperRect.right - sRect.right + padAllowance);
+          const padAllowance = scopedBox ? 10 : 4;
+          // Allow rail left edge slightly left of text start so char 0 stays aligned with centered knob
+          railLeft = Math.max(
+            14,
+            Math.min(
+              sRect.left - paperRect.left + padAllowance,
+              hostLeft - paperRect.left - PUCK_HALF_WIDTH + 6
+            )
+          );
+          if (scopedBox) {
+            railLeft = Math.max(sRect.left - paperRect.left + 8, railLeft);
+          }
+          railRight = Math.max(18, paperRect.right - sRect.right + padAllowance);
         }
       }
 
       const relX = clientX - paperRect.left;
       const relBaselineY = clientBaselineY - paperRect.top;
+      const relActiveBottomY = activeLineBottomY - paperRect.top;
+
+      // Find next visible line's top edge so the carriage rail sits cleanly in the midpoint gutter
+      let nextLineTopRelY: number | null = null;
+      const activeHostRect = activeHostEl?.getBoundingClientRect();
+      if (activeHostEl && activeHostRect) {
+        const hostStyle = window.getComputedStyle(activeHostEl);
+        const cssLineHeight = parseFloat(hostStyle.lineHeight) || caretLineHeight * 1.38;
+        const activeHostBottomRel = activeHostRect.bottom - paperRect.top;
+
+        if (activeHostBottomRel - relActiveBottomY > cssLineHeight * 0.65) {
+          // Next wrapped line inside the same multi-line block
+          nextLineTopRelY = relActiveBottomY + Math.max(4, cssLineHeight - caretLineHeight);
+        } else if (scopedBox && activeHostEl.classList.contains('writer-toggle-heading')) {
+          const toggleBody = scopedBox.querySelector<HTMLElement>('.writer-toggle-body');
+          if (toggleBody) {
+            nextLineTopRelY = toggleBody.getBoundingClientRect().top - paperRect.top;
+          }
+        } else if (blockRow) {
+          let sib = blockRow.nextElementSibling as HTMLElement | null;
+          while (sib && !sib.matches('[data-block-id]')) {
+            sib = sib.nextElementSibling as HTMLElement | null;
+          }
+          if (sib) {
+            const sibRect = sib.getBoundingClientRect();
+            if (sibRect.height > 0) {
+              nextLineTopRelY = sibRect.top - paperRect.top + 4;
+            }
+          }
+        }
+      }
+
+      const clampedCaretY = Math.max(24, Math.min(paperRect.height - 58, relBaselineY));
+      const fallbackMidpointY = clampedCaretY + PUCK_HALF_HEIGHT + 7;
+      const rawMidpointY =
+        nextLineTopRelY !== null && nextLineTopRelY > relActiveBottomY
+          ? (relActiveBottomY + nextLineTopRelY) / 2
+          : fallbackMidpointY;
+
+      // Keep rail strictly in gutter below active line and above next line when present
+      const minRailY = clampedCaretY + PUCK_HALF_HEIGHT + 5;
+      const maxRailY =
+        nextLineTopRelY !== null && nextLineTopRelY > minRailY + PUCK_HALF_HEIGHT
+          ? Math.max(minRailY, nextLineTopRelY - PUCK_HALF_HEIGHT + 4)
+          : minRailY + 12;
+
+      const targetRailY = Math.min(
+        paperRect.height - PUCK_HALF_HEIGHT - 6,
+        Math.max(minRailY, Math.min(maxRailY, rawMidpointY))
+      );
 
       const minX = railLeft + PUCK_HALF_WIDTH;
       const maxX = Math.max(minX, paperRect.width - railRight - PUCK_HALF_WIDTH);
@@ -563,7 +662,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       springRef.current.targetRailLeft = railLeft;
       springRef.current.targetRailRight = railRight;
       springRef.current.tx = Math.max(minX, Math.min(maxX, relX));
-      springRef.current.ty = Math.max(28, Math.min(paperRect.height - 44, relBaselineY));
+      springRef.current.tCaretY = clampedCaretY;
+      springRef.current.tRailY = targetRailY;
 
       if (rafRef.current === null) {
         springRef.current.lastTime = performance.now();
@@ -722,27 +822,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         />
       </div>
 
-      {/* 1b. Soft Below-Rail Platen Fade (z-[15], pointer-events: none) */}
-      {carriageRail && (
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none select-none absolute inset-0 z-[15] overflow-hidden sq-lg transition-opacity duration-200 ${
-            hasFocus ? 'opacity-100' : 'opacity-0'
-          }`}
-        >
-          <div
-            ref={belowVeilRef}
-            className="absolute inset-x-0 top-0 h-full will-change-transform"
-            style={{
-              background: isNight
-                ? 'linear-gradient(180deg, rgba(29, 25, 23, 0) 0px, rgba(29, 25, 23, 0.34) 18px, rgba(29, 25, 23, 0.44) 64px, rgba(29, 25, 23, 0.48) 100%)'
-                : 'linear-gradient(180deg, rgba(239, 228, 210, 0) 0px, rgba(239, 228, 210, 0.34) 18px, rgba(239, 228, 210, 0.42) 64px, rgba(239, 228, 210, 0.46) 100%)',
-            }}
-          />
-        </div>
-      )}
-
-      {/* 2. Thin Cylindrical Rail + Larger 3D Tactile Puck + Strike-Pin (z-20, pointer-events: none) */}
+      {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Strike-Pin (z-20, pointer-events: none) */}
       {carriageRail && (
         <div
           aria-hidden="true"
@@ -801,12 +881,13 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               height: '0px',
             }}
           >
-            {/* Vertical I-Beam Strike-Pin + Subtle Serif Top & Socket Collar */}
+            {/* Dynamic Vertical I-Beam Strike-Pin Stretching Full deltaY to Caret Baseline */}
             <div
+              ref={strikePinRef}
               className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
               style={{
                 bottom: `${PUCK_HALF_HEIGHT}px`,
-                height: `${PIN_HEIGHT}px`,
+                height: `${MIN_PIN_HEIGHT}px`,
               }}
             >
               <span
@@ -833,7 +914,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 top: '0px',
                 height: `${PUCK_HEIGHT}px`,
                 transform: 'translateY(-50%)',
-                borderRadius: '15px',
+                borderRadius: '13px',
                 background:
                   'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 22%, #EFE4D2 68%, #DFCEB2 94%, #D2BE9E 100%)',
                 border: isNight

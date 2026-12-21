@@ -1626,31 +1626,35 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
 
-    // Fade lines below active caret when Typewriter Slider is on in Day mode
+    // Natural text opacity falloff below active line (no blur panel)
     if (isDayWriter) {
-      if (!dayCarriageEnabled || !isBelowActive) return 1;
-      return Math.max(0.42, 0.56 - (dist - 1) * 0.06);
+      if (!dayCarriageEnabled) return 1;
+      if (isBelowActive) {
+        if (dist === 1) return 0.55;
+        return Math.max(0.25, 0.42 - (dist - 2) * 0.07);
+      }
+      return Math.max(0.58, 0.88 - (dist - 1) * 0.08);
     }
 
     if (!isNightWriter) return 1;
     if (!writerModePrefs.lineFocusDimming) {
       return writerModePrefs.carriageRail && isBelowActive
-        ? Math.max(0.42, 0.55 - (dist - 1) * 0.05)
+        ? dist === 1
+          ? 0.55
+          : Math.max(0.28, 0.44 - (dist - 2) * 0.07)
         : 1;
     }
+    if (isBelowActive) {
+      if (dist === 1) return 0.55;
+      return Math.max(0.25, 0.42 - (dist - 2) * 0.07);
+    }
     if (writerModePrefs.spotlightIntensity === 'subtle') {
-      return isBelowActive
-        ? Math.max(0.36, 0.5 - (dist - 1) * 0.06)
-        : Math.max(0.48, 0.72 - dist * 0.08);
+      return Math.max(0.5, 0.78 - (dist - 1) * 0.08);
     }
     if (writerModePrefs.spotlightIntensity === 'wide') {
-      return isBelowActive
-        ? Math.max(0.42, 0.55 - (dist - 1) * 0.05)
-        : Math.max(0.5, 0.76 - dist * 0.07);
+      return Math.max(0.55, 0.82 - (dist - 1) * 0.07);
     }
-    return isBelowActive
-      ? Math.max(0.35, 0.48 - (dist - 1) * 0.06)
-      : Math.max(0.38, 0.64 - dist * 0.1);
+    return Math.max(0.42, 0.7 - (dist - 1) * 0.09);
   };
 
   const resolveBlockTextColor = (
@@ -2890,7 +2894,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   {block.type === 'toggle' && (
                     <div
                       data-scoped-rail-box="true"
-                      className={`sq-md border p-4 ${
+                      className={`writer-toggle-card sq-md border p-4 ${
                         isNightWriter
                           ? 'border-[#362E2A] bg-[#241E1B]'
                           : isDayWriter
@@ -2898,7 +2902,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             : 'border-black/[0.08] bg-[#F3E6D5]/55'
                       }`}
                     >
-                      <div className="flex items-center gap-2 mb-1.5">
+                      <div className="flex items-center gap-2 mb-2.5">
                         <button
                           type="button"
                           onClick={() =>
@@ -2939,7 +2943,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           placeholder="Section heading..."
                           style={{ fontFamily: 'inherit' }}
-                          className={`flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] ${
+                          className={`writer-toggle-heading flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] ${
                             isNightWriter
                               ? 'text-[#E67A87] placeholder:text-[#5C534C]'
                               : isDayWriter
@@ -2949,7 +2953,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         />
                       </div>
                       {!block.collapsed && (
-                        <div className="pl-7">
+                        <div className="writer-toggle-body pl-7">
                           <RichInlineField
                             ref={registerRichField(block.id)}
                             blockId={block.id}
