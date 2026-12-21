@@ -51,13 +51,13 @@ const NIGHT_INTENSITY_CONFIG: Record<
 };
 
 const DEFAULT_RAIL_INSET = 30;
-const PUCK_WIDTH = 76;
+const PUCK_WIDTH = 72;
 const PUCK_HALF_WIDTH = PUCK_WIDTH / 2;
-const PUCK_HEIGHT = 34;
+const PUCK_HEIGHT = 32;
 const PUCK_HALF_HEIGHT = PUCK_HEIGHT / 2;
 const BAR_HEIGHT = 5; // Crisp cylindrical mechanical rod
-const MIN_PIN_HEIGHT = 7;
-const MAX_PIN_HEIGHT = 72;
+const MIN_PIN_HEIGHT = 18;
+const MAX_PIN_HEIGHT = 96;
 
 const cachedPaperTiles = new Map<'day' | 'night', string>();
 
@@ -201,7 +201,7 @@ function extractPrecedingText(hostEl: HTMLElement, range: Range): string {
 function measureViaHiddenMirror(
   hostEl: HTMLElement,
   offsetText: string
-): { x: number; baselineY: number; lineHeight: number } | null {
+): { x: number; caretTop: number; caretBottom: number; lineHeight: number } | null {
   const hostRect = hostEl.getBoundingClientRect();
   if (hostRect.width === 0 || hostRect.height === 0) return null;
 
@@ -246,15 +246,17 @@ function measureViaHiddenMirror(
     const vCenterOffset = isSingleLineInput
       ? Math.max(0, (hostRect.height - mirrorRect.height) / 2)
       : 0;
-    const relBaselineY =
-      vCenterOffset + (probeRect.top - mirrorRect.top - scrollY) + lineH * 0.85;
+    const relTop = vCenterOffset + (probeRect.top - mirrorRect.top - scrollY);
+    const caretTop = Math.max(hostRect.top, Math.min(hostRect.bottom - 6, hostRect.top + relTop));
+    const caretBottom = Math.max(
+      caretTop + 12,
+      Math.min(hostRect.bottom + 2, caretTop + lineH)
+    );
 
     return {
       x: Math.max(hostRect.left, Math.min(hostRect.right, hostRect.left + relX)),
-      baselineY: Math.max(
-        hostRect.top + 8,
-        Math.min(hostRect.bottom, hostRect.top + relBaselineY)
-      ),
+      caretTop,
+      caretBottom,
       lineHeight: lineH,
     };
   } finally {
@@ -284,14 +286,17 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   const springRef = useRef<{
     x: number;
+    caretTopY: number;
     caretY: number;
     railY: number;
     railLeft: number;
     railRight: number;
     vx: number;
+    vyCaretTop: number;
     vyCaret: number;
     vyRail: number;
     tx: number;
+    tCaretTopY: number;
     tCaretY: number;
     tRailY: number;
     targetRailLeft: number;
@@ -300,14 +305,17 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     lastTime: number;
   }>({
     x: 180,
+    caretTopY: 200,
     caretY: 220,
     railY: 250,
     railLeft: DEFAULT_RAIL_INSET,
     railRight: DEFAULT_RAIL_INSET,
     vx: 0,
+    vyCaretTop: 0,
     vyCaret: 0,
     vyRail: 0,
     tx: 180,
+    tCaretTopY: 200,
     tCaretY: 220,
     tRailY: 250,
     targetRailLeft: DEFAULT_RAIL_INSET,
@@ -332,6 +340,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       }
       springRef.current.initialized = false;
       springRef.current.vx = 0;
+      springRef.current.vyCaretTop = 0;
       springRef.current.vyCaret = 0;
       springRef.current.vyRail = 0;
       return;
@@ -346,6 +355,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
     const applyTransforms = (
       x: number,
+      caretTopY: number,
       caretBaselineY: number,
       railY: number,
       railLeft: number,
@@ -359,10 +369,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const pin = strikePinRef.current;
 
       const knobTopY = railY - PUCK_HALF_HEIGHT;
-      // Dynamically span vertical distance from 3D knob top up to live caret baseline
+      // Span full height of the active line from 3D knob top up to active line's top cap edge
       const deltaY = Math.max(
         MIN_PIN_HEIGHT,
-        Math.min(MAX_PIN_HEIGHT, knobTopY - caretBaselineY)
+        Math.min(MAX_PIN_HEIGHT, knobTopY - caretTopY)
       );
 
       if (fan) {
@@ -393,16 +403,18 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       if (!s.initialized || reducedMotionRef.current) {
         s.x = s.tx;
+        s.caretTopY = s.tCaretTopY;
         s.caretY = s.tCaretY;
         s.railY = s.tRailY;
         s.railLeft = s.targetRailLeft;
         s.railRight = s.targetRailRight;
         s.vx = 0;
+        s.vyCaretTop = 0;
         s.vyCaret = 0;
         s.vyRail = 0;
         s.initialized = true;
         s.lastTime = now;
-        applyTransforms(s.x, s.caretY, s.railY, s.railLeft, s.railRight);
+        applyTransforms(s.x, s.caretTopY, s.caretY, s.railY, s.railLeft, s.railRight);
         return;
       }
 
@@ -417,12 +429,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const railDamping = 26;
 
       const ax = (s.tx - s.x) * stiffness - s.vx * damping;
+      const ayCaretTop = (s.tCaretTopY - s.caretTopY) * stiffness - s.vyCaretTop * damping;
       const ayCaret = (s.tCaretY - s.caretY) * stiffness - s.vyCaret * damping;
       const ayRail = (s.tRailY - s.railY) * railStiffness - s.vyRail * railDamping;
       s.vx += ax * dt;
+      s.vyCaretTop += ayCaretTop * dt;
       s.vyCaret += ayCaret * dt;
       s.vyRail += ayRail * dt;
       s.x += s.vx * dt;
+      s.caretTopY += s.vyCaretTop * dt;
       s.caretY += s.vyCaret * dt;
       s.railY += s.vyRail * dt;
       s.railLeft += (s.targetRailLeft - s.railLeft) * 0.28;
@@ -430,9 +445,16 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       const dist = Math.hypot(
         s.tx - s.x,
-        Math.max(Math.abs(s.tCaretY - s.caretY), Math.abs(s.tRailY - s.railY))
+        Math.max(
+          Math.abs(s.tCaretTopY - s.caretTopY),
+          Math.abs(s.tCaretY - s.caretY),
+          Math.abs(s.tRailY - s.railY)
+        )
       );
-      const speed = Math.hypot(s.vx, Math.max(Math.abs(s.vyCaret), Math.abs(s.vyRail)));
+      const speed = Math.hypot(
+        s.vx,
+        Math.max(Math.abs(s.vyCaretTop), Math.abs(s.vyCaret), Math.abs(s.vyRail))
+      );
       const railDiff = Math.max(
         Math.abs(s.targetRailLeft - s.railLeft),
         Math.abs(s.targetRailRight - s.railRight)
@@ -440,18 +462,20 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
       if (dist < 0.35 && speed < 1.2 && railDiff < 0.5) {
         s.x = s.tx;
+        s.caretTopY = s.tCaretTopY;
         s.caretY = s.tCaretY;
         s.railY = s.tRailY;
         s.railLeft = s.targetRailLeft;
         s.railRight = s.targetRailRight;
         s.vx = 0;
+        s.vyCaretTop = 0;
         s.vyCaret = 0;
         s.vyRail = 0;
-        applyTransforms(s.x, s.caretY, s.railY, s.railLeft, s.railRight);
+        applyTransforms(s.x, s.caretTopY, s.caretY, s.railY, s.railLeft, s.railRight);
         return;
       }
 
-      applyTransforms(s.x, s.caretY, s.railY, s.railLeft, s.railRight);
+      applyTransforms(s.x, s.caretTopY, s.caretY, s.railY, s.railLeft, s.railRight);
       rafRef.current = requestAnimationFrame(tick);
     };
 
@@ -462,8 +486,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (paperRect.width === 0 || paperRect.height === 0) return;
 
       let clientX = 0;
-      let clientBaselineY = 0;
-      let activeLineBottomY = 0;
+      let clientCaretTopY = 0;
+      let clientCaretBottomY = 0;
       let caretLineHeight = 24;
       let activeHostEl: HTMLElement | null = null;
       let resolved = false;
@@ -487,9 +511,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         );
         if (mirrored) {
           clientX = mirrored.x;
-          clientBaselineY = mirrored.baselineY;
+          clientCaretTopY = mirrored.caretTop;
+          clientCaretBottomY = mirrored.caretBottom;
           caretLineHeight = mirrored.lineHeight;
-          activeLineBottomY = mirrored.baselineY + caretLineHeight * 0.14;
           resolved = true;
         }
       }
@@ -532,8 +556,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               rectInsideHost
             ) {
               clientX = caretRect.left;
-              clientBaselineY = caretRect.top + caretRect.height * 0.85;
-              activeLineBottomY = caretRect.bottom;
+              clientCaretTopY = caretRect.top;
+              clientCaretBottomY = caretRect.bottom;
               caretLineHeight = caretRect.height;
               resolved = true;
             } else if (activeHostEl) {
@@ -544,9 +568,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               );
               if (mirrored) {
                 clientX = mirrored.x;
-                clientBaselineY = mirrored.baselineY;
+                clientCaretTopY = mirrored.caretTop;
+                clientCaretBottomY = mirrored.caretBottom;
                 caretLineHeight = mirrored.lineHeight;
-                activeLineBottomY = mirrored.baselineY + caretLineHeight * 0.14;
                 resolved = true;
               }
             }
@@ -567,9 +591,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
           const cs = window.getComputedStyle(targetEl);
           const padLeft = parseFloat(cs.paddingLeft) || 0;
           const lh = parseFloat(cs.lineHeight) || 26;
-          clientX = rRect.left + padLeft + 4;
-          clientBaselineY = rRect.top + Math.min(lh * 0.84, rRect.height * 0.84);
-          activeLineBottomY = rRect.top + Math.min(lh, rRect.height);
+          clientX = rRect.left + padLeft + 2;
+          clientCaretTopY = rRect.top + 2;
+          clientCaretBottomY = rRect.top + Math.min(lh, rRect.height);
           caretLineHeight = lh;
           resolved = true;
         }
@@ -587,27 +611,26 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         const sRect = railScopeEl.getBoundingClientRect();
         const hostLeft = activeHostEl ? activeHostEl.getBoundingClientRect().left : sRect.left;
         if (sRect.width > PUCK_WIDTH + 24) {
-          const padAllowance = scopedBox ? 10 : 4;
-          // Allow rail left edge slightly left of text start so char 0 stays aligned with centered knob
+          const padAllowance = scopedBox ? 8 : 4;
           railLeft = Math.max(
-            14,
+            12,
             Math.min(
               sRect.left - paperRect.left + padAllowance,
-              hostLeft - paperRect.left - PUCK_HALF_WIDTH + 6
+              hostLeft - paperRect.left - PUCK_HALF_WIDTH + 4
             )
           );
           if (scopedBox) {
-            railLeft = Math.max(sRect.left - paperRect.left + 8, railLeft);
+            railLeft = Math.max(sRect.left - paperRect.left + 4, railLeft);
           }
-          railRight = Math.max(18, paperRect.right - sRect.right + padAllowance);
+          railRight = Math.max(16, paperRect.right - sRect.right + padAllowance);
         }
       }
 
       const relX = clientX - paperRect.left;
-      const relBaselineY = clientBaselineY - paperRect.top;
-      const relActiveBottomY = activeLineBottomY - paperRect.top;
+      const relCaretTopY = clientCaretTopY - paperRect.top;
+      const relActiveBottomY = clientCaretBottomY - paperRect.top;
 
-      // Find next visible line's top edge so the carriage rail sits cleanly in the midpoint gutter
+      // Find next visible line's top edge so the carriage rail sits cleanly below the active line
       let nextLineTopRelY: number | null = null;
       const activeHostRect = activeHostEl?.getBoundingClientRect();
       if (activeHostEl && activeHostRect) {
@@ -616,7 +639,6 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         const activeHostBottomRel = activeHostRect.bottom - paperRect.top;
 
         if (activeHostBottomRel - relActiveBottomY > cssLineHeight * 0.65) {
-          // Next wrapped line inside the same multi-line block
           nextLineTopRelY = relActiveBottomY + Math.max(4, cssLineHeight - caretLineHeight);
         } else if (scopedBox && activeHostEl.classList.contains('writer-toggle-heading')) {
           const toggleBody = scopedBox.querySelector<HTMLElement>('.writer-toggle-body');
@@ -637,15 +659,19 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         }
       }
 
-      const clampedCaretY = Math.max(24, Math.min(paperRect.height - 64, relBaselineY));
-      const fallbackMidpointY = clampedCaretY + PUCK_HALF_HEIGHT + 9;
+      const clampedCaretTopY = Math.max(6, Math.min(paperRect.height - 80, relCaretTopY));
+      const clampedCaretBottomY = Math.max(
+        clampedCaretTopY + 14,
+        Math.min(paperRect.height - 56, relActiveBottomY)
+      );
+      const fallbackMidpointY = clampedCaretBottomY + PUCK_HALF_HEIGHT + 7;
       const rawMidpointY =
-        nextLineTopRelY !== null && nextLineTopRelY > relActiveBottomY
-          ? (relActiveBottomY + nextLineTopRelY) / 2
+        nextLineTopRelY !== null && nextLineTopRelY > clampedCaretBottomY
+          ? (clampedCaretBottomY + nextLineTopRelY) / 2
           : fallbackMidpointY;
 
-      // Keep rail cleanly below active line with room for visible strike-pin above 34px 3D knob
-      const minRailY = clampedCaretY + PUCK_HALF_HEIGHT + 8;
+      // Decouple rail & knob cleanly below active line's bottom margin
+      const minRailY = clampedCaretBottomY + PUCK_HALF_HEIGHT + 6;
       const maxRailY =
         nextLineTopRelY !== null && nextLineTopRelY > minRailY + PUCK_HALF_HEIGHT
           ? Math.max(minRailY, nextLineTopRelY - PUCK_HALF_HEIGHT + 6)
@@ -662,7 +688,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       springRef.current.targetRailLeft = railLeft;
       springRef.current.targetRailRight = railRight;
       springRef.current.tx = Math.max(minX, Math.min(maxX, relX));
-      springRef.current.tCaretY = clampedCaretY;
+      springRef.current.tCaretTopY = clampedCaretTopY;
+      springRef.current.tCaretY = clampedCaretBottomY;
       springRef.current.tRailY = targetRailY;
 
       if (rafRef.current === null) {
@@ -881,7 +908,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               height: '0px',
             }}
           >
-            {/* Dynamic Vertical I-Beam Strike-Pin (Sole Active Cursor Pointer) */}
+            {/* Continuous Inline Vertical Caret Bar (1.75px wide, full caretTop->caretBottom + clean knob bridge) */}
             <div
               ref={strikePinRef}
               className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
@@ -890,31 +917,35 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 height: `${MIN_PIN_HEIGHT}px`,
               }}
             >
+              {/* Subtle Micro Cap at Caret Top (never cuts into adjacent glyphs) */}
               <span
-                className={`w-[11px] h-[2.5px] rounded-full shrink-0 ${
+                className={`w-[4px] h-[1.5px] rounded-full shrink-0 ${
                   isNight
-                    ? 'bg-[#FFFDF7] shadow-[0_0_6px_rgba(255,253,247,0.45)]'
-                    : 'bg-[#241B16] shadow-[0_1px_2px_rgba(24,18,14,0.28)]'
+                    ? 'bg-[#FFFDF7] shadow-[0_0_5px_rgba(255,253,247,0.45)]'
+                    : 'bg-[#800020]'
                 }`}
               />
+              {/* 1.75px Continuous Inline Caret Stem */}
               <span
-                className={`w-[2.5px] flex-1 ${
+                className={`w-[1.75px] flex-1 ${
                   isNight
-                    ? 'bg-gradient-to-b from-[#FFFDF7] via-[#D8CEC0] to-[#4A403B]'
-                    : 'bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#261E19]'
+                    ? 'bg-gradient-to-b from-[#FFFDF7] via-[#EFE6D8] to-[#524640]'
+                    : 'bg-gradient-to-b from-[#800020] via-[#241B16] to-[#3A2D25]'
                 }`}
               />
-              <span className="w-[8px] h-[3px] rounded-t-[2px] bg-[#3A302B] shrink-0" />
+              {/* Subtle Stepped Socket Collar Where Bar Meets 3D Knob */}
+              <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#3A302B] shrink-0" />
+              <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#261E19] shrink-0" />
             </div>
 
             {/* Thicker & Fuller 3D Hardware Carriage Knob Centered on Rail (translateY(-50%)) */}
             <div
-              className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[6px]"
+              className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[5.5px]"
               style={{
                 top: '0px',
                 height: `${PUCK_HEIGHT}px`,
                 transform: 'translateY(-50%)',
-                borderRadius: '16px',
+                borderRadius: '15px',
                 background:
                   'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 20%, #EFE4D2 66%, #DFCEB2 92%, #D0BA98 100%)',
                 border: isNight
@@ -924,9 +955,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                   '0 7px 14px rgba(24, 18, 14, 0.26), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.28), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.18)',
               }}
             >
-              <span className="w-[6px] h-[6px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
-              <span className="w-[6px] h-[6px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.6)]" />
-              <span className="w-[6px] h-[6px] rounded-full bg-gradient-to-b from-[#8A8076] to-[#A89E94] shadow-[inset_0_1px_1px_rgba(0,0,0,0.22),0_0.5px_0_rgba(255,255,255,0.6)]" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.6)]" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#8A8076] to-[#A89E94] shadow-[inset_0_1px_1px_rgba(0,0,0,0.22),0_0.5px_0_rgba(255,255,255,0.6)]" />
             </div>
           </div>
         </div>

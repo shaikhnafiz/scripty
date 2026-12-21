@@ -1628,9 +1628,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
 
-    // Progressive text opacity falloff below active line (0.28 -> 0.16 -> 0.10 -> 0.08)
+    // Smooth stepped opacity falloff below active line (~0.46 -> 0.36 -> 0.30 -> 0.26)
     const belowStepOpacity =
-      dist === 1 ? 0.28 : dist === 2 ? 0.16 : dist === 3 ? 0.1 : 0.08;
+      dist === 1 ? 0.46 : dist === 2 ? 0.36 : dist === 3 ? 0.3 : 0.26;
 
     if (isDayWriter) {
       if (!dayCarriageEnabled) return 1;
