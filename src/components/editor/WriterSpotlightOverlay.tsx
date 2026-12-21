@@ -701,12 +701,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Unified Fine SVG Cotton-Rag Texture + Optional Subtle Night Desk-Lamp Highlight (z-0, pointer-events: none) */}
+      {/* 1. Uniform Edge-to-Edge Soft-Cream Paper Backdrop (No Vignette) + Optional Night Highlight (z-0, pointer-events: none) */}
       <div
         aria-hidden="true"
         className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
       >
-        {/* Night Mode: Subtle Warm Highlight Beam Keeping Unified #DFDBE5 Sheet Tone Identical */}
+        {/* Night Mode: Subtle Warm Highlight Beam Keeping Unified #F5EEDB Sheet Tone Identical */}
         {isNight && (
           <>
             <div
@@ -776,22 +776,22 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             <span
               className="w-2 h-2.5 rounded-[3px] -ml-0.5 shrink-0 border border-black/25"
               style={{
-                background: 'linear-gradient(180deg, #4E4859 0%, #24202B 100%)',
+                background: 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
               }}
             />
             <span
               className="flex-1 h-full rounded-full"
               style={{
                 background:
-                  'linear-gradient(180deg, #564F62 0%, #2D2836 44%, #17141D 84%, #26222E 100%)',
+                  'linear-gradient(180deg, #56463D 0%, #2D231E 44%, #140F0D 84%, #241C18 100%)',
                 boxShadow:
-                  'inset 0 1px 0 rgba(255, 252, 255, 0.22), 0 2px 4px rgba(24, 18, 30, 0.2)',
+                  'inset 0 1px 0 rgba(255, 252, 245, 0.22), 0 2px 4px rgba(24, 18, 14, 0.2)',
               }}
             />
             <span
               className="w-2 h-2.5 rounded-[3px] -mr-0.5 shrink-0 border border-black/25"
               style={{
-                background: 'linear-gradient(180deg, #4E4859 0%, #24202B 100%)',
+                background: 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
               }}
             />
           </div>
@@ -814,11 +814,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 height: `${MIN_PIN_HEIGHT}px`,
               }}
             >
-              {/* Crisp 2px Vertical Text Caret Stem With Rounded Top Cap (High Contrast on #DFDBE5) */}
-              <span className="w-[2px] flex-1 rounded-t-full bg-gradient-to-b from-[#800020] via-[#1D1B22] to-[#35313D]" />
+              {/* Crisp 2px Vertical Text Caret Stem With Rounded Top Cap (High Contrast on #E6D8C0) */}
+              <span className="w-[2px] flex-1 rounded-t-full bg-gradient-to-b from-[#800020] via-[#241B16] to-[#3A2D25]" />
               {/* Subtle Stepped Socket Collar Where Caret Meets 3D Knob */}
-              <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#35313D] shrink-0" />
-              <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#24202B] shrink-0" />
+              <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#3A2D25] shrink-0" />
+              <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#261E19] shrink-0" />
             </div>
 
             {/* Thicker & Fuller 3D Hardware Carriage Knob Centered on Rail (translateY(-50%)) */}
@@ -831,9 +831,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 borderRadius: '15px',
                 background:
                   'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 20%, #EFE4D2 66%, #DFCEB2 92%, #D0BA98 100%)',
-                border: '1px solid rgba(120, 110, 136, 0.36)',
+                border: '1px solid rgba(132, 102, 66, 0.34)',
                 boxShadow:
-                  '0 7px 14px rgba(24, 18, 30, 0.24), 0 2px 4px rgba(24, 18, 30, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.26), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.16)',
+                  '0 7px 14px rgba(24, 18, 14, 0.24), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.26), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.16)',
               }}
             >
               <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />

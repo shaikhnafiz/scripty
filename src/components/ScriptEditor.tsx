@@ -1659,7 +1659,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   ): string => {
     if (textColor) return textColor;
     if (isWriterAny) {
-      return quoteMode ? '#35313D' : '#1D1B22';
+      return quoteMode ? '#3A2D25' : '#241B16';
     }
     return quoteMode ? '#3A3A3C' : '#1D1D1F';
   };
@@ -2235,7 +2235,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
           )}
 
-          {/* Right Editor Column: Unified #DFDBE5 + SVG Paper Surface in Both Day & Night Writer Modes */}
+          {/* Right Editor Column: Uniform Soft-Cream #F5EEDB Paper (No Corner Vignette) in Both Day & Night Writer Modes */}
           <div
             ref={paperRef}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
@@ -2246,11 +2246,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     writerModePrefs.lineFocusDimming || writerModePrefs.carriageRail
                       ? 'writer-line-dimming'
                       : ''
-                  } border border-[#9C92AC]/45 shadow-[0_30px_95px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.45)]`
+                  } border border-black/[0.12] shadow-[0_30px_90px_rgba(0,0,0,0.78)]`
                 : isDayWriter
                   ? `writer-mode-paper writer-mode-day writer-typewriter-paper ${
                       dayCarriageEnabled ? 'writer-line-dimming' : ''
-                    } border border-[#9C92AC]/45 shadow-[0_14px_44px_rgba(44,38,56,0.12),inset_0_1px_0_rgba(255,255,255,0.5)]`
+                    } border border-black/[0.08] shadow-[0_12px_36px_rgba(62,52,34,0.08)]`
                   : 'bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)]'
             }`}
             style={{ fontFamily: fontStack }}
@@ -2338,7 +2338,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               placeholder="Untitled Script"
               className={`text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight ${
                 isWriterAny
-                  ? 'text-[#1D1B22] placeholder:text-[#7D7689]'
+                  ? 'text-[#241B16] placeholder:text-[#8C7862]'
                   : 'text-[#1D1D1F] placeholder:text-[#B5AEA4]'
               }`}
             />
@@ -2346,7 +2346,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <div
               className={`mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
                 isWriterAny
-                  ? 'border-[#9C92AC]/35 text-[#4E4859]'
+                  ? 'border-[#8C7853]/25 text-[#5D4C3E]'
                   : 'border-black/[0.07] text-[#7D756D]'
               }`}
             >
@@ -2673,7 +2673,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div className="py-3 flex items-center gap-2">
                       <hr
                         className={`flex-1 ${
-                          isWriterAny ? 'border-[#9C92AC]/40' : 'border-[#800020]/15'
+                          isWriterAny ? 'border-[#9C8465]/40' : 'border-[#800020]/15'
                         }`}
                       />
                     </div>
@@ -2696,7 +2696,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onUndo={handleUndo}
                       onRedo={handleRedo}
                       placeholder={`Heading ${block.type.replace('heading', '')}...`}
-                      placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
+                      placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
                       style={{
                         color: resolveBlockTextColor(block.textColor, block.highlightColor),
                       }}
@@ -2739,7 +2739,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2773,7 +2773,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2805,7 +2805,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           block.checked
                             ? 'bg-[#800020] border-[#800020] text-white'
                             : isWriterAny
-                              ? 'bg-[#F5F3F7] border-[#7D7689] hover:border-[#800020]'
+                              ? 'bg-[#EFE4D2]/85 border-[#8C7862] hover:border-[#800020]'
                               : 'bg-white border-[#8E8A84] hover:border-[#800020]'
                         }`}
                       >
@@ -2824,7 +2824,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="To-do / Script beat..."
-                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2842,7 +2842,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       data-scoped-rail-box="true"
                       className={`writer-toggle-card sq-md border p-4 ${
                         isWriterAny
-                          ? 'border-[#9C92AC]/40 bg-[#EAE6EF]/75'
+                          ? 'border-[#8C7853]/25 bg-[#EDE4CC]/70'
                           : 'border-black/[0.08] bg-[#F3E6D5]/55'
                       }`}
                     >
@@ -2858,7 +2858,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }
                           className={
                             isWriterAny
-                              ? 'text-[#4E4859] hover:text-[#800020]'
+                              ? 'text-[#5D4C3E] hover:text-[#800020]'
                               : 'text-[#6E6E73] hover:text-[#800020]'
                           }
                         >
@@ -2886,7 +2886,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           placeholder="Section heading..."
                           style={{ fontFamily: 'inherit' }}
                           className={`writer-toggle-heading flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] text-[#800020] ${
-                            isWriterAny ? 'placeholder:text-[#7D7689]' : ''
+                            isWriterAny ? 'placeholder:text-[#8C7862]' : ''
                           }`}
                         />
                       </div>
@@ -2907,7 +2907,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             onRedo={handleRedo}
                             placeholder="Write inside this collapsible scene or section..."
                             placeholderClassName={
-                              isWriterAny ? 'text-[#7D7689]' : 'text-[#9E968C]'
+                              isWriterAny ? 'text-[#8C7862]' : 'text-[#9E968C]'
                             }
                             style={{
                               color: resolveBlockTextColor(block.textColor, block.highlightColor),
@@ -2924,12 +2924,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div
                       data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 flex items-start gap-3 ${
-                        isWriterAny ? 'border-[#800020]/[0.18]' : 'border-[#800020]/[0.12]'
+                        isWriterAny ? 'border-[#800020]/[0.15]' : 'border-[#800020]/[0.12]'
                       } ${
                         block.highlightColor
                           ? ''
                           : isWriterAny
-                            ? 'bg-[#EAE6EF]/80'
+                            ? 'bg-[#EDE4CC]/75'
                             : 'bg-[#F3E6D5]/70'
                       }`}
                     >
@@ -2955,7 +2955,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         title="Customize callout icon / cue"
                         className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[#800020] flex items-center justify-center text-[16px] font-semibold transition-colors ${
                           isWriterAny
-                            ? 'bg-[#F7F5FA] border-[#9C92AC]/40 hover:border-[#800020]/45'
+                            ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45'
                             : 'bg-white/90 border-black/[0.08] hover:border-[#D45060]/50'
                         }`}
                       >
@@ -2978,7 +2978,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           onRedo={handleRedo}
                           placeholder="Director cue, [SFX], [B-Roll], or voiceover note..."
                           placeholderClassName={
-                            isWriterAny ? 'text-[#5D566A]' : 'text-[#8E8A84]'
+                            isWriterAny ? 'text-[#7A6855]' : 'text-[#8E8A84]'
                           }
                           style={{
                             color: resolveBlockTextColor(block.textColor, block.highlightColor),
@@ -2996,7 +2996,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 space-y-2 ${
                         isWriterAny
-                          ? 'border-[#9C92AC]/40 bg-[#D6D1DF]/70'
+                          ? 'border-[#8C7853]/25 bg-[#EAE0C5]/75'
                           : 'border-black/[0.08] bg-[#F3E6D5]/65'
                       }`}
                     >
@@ -3012,7 +3012,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }
                           placeholder="Code / Prompt"
                           className={`bg-transparent text-[14px] font-semibold outline-none w-36 text-[#800020] ${
-                            isWriterAny ? 'placeholder:text-[#7D7689]' : ''
+                            isWriterAny ? 'placeholder:text-[#8C7862]' : ''
                           }`}
                         />
                         <button
@@ -3024,7 +3024,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs border text-[14px] font-medium transition-colors ${
                             isWriterAny
-                              ? 'bg-[#F7F5FA] border-[#9C92AC]/40 hover:border-[#800020]/45 text-[#1D1B22]'
+                              ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45 text-[#241B16]'
                               : 'bg-white border-black/[0.08] hover:border-[#D45060]/50 text-[#1D1D1F]'
                           }`}
                         >
@@ -3055,7 +3055,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
                         }}
                         className={`text-[14px] leading-relaxed ${
-                          isWriterAny ? 'placeholder:text-[#7D7689]' : ''
+                          isWriterAny ? 'placeholder:text-[#8C7862]' : ''
                         }`}
                       />
                     </div>
@@ -3086,7 +3086,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="Quotation or memorable line..."
-                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(
                             block.textColor,
@@ -3106,20 +3106,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       data-scoped-rail-box="true"
                       className={`sq-md border overflow-hidden ${
                         isWriterAny
-                          ? 'border-[#9C92AC]/45 bg-[#F6F4F9]/85'
+                          ? 'border-[#8C7853]/30 bg-[#FAF5E8]/90'
                           : 'border-black/[0.08] bg-white'
                       }`}
                     >
                       <div
                         className={`px-4 py-2.5 border-b flex items-center justify-between ${
                           isWriterAny
-                            ? 'bg-[#E7E3ED]/85 border-[#9C92AC]/35'
+                            ? 'bg-[#EDE4CC]/85 border-[#8C7853]/25'
                             : 'bg-[#F3E6D5]/75 border-black/[0.06]'
                         }`}
                       >
                         <div
                           className={`flex items-center gap-2 text-[14px] font-semibold ${
-                            isWriterAny ? 'text-[#1D1B22]' : 'text-[#3A3A3C]'
+                            isWriterAny ? 'text-[#241B16]' : 'text-[#3A3A3C]'
                           }`}
                         >
                           <TableIcon className="w-4 h-4 text-[#800020]" />
@@ -3149,7 +3149,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             }}
                             className={`px-2.5 py-1 sq-xs border ${
                               isWriterAny
-                                ? 'bg-white/90 border-[#9C92AC]/45 text-[#1D1B22] hover:border-[#800020]/45'
+                                ? 'bg-[#FFF9F2] border-[#B8A182]/55 text-[#241B16] hover:border-[#800020]/45'
                                 : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
                             }`}
                           >
@@ -3170,7 +3170,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             }}
                             className={`px-2.5 py-1 sq-xs border ${
                               isWriterAny
-                                ? 'bg-white/90 border-[#9C92AC]/45 text-[#1D1B22] hover:border-[#800020]/45'
+                                ? 'bg-[#FFF9F2] border-[#B8A182]/55 text-[#241B16] hover:border-[#800020]/45'
                                 : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
                             }`}
                           >
@@ -3187,7 +3187,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 className={
                                   rIdx === 0
                                     ? isWriterAny
-                                      ? 'bg-[#EEEAF4] font-semibold'
+                                      ? 'bg-[#EFE4D2]/75 font-semibold'
                                       : 'bg-[#FFF9F2] font-semibold'
                                     : ''
                                 }
@@ -3197,7 +3197,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     key={cIdx}
                                     className={`border-t border-r last:border-r-0 p-2.5 ${
                                       isWriterAny
-                                        ? 'border-[#9C92AC]/30'
+                                        ? 'border-[#B8A182]/40'
                                         : 'border-black/[0.06]'
                                     }`}
                                   >
@@ -3221,7 +3221,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                       }}
                                       style={{ fontFamily: 'inherit' }}
                                       className={`w-full bg-transparent text-[14px] leading-normal outline-none ${
-                                        isWriterAny ? 'text-[#1D1B22]' : 'text-[#1D1D1F]'
+                                        isWriterAny ? 'text-[#241B16]' : 'text-[#1D1D1F]'
                                       }`}
                                     />
                                   </td>
@@ -3238,7 +3238,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div
                       className={`sq-md border p-3.5 ${
                         isWriterAny
-                          ? 'border-[#9C92AC]/40 bg-[#EAE6EF]/60'
+                          ? 'border-[#B8A182]/50 bg-[#EFE4D2]/60'
                           : 'border-black/[0.08] bg-[#F3E6D5]/45'
                       }`}
                     >
@@ -3263,7 +3263,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         placeholder="Image caption..."
                         className={`mt-2.5 w-full text-center text-[14px] bg-transparent outline-none ${
                           isWriterAny
-                            ? 'text-[#4E4859] placeholder:text-[#7D7689]'
+                            ? 'text-[#5D4C3E] placeholder:text-[#8C7862]'
                             : 'text-[#6E6E73]'
                         }`}
                       />
@@ -3329,7 +3329,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       }
                       placeholderClassName={
                         isWriterAny
-                          ? 'italic text-[#5D566A] opacity-65 tracking-[0.015em] [word-spacing:0.06em]'
+                          ? 'italic text-[#7A6855] opacity-65 tracking-[0.015em] [word-spacing:0.06em]'
                           : 'italic text-[#8E8A84] opacity-50 tracking-[0.015em] [word-spacing:0.06em]'
                       }
                       style={{
