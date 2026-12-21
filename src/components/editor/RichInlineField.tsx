@@ -31,7 +31,7 @@ export interface RichEditableHandle {
   isSelectionAtStart: () => boolean;
   getCaretOffset: () => number;
   getElement: () => HTMLDivElement | null;
-  syncNow: () => void;
+  syncNow: (immediate?: boolean) => void;
 }
 
 interface RichInlineFieldProps {
@@ -46,7 +46,7 @@ interface RichInlineFieldProps {
   className?: string;
   style?: React.CSSProperties;
   ariaLabel?: string;
-  onChangeRich: (nextContent: string, nextHtml: string) => void;
+  onChangeRich: (nextContent: string, nextHtml: string, immediateHistory?: boolean) => void;
   onDetectPasteAlign?: (align: BlockTextAlign) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   onFocus?: () => void;
@@ -63,11 +63,24 @@ function getTextLengthInNode(root: Node): number {
   while ((cur = walker.nextNode())) {
     if (cur.nodeType === Node.TEXT_NODE) {
       len += (cur.nodeValue || '').length;
-    } else if ((cur as HTMLElement).tagName === 'BR') {
+    } else if (
+      (cur as HTMLElement).tagName === 'BR' &&
+      !(cur as HTMLElement).hasAttribute('data-caret-sentinel')
+    ) {
       len += 1;
     }
   }
   return len;
+}
+
+function hydrateElementHtml(el: HTMLElement, targetHtml: string): void {
+  el.innerHTML = targetHtml;
+  // Ensure trailing <br> at block end has a caret-sentinel <br> so empty last line is focusable/measurable
+  if (targetHtml.endsWith('<br>')) {
+    const sentinel = document.createElement('br');
+    sentinel.setAttribute('data-caret-sentinel', 'true');
+    el.appendChild(sentinel);
+  }
 }
 
 function getCaretCharacterOffsetWithin(element: HTMLElement): number {
@@ -112,7 +125,10 @@ function setCaretCharacterOffsetWithin(element: HTMLElement, targetOffset: numbe
         return;
       }
       remaining -= len;
-    } else if ((node as HTMLElement).tagName === 'BR') {
+    } else if (
+      (node as HTMLElement).tagName === 'BR' &&
+      !(node as HTMLElement).hasAttribute('data-caret-sentinel')
+    ) {
       lastLeaf = node;
       if (remaining <= 1) {
         range.setStartAfter(node);
@@ -168,15 +184,19 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
     const composingRef = useRef(false);
     const lastHtmlRef = useRef<string>(getBlockHtml(content, htmlContent));
 
-    const emitNormalizedChange = useCallback(() => {
-      const el = elRef.current;
-      if (!el) return;
-      const rawHtml = el.innerHTML;
-      const sanitized = sanitizeInlineHtml(rawHtml);
-      const plain = htmlToPlainText(sanitized);
-      lastHtmlRef.current = sanitized;
-      onChangeRich(plain, sanitized);
-    }, [onChangeRich]);
+    const emitNormalizedChange = useCallback(
+      (immediateHistory = false) => {
+        const el = elRef.current;
+        if (!el) return;
+        const rawHtml = el.innerHTML;
+        const sanitized = sanitizeInlineHtml(rawHtml);
+        if (sanitized === lastHtmlRef.current) return;
+        const plain = htmlToPlainText(sanitized);
+        lastHtmlRef.current = sanitized;
+        onChangeRich(plain, sanitized, immediateHistory);
+      },
+      [onChangeRich]
+    );
 
     useImperativeHandle(
       ref,
@@ -204,7 +224,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
           return getCaretCharacterOffsetWithin(el);
         },
         getElement: () => elRef.current,
-        syncNow: () => emitNormalizedChange(),
+        syncNow: (immediate = false) => emitNormalizedChange(immediate),
       }),
       [emitNormalizedChange]
     );
@@ -214,9 +234,16 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       if (!el) return;
       const targetHtml = getBlockHtml(content, htmlContent);
       if (composingRef.current) return;
-      if (el.innerHTML !== targetHtml && targetHtml !== lastHtmlRef.current) {
-        el.innerHTML = targetHtml;
+      // Never overwrite live DOM of the focused block when state matches lastHtmlRef (e.g. Shift+Enter)
+      if (document.activeElement === el && targetHtml === lastHtmlRef.current) return;
+      if (sanitizeInlineHtml(el.innerHTML) !== targetHtml) {
+        const hadFocus = document.activeElement === el;
+        const savedOffset = hadFocus ? getCaretCharacterOffsetWithin(el) : 0;
+        hydrateElementHtml(el, targetHtml);
         lastHtmlRef.current = targetHtml;
+        if (hadFocus) {
+          setCaretCharacterOffsetWithin(el, Math.min(savedOffset, getTextLengthInNode(el)));
+        }
       }
     }, [content, htmlContent]);
 
@@ -224,7 +251,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       const el = elRef.current;
       if (!el) return;
       const targetHtml = getBlockHtml(content, htmlContent);
-      el.innerHTML = targetHtml;
+      hydrateElementHtml(el, targetHtml);
       lastHtmlRef.current = targetHtml;
       if (autoFocus) {
         requestAnimationFrame(() => {
@@ -301,11 +328,13 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
 
       if (mod && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
+        e.stopPropagation();
         onUndo?.();
         return;
       }
       if ((mod && e.shiftKey && e.key.toLowerCase() === 'z') || (mod && e.key.toLowerCase() === 'y')) {
         e.preventDefault();
+        e.stopPropagation();
         onRedo?.();
         return;
       }
@@ -341,27 +370,62 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         }
       }
 
-      // Shift + Enter inserts a soft inline line break (<br>) inside the same block
+      // Shift + Enter inserts a soft inline line break (<br>) at exact Range and keeps caret on the new line below
       if (e.key === 'Enter' && e.shiftKey && !e.altKey) {
         e.preventDefault();
+        e.stopPropagation();
         if (singleLine) return;
 
-        const inserted = document.execCommand('insertLineBreak');
-        if (!inserted) {
-          const sel = window.getSelection();
-          if (sel && sel.rangeCount > 0) {
-            const range = sel.getRangeAt(0);
+        const el = elRef.current;
+        const sel = window.getSelection();
+        if (el && sel && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0);
+          if (el.contains(range.startContainer)) {
             range.deleteContents();
             const br = document.createElement('br');
             range.insertNode(br);
-            range.setStartAfter(br);
-            range.collapse(true);
+
+            // Check whether any real visible node remains after `br` in this block
+            const afterRange = document.createRange();
+            afterRange.setStartAfter(br);
+            afterRange.setEnd(el, el.childNodes.length);
+            const trailingFrag = afterRange.cloneContents();
+            let hasVisibleAfter = false;
+            const checkWalker = document.createTreeWalker(
+              trailingFrag,
+              NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+            );
+            let n: Node | null;
+            while ((n = checkWalker.nextNode())) {
+              if (n.nodeType === Node.TEXT_NODE && (n.nodeValue || '').length > 0) {
+                hasVisibleAfter = true;
+                break;
+              }
+              if (n.nodeType === Node.ELEMENT_NODE) {
+                const tagEl = n as HTMLElement;
+                if (tagEl.tagName === 'BR' && !tagEl.hasAttribute('data-caret-sentinel')) {
+                  hasVisibleAfter = true;
+                  break;
+                }
+              }
+            }
+
+            if (!hasVisibleAfter && !el.querySelector('br[data-caret-sentinel="true"]')) {
+              const sentinel = document.createElement('br');
+              sentinel.setAttribute('data-caret-sentinel', 'true');
+              br.parentNode?.insertBefore(sentinel, br.nextSibling);
+            }
+
+            const nextRange = document.createRange();
+            nextRange.setStartAfter(br);
+            nextRange.collapse(true);
             sel.removeAllRanges();
-            sel.addRange(range);
+            sel.addRange(nextRange);
           }
         }
-        emitNormalizedChange();
+        emitNormalizedChange(true);
         onSelectionActive?.(null);
+        requestAnimationFrame(() => document.dispatchEvent(new Event('selectionchange')));
         return;
       }
 
@@ -404,7 +468,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
           ? sanitizeInlineHtml(htmlData).replace(/<br\s*\/?>/gi, ' ')
           : sanitizeInlineHtml(htmlData);
         document.execCommand('insertHTML', false, cleaned);
-        emitNormalizedChange();
+        emitNormalizedChange(true);
         if (pastedAlign && (content.trim() === '' || pastedAlign !== 'left')) {
           onDetectPasteAlign?.(pastedAlign);
         }
@@ -414,7 +478,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
           ? plainTextToHtml(textData.replace(/\r?\n/g, ' '))
           : plainTextToHtml(textData);
         document.execCommand('insertHTML', false, cleaned);
-        emitNormalizedChange();
+        emitNormalizedChange(true);
       }
     };
 

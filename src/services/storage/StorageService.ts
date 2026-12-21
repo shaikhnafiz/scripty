@@ -12,9 +12,28 @@ class StorageService {
   private idb = new IndexedDbAdapter();
   private fs = new FileSystemAdapter();
   private backupTimer: ReturnType<typeof setTimeout> | null = null;
+  private writeChain: Promise<void> = Promise.resolve();
   private mediaUrlCache = new Map<string, string>();
   private docxCache = new Map<string, Blob>();
   private onBackupComplete?: (timestamp: string) => void;
+  private onRecoveryNotice?: (message: string) => void;
+
+  setOnRecoveryNotice(cb: (message: string) => void): void {
+    this.onRecoveryNotice = cb;
+  }
+
+  private emitRecoveryIfAny(): void {
+    const note = this.fs.consumeRecoveryNotice() || this.idb.consumeRecoveryNotice();
+    if (note && this.onRecoveryNotice) {
+      this.onRecoveryNotice(note);
+    }
+  }
+
+  private enqueueWrite(task: () => Promise<void>): Promise<void> {
+    const run = this.writeChain.then(task, task);
+    this.writeChain = run.catch(() => {});
+    return run;
+  }
 
   async init(): Promise<void> {
     await this.idb.init();
@@ -58,53 +77,65 @@ class StorageService {
   async loadIndex(): Promise<WorkspaceIndex | null> {
     if (this.fs.hasMainFolder) {
       const fromFs = await this.fs.loadIndex();
+      this.emitRecoveryIfAny();
       if (fromFs) {
         await this.idb.saveIndex(fromFs);
         return fromFs;
       }
     }
-    return this.idb.loadIndex();
+    const fromIdb = await this.idb.loadIndex();
+    this.emitRecoveryIfAny();
+    return fromIdb;
   }
 
   async saveIndex(index: WorkspaceIndex, debounceMs = 1200): Promise<void> {
-    await this.idb.saveIndex(index);
-    if (this.fs.hasMainFolder) {
-      await this.fs.saveIndex(index);
-    }
+    await this.enqueueWrite(async () => {
+      await this.idb.saveIndex(index);
+      if (this.fs.hasMainFolder) {
+        await this.fs.saveIndex(index);
+      }
+    });
     this.scheduleBackup(debounceMs);
   }
 
   async loadScript(scriptId: string): Promise<ScriptDocument | null> {
     if (this.fs.hasMainFolder) {
       const fromFs = await this.fs.loadScript(scriptId);
+      this.emitRecoveryIfAny();
       if (fromFs) {
         await this.idb.saveScript(fromFs);
         return fromFs;
       }
     }
-    return this.idb.loadScript(scriptId);
+    const fromIdb = await this.idb.loadScript(scriptId);
+    this.emitRecoveryIfAny();
+    return fromIdb;
   }
 
   async saveScript(doc: ScriptDocument, docxBlob?: Blob, debounceMs = 1200): Promise<void> {
     if (docxBlob) {
       this.docxCache.set(doc.metadata.id, docxBlob);
     }
-    await this.idb.saveScript(doc, docxBlob);
-    if (this.fs.hasMainFolder) {
-      await this.fs.saveScript(doc, docxBlob);
-    }
+    await this.enqueueWrite(async () => {
+      await this.idb.saveScript(doc, docxBlob);
+      if (this.fs.hasMainFolder) {
+        await this.fs.saveScript(doc, docxBlob);
+      }
+    });
     this.scheduleBackup(debounceMs);
   }
 
   async deleteScript(scriptId: string, docxFileName?: string): Promise<void> {
     this.docxCache.delete(scriptId);
-    await this.idb.deleteScript(scriptId, docxFileName);
-    if (this.fs.hasMainFolder) {
-      await this.fs.deleteScript(scriptId, docxFileName);
-    }
-    if (this.fs.hasBackupFolder) {
-      await this.fs.purgeFromBackup(scriptId, docxFileName);
-    }
+    await this.enqueueWrite(async () => {
+      await this.idb.deleteScript(scriptId, docxFileName);
+      if (this.fs.hasMainFolder) {
+        await this.fs.deleteScript(scriptId, docxFileName);
+      }
+      if (this.fs.hasBackupFolder) {
+        await this.fs.purgeFromBackup(scriptId, docxFileName);
+      }
+    });
     this.scheduleBackup(400);
   }
 
@@ -126,19 +157,24 @@ class StorageService {
   async loadTemplates(): Promise<ScriptTemplate[] | null> {
     if (this.fs.hasMainFolder) {
       const fromFs = await this.fs.loadTemplates();
+      this.emitRecoveryIfAny();
       if (fromFs) {
         await this.idb.saveTemplates(fromFs);
         return fromFs;
       }
     }
-    return this.idb.loadTemplates();
+    const fromIdb = await this.idb.loadTemplates();
+    this.emitRecoveryIfAny();
+    return fromIdb;
   }
 
   async saveTemplates(templates: ScriptTemplate[], debounceMs = 1200): Promise<void> {
-    await this.idb.saveTemplates(templates);
-    if (this.fs.hasMainFolder) {
-      await this.fs.saveTemplates(templates);
-    }
+    await this.enqueueWrite(async () => {
+      await this.idb.saveTemplates(templates);
+      if (this.fs.hasMainFolder) {
+        await this.fs.saveTemplates(templates);
+      }
+    });
     this.scheduleBackup(debounceMs);
   }
 

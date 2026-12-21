@@ -8,6 +8,7 @@ interface WriterSpotlightOverlayProps {
   intensity: SpotlightIntensity;
   carriageRail: boolean;
   lampEnabled?: boolean;
+  hasTextSelection?: boolean;
   suppressShadow?: boolean;
 }
 
@@ -169,7 +170,9 @@ function extractPrecedingText(hostEl: HTMLElement, range: Range): string {
       } else if (node.nodeType === Node.ELEMENT_NODE) {
         const el = node as HTMLElement;
         if (el.tagName === 'BR') {
-          out += '\n';
+          if (!el.hasAttribute('data-caret-sentinel')) {
+            out += '\n';
+          }
           return;
         }
         const isBlock = el.tagName === 'DIV' || el.tagName === 'P';
@@ -266,6 +269,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   intensity,
   carriageRail,
   lampEnabled = true,
+  hasTextSelection = false,
   suppressShadow = false,
 }) => {
   // Active whenever Night/Day mode is on OR when Typewriter Slider is enabled in Standard mode
@@ -282,8 +286,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   const strikePinRef = useRef<HTMLDivElement>(null);
 
   const [hasActiveCaret, setHasActiveCaret] = useState(false);
-  const isLampBeamActive = isLampEnabled && isSliderVisible && hasActiveCaret;
-  const isKnobLedActive = isLampEnabled && isSliderVisible && hasActiveCaret;
+  const [domHasSelection, setDomHasSelection] = useState(false);
+  const selectionSuppressed = Boolean(hasTextSelection || domHasSelection);
+  const isSliderActuallyVisible = isSliderVisible && hasActiveCaret && !selectionSuppressed;
+  const isLampBeamActive = isLampEnabled && isSliderActuallyVisible;
+  const isKnobLedActive = isLampEnabled && isSliderActuallyVisible;
   const [lampKeepMounted, setLampKeepMounted] = useState(false);
   const [lampBeamVisible, setLampBeamVisible] = useState(false);
   const shouldRenderLamp = isLampBeamActive || lampKeepMounted;
@@ -389,7 +396,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (paper) {
         paper.style.setProperty('--lamp-x', `${snappedX}px`);
         paper.style.setProperty('--lamp-y', `${lampOriginY}px`);
-        if (carriageRail && hasActiveCaret) {
+        if (carriageRail && hasActiveCaret && !selectionSuppressed) {
           const contentEl = paper.querySelector<HTMLElement>('[data-writer-content="true"]');
           const contentOffset = contentEl
             ? contentEl.getBoundingClientRect().top - paper.getBoundingClientRect().top
@@ -514,8 +521,23 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const activeEl = document.activeElement;
       if (!isEditableInPaper(activeEl, paper)) {
         setHasActiveCaret(false);
+        setDomHasSelection(false);
         return;
       }
+
+      const nativeSelected =
+        (activeEl instanceof HTMLTextAreaElement || activeEl instanceof HTMLInputElement) &&
+        (activeEl.selectionStart ?? 0) !== (activeEl.selectionEnd ?? 0);
+      const liveSel = window.getSelection();
+      const rangeSelected = Boolean(
+        liveSel &&
+          liveSel.rangeCount > 0 &&
+          !liveSel.isCollapsed &&
+          paper.contains(liveSel.getRangeAt(0).commonAncestorContainer) &&
+          liveSel.toString().length > 0
+      );
+      setDomHasSelection(nativeSelected || rangeSelected);
+
       const paperRect = paper.getBoundingClientRect();
       if (paperRect.width === 0 || paperRect.height === 0) return;
 
@@ -568,6 +590,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             collapsed.collapse(true);
             let caretRect = collapsed.getBoundingClientRect();
 
+            // Chrome often returns degenerate/line-1 rects when collapsed inside an element right on/after a <br>;
+            // force mirror-span measurement in that case so new soft-broken lines resolve accurately.
+            const prevChildBeforeCaret =
+              range.startContainer.nodeType === Node.ELEMENT_NODE && range.startOffset > 0
+                ? range.startContainer.childNodes[range.startOffset - 1]
+                : null;
+            const collapsedAtLineBreakBoundary =
+              prevChildBeforeCaret instanceof HTMLElement && prevChildBeforeCaret.tagName === 'BR';
+
             if (caretRect.height === 0 || (caretRect.left === 0 && caretRect.top === 0)) {
               const clientRects = collapsed.getClientRects();
               if (clientRects.length > 0 && clientRects[0].height > 0) {
@@ -584,6 +615,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 caretRect.bottom <= hostRect.bottom + 8);
 
             if (
+              !collapsedAtLineBreakBoundary &&
               caretRect.height > 0 &&
               (caretRect.left !== 0 || caretRect.top !== 0) &&
               rectInsideHost
@@ -812,6 +844,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     halfFanW,
     hasActiveCaret,
     paperRef,
+    selectionSuppressed,
   ]);
 
   // Smoothly fade in when caret & slider are active, then fade out and unmount when idle
@@ -834,11 +867,13 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   }, [isLampBeamActive]);
 
   useEffect(() => {
-    if (!active || !carriageRail || !hasActiveCaret) {
-      springRef.current.initialized = false;
+    if (!active || !carriageRail || !hasActiveCaret || selectionSuppressed) {
+      if (!hasActiveCaret) {
+        springRef.current.initialized = false;
+      }
       paperRef.current?.style.removeProperty('--writer-active-bottom-y');
     }
-  }, [active, carriageRail, hasActiveCaret, paperRef]);
+  }, [active, carriageRail, hasActiveCaret, paperRef, selectionSuppressed]);
 
   useEffect(() => {
     if (!shouldRenderLamp) {
@@ -857,17 +892,17 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Soft Seam-Free Torch Warmth Around Active Line & Knob (z-0, unmounts cleanly when idle) */}
+      {/* 1. Soft Seam-Free Torch Warmth Around Active Line & Knob (z-0, unmounts cleanly when idle or selecting) */}
       {isNight && shouldRenderLamp && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg transition-opacity duration-200 ${
+          className={`pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg transition-opacity duration-200 motion-reduce:transition-none ${
             lampBeamVisible ? 'opacity-100' : 'opacity-0'
           }`}
         >
           <div
             ref={fanBeamRef}
-            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-200"
+            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-200 motion-reduce:transition-none"
             style={{
               width: `${cfg.fanWidth}px`,
               height: `${cfg.fanHeight}px`,
@@ -946,12 +981,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         </>
       )}
 
-      {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Stem (z-20, pointer-events: none) */}
+      {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Stem (z-20, fades out cleanly while selecting text) */}
       {carriageRail && (
         <div
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute inset-0 z-20 overflow-hidden sq-lg transition-opacity duration-200 ${
-            hasActiveCaret ? 'opacity-100' : 'opacity-0'
+          className={`pointer-events-none select-none absolute inset-0 z-20 overflow-hidden sq-lg transition-opacity duration-200 motion-reduce:transition-none ${
+            isSliderActuallyVisible ? 'opacity-100' : 'opacity-0'
           }`}
         >
           {/* Scoped Thin Cylindrical Mechanical Rod (5px) */}

@@ -1,5 +1,10 @@
 import type { ScriptDocument, ScriptTemplate, WorkspaceIndex } from '../../types/scripty';
 import type { FolderConnectionStatus, StorageAdapter } from './StorageAdapter';
+import {
+  isValidScriptDocument,
+  isValidTemplatesList,
+  isValidWorkspaceIndex,
+} from './jsonValidation';
 
 async function getSubDir(
   root: FileSystemDirectoryHandle,
@@ -37,11 +42,99 @@ async function readFileFromDir(
   }
 }
 
+async function tryReadValidatedJson<T>(
+  dir: FileSystemDirectoryHandle,
+  fileName: string,
+  validator: (v: unknown) => v is T
+): Promise<{ status: 'valid'; data: T; rawText: string } | { status: 'missing' } | { status: 'corrupt' }> {
+  const file = await readFileFromDir(dir, fileName);
+  if (!file) return { status: 'missing' };
+  try {
+    const rawText = await file.text();
+    if (!rawText.trim()) return { status: 'corrupt' };
+    const parsed: unknown = JSON.parse(rawText);
+    if (!validator(parsed)) return { status: 'corrupt' };
+    return { status: 'valid', data: parsed, rawText };
+  } catch {
+    return { status: 'corrupt' };
+  }
+}
+
+/**
+ * Crash-safe JSON write:
+ * 1. Stages serialized JSON into `<file>.tmp`
+ * 2. Preserves previous valid `<file>` into `<file>.bak` before replacing primary
+ * 3. Commits `<file>` cleanly and removes `<file>.tmp`
+ */
+async function writeJsonSafely<T>(
+  dir: FileSystemDirectoryHandle,
+  fileName: string,
+  payload: T,
+  validator: (v: unknown) => v is T
+): Promise<void> {
+  const serialized = JSON.stringify(payload, null, 2);
+  const parsed: unknown = JSON.parse(serialized);
+  if (!validator(parsed)) {
+    throw new Error(`Invalid JSON schema for ${fileName}`);
+  }
+
+  // Stage payload to temp file first to confirm write health before touching primary
+  await writeFileToDir(dir, `${fileName}.tmp`, serialized);
+
+  // Back up existing valid primary JSON before overwriting it
+  const prev = await tryReadValidatedJson(dir, fileName, validator);
+  if (prev.status === 'valid') {
+    await writeFileToDir(dir, `${fileName}.bak`, prev.rawText);
+  }
+
+  await writeFileToDir(dir, fileName, serialized);
+
+  try {
+    await dir.removeEntry(`${fileName}.tmp`);
+  } catch {
+    // Best-effort temp cleanup
+  }
+}
+
+async function readJsonWithRecovery<T>(
+  dir: FileSystemDirectoryHandle,
+  fileName: string,
+  validator: (v: unknown) => v is T,
+  onRecovered?: (fromFile: string) => void
+): Promise<T | null> {
+  const primary = await tryReadValidatedJson(dir, fileName, validator);
+  if (primary.status === 'valid') return primary.data;
+
+  // Recover from last-known-good .bak first, then staged .tmp
+  for (const fallbackName of [`${fileName}.bak`, `${fileName}.tmp`]) {
+    const candidate = await tryReadValidatedJson(dir, fallbackName, validator);
+    if (candidate.status === 'valid') {
+      try {
+        await writeFileToDir(dir, fileName, candidate.rawText);
+      } catch {
+        // Non-fatal if primary repair fails
+      }
+      if (primary.status === 'corrupt') {
+        onRecovered?.(fallbackName);
+      }
+      return candidate.data;
+    }
+  }
+  return null;
+}
+
 export class FileSystemAdapter implements StorageAdapter {
   readonly mode = 'fs-access' as const;
   private mainHandle: FileSystemDirectoryHandle | null = null;
   private backupHandle: FileSystemDirectoryHandle | null = null;
   private lastBackupAt?: string;
+  private recoveredNotice: string | null = null;
+
+  consumeRecoveryNotice(): string | null {
+    const note = this.recoveredNotice;
+    this.recoveredNotice = null;
+    return note;
+  }
 
   async init(): Promise<void> {
     // Directory handles require user gesture on first session or permission re-grant.
@@ -87,23 +180,33 @@ export class FileSystemAdapter implements StorageAdapter {
 
   async loadIndex(): Promise<WorkspaceIndex | null> {
     if (!this.mainHandle) return null;
-    const file = await readFileFromDir(this.mainHandle, 'scripty-index.json');
-    if (!file) return null;
-    return JSON.parse(await file.text()) as WorkspaceIndex;
+    return readJsonWithRecovery(
+      this.mainHandle,
+      'scripty-index.json',
+      isValidWorkspaceIndex,
+      () => {
+        this.recoveredNotice = 'Recovered corrupted scripty-index.json from local backup.';
+      }
+    );
   }
 
   async saveIndex(index: WorkspaceIndex): Promise<void> {
     if (!this.mainHandle) return;
-    await writeFileToDir(this.mainHandle, 'scripty-index.json', JSON.stringify(index, null, 2));
+    await writeJsonSafely(this.mainHandle, 'scripty-index.json', index, isValidWorkspaceIndex);
   }
 
   async loadScript(scriptId: string): Promise<ScriptDocument | null> {
     if (!this.mainHandle) return null;
     try {
       const scriptsDir = await getSubDir(this.mainHandle, ['scripts'], false);
-      const file = await readFileFromDir(scriptsDir, `${scriptId}.json`);
-      if (!file) return null;
-      return JSON.parse(await file.text()) as ScriptDocument;
+      return await readJsonWithRecovery(
+        scriptsDir,
+        `${scriptId}.json`,
+        isValidScriptDocument,
+        () => {
+          this.recoveredNotice = `Recovered corrupted script (${scriptId}) from .bak backup.`;
+        }
+      );
     } catch {
       return null;
     }
@@ -112,7 +215,12 @@ export class FileSystemAdapter implements StorageAdapter {
   async saveScript(doc: ScriptDocument, docxBlob?: Blob): Promise<void> {
     if (!this.mainHandle) return;
     const scriptsDir = await getSubDir(this.mainHandle, ['scripts'], true);
-    await writeFileToDir(scriptsDir, `${doc.metadata.id}.json`, JSON.stringify(doc, null, 2));
+    await writeJsonSafely(
+      scriptsDir,
+      `${doc.metadata.id}.json`,
+      doc,
+      isValidScriptDocument
+    );
     if (docxBlob) {
       const docxName = doc.metadata.docxFileName || `${doc.metadata.id}.docx`;
       await writeFileToDir(scriptsDir, docxName, docxBlob);
@@ -123,14 +231,14 @@ export class FileSystemAdapter implements StorageAdapter {
     if (!this.mainHandle) return;
     try {
       const scriptsDir = await getSubDir(this.mainHandle, ['scripts'], false);
-      try {
-        await scriptsDir.removeEntry(`${scriptId}.json`);
-      } catch {
-        // Ignore if absent
-      }
-      if (docxFileName) {
+      for (const target of [
+        `${scriptId}.json`,
+        `${scriptId}.json.bak`,
+        `${scriptId}.json.tmp`,
+        docxFileName,
+      ].filter(Boolean) as string[]) {
         try {
-          await scriptsDir.removeEntry(docxFileName);
+          await scriptsDir.removeEntry(target);
         } catch {
           // Ignore if absent
         }
@@ -144,9 +252,14 @@ export class FileSystemAdapter implements StorageAdapter {
     if (!this.mainHandle) return null;
     try {
       const tplDir = await getSubDir(this.mainHandle, ['templates'], false);
-      const file = await readFileFromDir(tplDir, 'templates.json');
-      if (!file) return null;
-      return JSON.parse(await file.text()) as ScriptTemplate[];
+      return await readJsonWithRecovery(
+        tplDir,
+        'templates.json',
+        isValidTemplatesList,
+        () => {
+          this.recoveredNotice = 'Recovered corrupted templates.json from .bak backup.';
+        }
+      );
     } catch {
       return null;
     }
@@ -155,7 +268,7 @@ export class FileSystemAdapter implements StorageAdapter {
   async saveTemplates(templates: ScriptTemplate[]): Promise<void> {
     if (!this.mainHandle) return;
     const tplDir = await getSubDir(this.mainHandle, ['templates'], true);
-    await writeFileToDir(tplDir, 'templates.json', JSON.stringify(templates, null, 2));
+    await writeJsonSafely(tplDir, 'templates.json', templates, isValidTemplatesList);
   }
 
   async saveMedia(mediaId: string, blob: Blob, relativePath: string): Promise<void> {

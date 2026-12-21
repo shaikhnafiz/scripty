@@ -55,13 +55,20 @@ export function App() {
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
   const [activeScript, setActiveScript] = useState<ScriptDocument | null>(null);
   const [writerMode, setWriterMode] = useState<WriterMode>('off');
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [archivePendingScript, setArchivePendingScript] = useState<ScriptMetadata | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState<string | null>(null);
   const [folderStatus, setFolderStatus] = useState<FolderConnectionStatus>(
     storageService.getStatus()
   );
 
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveMaxWaitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const docxSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDocRef = useRef<ScriptDocument | null>(null);
+  const pendingIndexRef = useRef<WorkspaceIndex | null>(null);
+  const saveInFlightRef = useRef<Promise<void> | null>(null);
+  const saveEpochRef = useRef(0);
   const indexRef = useRef<WorkspaceIndex | null>(null);
 
   useEffect(() => {
@@ -183,6 +190,10 @@ export function App() {
         setFolderStatus(storageService.getStatus());
       });
 
+      storageService.setOnRecoveryNotice((message) => {
+        setRecoveryNotice(message);
+      });
+
       if (mounted) {
         setIndex(loadedIndex);
         setTemplates(loadedTemplates);
@@ -280,6 +291,7 @@ export function App() {
   };
 
   const handleOpenScript = async (scriptId: string) => {
+    await flushPendingSave();
     let doc = await storageService.loadScript(scriptId);
     if (!doc && index) {
       const meta = index.scripts.find((s) => s.id === scriptId);
@@ -475,6 +487,136 @@ export function App() {
     }
   };
 
+  const scheduleDocxSync = useCallback((docSnapshot: ScriptDocument, idxSnapshot: WorkspaceIndex) => {
+    if (docxSyncTimerRef.current) clearTimeout(docxSyncTimerRef.current);
+    docxSyncTimerRef.current = setTimeout(() => {
+      docxSyncTimerRef.current = null;
+      void (async () => {
+        try {
+          const spaceMode =
+            idxSnapshot.spaces.find((sp) => sp.id === docSnapshot.metadata.spaceId)
+              ?.displayMode || idxSnapshot.settings.defaultDisplayMode;
+          const docxBlob = await generateDocxBlob(
+            docSnapshot,
+            idxSnapshot.settings.englishFont,
+            spaceMode
+          );
+          await storageService.saveScript(
+            docSnapshot,
+            docxBlob,
+            idxSnapshot.settings.backupDebounceMs
+          );
+        } catch (err) {
+          console.error('Background DOCX sync warning:', err);
+        }
+      })();
+    }, 1800);
+  }, []);
+
+  const flushPendingSave = useCallback(async () => {
+    if (saveDebounceRef.current) {
+      clearTimeout(saveDebounceRef.current);
+      saveDebounceRef.current = null;
+    }
+    if (saveMaxWaitRef.current) {
+      clearTimeout(saveMaxWaitRef.current);
+      saveMaxWaitRef.current = null;
+    }
+
+    if (saveInFlightRef.current) {
+      await saveInFlightRef.current;
+    }
+
+    if (!pendingDocRef.current && !pendingIndexRef.current) return;
+
+    const drain = (async () => {
+      let failed = false;
+      while (pendingDocRef.current || pendingIndexRef.current) {
+        const docSnapshot = pendingDocRef.current;
+        const idxSnapshot = pendingIndexRef.current;
+        const batchEpoch = saveEpochRef.current;
+        pendingDocRef.current = null;
+        pendingIndexRef.current = null;
+
+        try {
+          if (idxSnapshot) {
+            await storageService.saveIndex(
+              idxSnapshot,
+              idxSnapshot.settings.backupDebounceMs
+            );
+          }
+          if (docSnapshot) {
+            await storageService.saveScript(
+              docSnapshot,
+              undefined,
+              idxSnapshot?.settings.backupDebounceMs
+            );
+            if (idxSnapshot) {
+              scheduleDocxSync(docSnapshot, idxSnapshot);
+            }
+          }
+          if (
+            saveEpochRef.current === batchEpoch &&
+            !pendingDocRef.current &&
+            !pendingIndexRef.current
+          ) {
+            setSaveStatus('saved');
+          }
+        } catch (err) {
+          console.error('Failed to persist local script JSON:', err);
+          if (docSnapshot && !pendingDocRef.current) {
+            pendingDocRef.current = docSnapshot;
+          }
+          if (idxSnapshot && !pendingIndexRef.current) {
+            pendingIndexRef.current = idxSnapshot;
+          }
+          failed = true;
+          setSaveStatus('error');
+          break;
+        }
+      }
+      if (!failed && !pendingDocRef.current && !pendingIndexRef.current) {
+        setSaveStatus('saved');
+      }
+    })();
+
+    saveInFlightRef.current = drain;
+    try {
+      await drain;
+    } finally {
+      if (saveInFlightRef.current === drain) {
+        saveInFlightRef.current = null;
+      }
+    }
+  }, [scheduleDocxSync]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushPendingSave();
+      }
+    };
+    const handlePageHide = () => {
+      void flushPendingSave();
+    };
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (pendingDocRef.current || pendingIndexRef.current || saveInFlightRef.current) {
+        void flushPendingSave();
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [flushPendingSave]);
+
   const handleEditorChange = (updatedDoc: ScriptDocument) => {
     const normalizedBlocks = ensureTrailingParagraph(updatedDoc.blocks);
     const docToSave: ScriptDocument =
@@ -484,35 +626,35 @@ export function App() {
 
     setActiveScript(docToSave);
     setSaveStatus('saving');
-    if (!index) return;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
 
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      scripts: index.scripts.map((s) =>
+      ...currentIndex,
+      scripts: currentIndex.scripts.map((s) =>
         s.id === docToSave.metadata.id ? docToSave.metadata : s
       ),
       updatedAt: new Date().toISOString(),
     };
+    indexRef.current = nextIndex;
     setIndex(nextIndex);
 
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(async () => {
-      const spaceMode =
-        nextIndex.spaces.find((sp) => sp.id === docToSave.metadata.spaceId)?.displayMode ||
-        nextIndex.settings.defaultDisplayMode;
-      const docxBlob = await generateDocxBlob(
-        docToSave,
-        index.settings.englishFont,
-        spaceMode
-      );
-      await storageService.saveIndex(nextIndex, nextIndex.settings.backupDebounceMs);
-      await storageService.saveScript(
-        docToSave,
-        docxBlob,
-        nextIndex.settings.backupDebounceMs
-      );
-      setSaveStatus('saved');
-    }, 450);
+    saveEpochRef.current += 1;
+    pendingDocRef.current = docToSave;
+    pendingIndexRef.current = nextIndex;
+
+    if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
+    saveDebounceRef.current = setTimeout(() => {
+      saveDebounceRef.current = null;
+      void flushPendingSave();
+    }, 250);
+
+    if (!saveMaxWaitRef.current) {
+      saveMaxWaitRef.current = setTimeout(() => {
+        saveMaxWaitRef.current = null;
+        void flushPendingSave();
+      }, 1500);
+    }
   };
 
   const handleSaveTemplate = (
@@ -624,20 +766,24 @@ export function App() {
         archivedCount={archivedScripts.length}
         writerDimmed={isNightWriterShell}
         onSelectDashboard={() => {
+          void flushPendingSave();
           setWriterMode('off');
           setActiveView('dashboard');
         }}
         onSelectSpace={(spaceId) => {
+          void flushPendingSave();
           setWriterMode('off');
           setActiveSpaceId(spaceId);
           setActiveView('space');
         }}
         onCreateSpace={handleCreateSpace}
         onSelectArchive={() => {
+          void flushPendingSave();
           setWriterMode('off');
           setActiveView('archive');
         }}
         onSelectSettings={() => {
+          void flushPendingSave();
           setWriterMode('off');
           setActiveView('settings');
         }}
@@ -695,6 +841,7 @@ export function App() {
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
             saveStatus={saveStatus}
+            onFlushSave={() => void flushPendingSave()}
             onToggleWritingEffects={() =>
               handleUpdateSettings({
                 ...index.settings,
@@ -716,6 +863,7 @@ export function App() {
             }
             onChange={handleEditorChange}
             onBack={() => {
+              void flushPendingSave();
               setWriterMode('off');
               setActiveView('space');
             }}
@@ -750,6 +898,22 @@ export function App() {
           />
         )}
       </main>
+
+      {recoveryNotice && (
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 z-50 max-w-sm apple-popover border border-[#800020]/25 bg-[#FFF9F2] px-4 py-3 shadow-lg flex items-start justify-between gap-3"
+        >
+          <div className="text-[14px] text-[#241B16]">{recoveryNotice}</div>
+          <button
+            type="button"
+            onClick={() => setRecoveryNotice(null)}
+            className="text-[14px] font-semibold text-[#800020] hover:text-[#D45060] shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {archivePendingScript && (
         <ArchiveConfirmModal

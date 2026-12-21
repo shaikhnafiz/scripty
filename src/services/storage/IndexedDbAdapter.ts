@@ -1,5 +1,10 @@
 import type { ScriptDocument, ScriptTemplate, WorkspaceIndex } from '../../types/scripty';
 import type { FolderConnectionStatus, StorageAdapter } from './StorageAdapter';
+import {
+  isValidScriptDocument,
+  isValidTemplatesList,
+  isValidWorkspaceIndex,
+} from './jsonValidation';
 
 const DB_NAME = 'scripty_local_db';
 const DB_VERSION = 1;
@@ -83,36 +88,124 @@ export class IndexedDbAdapter implements StorageAdapter {
     });
   }
 
+  private recoveredNotice: string | null = null;
+
+  consumeRecoveryNotice(): string | null {
+    const note = this.recoveredNotice;
+    this.recoveredNotice = null;
+    return note;
+  }
+
+  private async putMany(
+    entries: { storeName: string; key: string; value: unknown }[]
+  ): Promise<void> {
+    await this.init();
+    const storeNames = Array.from(new Set(entries.map((e) => e.storeName)));
+    return new Promise((resolve, reject) => {
+      const tx = this.db!.transaction(storeNames, 'readwrite');
+      for (const entry of entries) {
+        tx.objectStore(entry.storeName).put(entry.value, entry.key);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
   async loadIndex(): Promise<WorkspaceIndex | null> {
-    return this.get<WorkspaceIndex>(STORES.KV, 'workspace_index');
+    const primary = await this.get<unknown>(STORES.KV, 'workspace_index');
+    if (isValidWorkspaceIndex(primary)) return primary;
+
+    const bak = await this.get<unknown>(STORES.KV, 'workspace_index_bak');
+    if (isValidWorkspaceIndex(bak)) {
+      if (primary !== null) {
+        this.recoveredNotice = 'Recovered workspace index from last-known-good backup.';
+      }
+      await this.put(STORES.KV, 'workspace_index', bak);
+      return bak;
+    }
+    return null;
   }
 
   async saveIndex(index: WorkspaceIndex): Promise<void> {
-    await this.put(STORES.KV, 'workspace_index', index);
+    if (!isValidWorkspaceIndex(index)) {
+      throw new Error('Refusing to persist invalid workspace index');
+    }
+    const existing = await this.get<unknown>(STORES.KV, 'workspace_index');
+    const ops: { storeName: string; key: string; value: unknown }[] = [
+      { storeName: STORES.KV, key: 'workspace_index', value: index },
+    ];
+    if (isValidWorkspaceIndex(existing)) {
+      ops.push({ storeName: STORES.KV, key: 'workspace_index_bak', value: existing });
+    }
+    await this.putMany(ops);
   }
 
   async loadScript(scriptId: string): Promise<ScriptDocument | null> {
-    return this.get<ScriptDocument>(STORES.SCRIPTS, scriptId);
+    const primary = await this.get<unknown>(STORES.SCRIPTS, scriptId);
+    if (isValidScriptDocument(primary)) return primary;
+
+    const bak = await this.get<unknown>(STORES.KV, `script_bak:${scriptId}`);
+    if (isValidScriptDocument(bak)) {
+      if (primary !== null) {
+        this.recoveredNotice = `Recovered "${bak.metadata.title || 'Untitled Script'}" from local backup.`;
+      }
+      await this.put(STORES.SCRIPTS, scriptId, bak);
+      return bak;
+    }
+    return null;
   }
 
   async saveScript(doc: ScriptDocument, docxBlob?: Blob): Promise<void> {
-    await this.put(STORES.SCRIPTS, doc.metadata.id, doc);
-    if (docxBlob) {
-      await this.put(STORES.DOCX, doc.metadata.id, docxBlob);
+    if (!isValidScriptDocument(doc)) {
+      throw new Error('Refusing to persist invalid script document');
     }
+    const existing = await this.get<unknown>(STORES.SCRIPTS, doc.metadata.id);
+    const ops: { storeName: string; key: string; value: unknown }[] = [
+      { storeName: STORES.SCRIPTS, key: doc.metadata.id, value: doc },
+    ];
+    if (isValidScriptDocument(existing)) {
+      ops.push({ storeName: STORES.KV, key: `script_bak:${doc.metadata.id}`, value: existing });
+    }
+    if (docxBlob) {
+      ops.push({ storeName: STORES.DOCX, key: doc.metadata.id, value: docxBlob });
+    }
+    await this.putMany(ops);
   }
 
   async deleteScript(scriptId: string, _docxFileName?: string): Promise<void> {
     await this.del(STORES.SCRIPTS, scriptId);
+    await this.del(STORES.KV, `script_bak:${scriptId}`);
     await this.del(STORES.DOCX, scriptId);
   }
 
   async loadTemplates(): Promise<ScriptTemplate[] | null> {
-    return this.get<ScriptTemplate[]>(STORES.KV, 'templates');
+    const primary = await this.get<unknown>(STORES.KV, 'templates');
+    if (isValidTemplatesList(primary)) return primary;
+
+    const bak = await this.get<unknown>(STORES.KV, 'templates_bak');
+    if (isValidTemplatesList(bak)) {
+      if (primary !== null) {
+        this.recoveredNotice = 'Recovered templates from last-known-good backup.';
+      }
+      await this.put(STORES.KV, 'templates', bak);
+      return bak;
+    }
+    return null;
   }
 
   async saveTemplates(templates: ScriptTemplate[]): Promise<void> {
-    await this.put(STORES.KV, 'templates', templates);
+    if (!isValidTemplatesList(templates)) {
+      throw new Error('Refusing to persist invalid templates list');
+    }
+    const existing = await this.get<unknown>(STORES.KV, 'templates');
+    const ops: { storeName: string; key: string; value: unknown }[] = [
+      { storeName: STORES.KV, key: 'templates', value: templates },
+    ];
+    if (isValidTemplatesList(existing)) {
+      ops.push({ storeName: STORES.KV, key: 'templates_bak', value: existing });
+    }
+    await this.putMany(ops);
   }
 
   async saveMedia(mediaId: string, blob: Blob, _relativePath: string): Promise<void> {

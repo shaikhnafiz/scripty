@@ -119,7 +119,8 @@ interface ScriptEditorProps {
   inspectorPinned?: boolean;
   writerMode?: WriterMode;
   writerModePrefs?: WriterModePrefs;
-  saveStatus?: 'idle' | 'saving' | 'saved';
+  saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
+  onFlushSave?: () => void;
   onToggleWritingEffects: () => void;
   onToggleInspectorPin?: () => void;
   onChangeWriterMode?: (next: WriterMode) => void;
@@ -255,6 +256,20 @@ function TactileSwitch({ checked }: { checked: boolean }) {
   );
 }
 
+const MAX_HISTORY = 100;
+
+interface DocHistorySnapshot {
+  title: string;
+  blocks: ScriptBlock[];
+}
+
+function deepCloneSnapshot(snapshot: DocHistorySnapshot): DocHistorySnapshot {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(snapshot);
+  }
+  return JSON.parse(JSON.stringify(snapshot)) as DocHistorySnapshot;
+}
+
 export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   document: doc,
   templates,
@@ -273,6 +288,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     lampEnabled: true,
   },
   saveStatus = 'saved',
+  onFlushSave,
   onToggleWritingEffects,
   onToggleInspectorPin,
   onChangeWriterMode,
@@ -335,19 +351,29 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [bubbleLinkTrigger, setBubbleLinkTrigger] = useState(0);
   const [copiedCodeBlockId, setCopiedCodeBlockId] = useState<string | null>(null);
 
-  // Undo / Redo History Stack
+  // Undo / Redo 3-Part Authoritative Document History Stack (past, present, future)
+  const isApplyingHistoryRef = useRef(false);
   const historyRef = useRef<{
     docId: string;
-    past: ScriptBlock[][];
-    future: ScriptBlock[][];
-    lastPushAt: number;
+    past: DocHistorySnapshot[];
+    present: DocHistorySnapshot;
+    future: DocHistorySnapshot[];
+    lastTypingAt: number;
+    lastBurstStartAt: number;
     lastStructureSig: string;
+    lastEditKey: string;
   }>({
     docId: doc.metadata.id,
     past: [],
+    present: deepCloneSnapshot({
+      title: doc.metadata.title,
+      blocks: ensureTrailingParagraph(doc.blocks),
+    }),
     future: [],
-    lastPushAt: 0,
-    lastStructureSig: '',
+    lastTypingAt: 0,
+    lastBurstStartAt: 0,
+    lastStructureSig: doc.blocks.map((b) => `${b.id}:${b.type}`).join('|'),
+    lastEditKey: '',
   });
   const [historyState, setHistoryState] = useState({
     docId: doc.metadata.id,
@@ -406,6 +432,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       const rich = richFieldRefs.current.get(blockId);
       if (rich) {
         rich.focusAt(caretOffset);
+        document.dispatchEvent(new Event('selectionchange'));
         return;
       }
       const el = blockInputRefs.current.get(blockId);
@@ -418,6 +445,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       if (typeof el.setSelectionRange === 'function') {
         el.setSelectionRange(pos, pos);
       }
+      document.dispatchEvent(new Event('selectionchange'));
     });
   }, []);
 
@@ -478,59 +506,100 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     });
   }, []);
 
-  const cloneBlocksSnapshot = (blocks: ScriptBlock[]): ScriptBlock[] =>
-    blocks.map((b) => ({
-      ...b,
-      tableData: b.tableData ? b.tableData.map((r) => [...r]) : undefined,
-      infoTable: b.infoTable
-        ? {
-            ...b.infoTable,
-            columns: b.infoTable.columns.map((c) => ({
-              ...c,
-              options: c.options ? [...c.options] : undefined,
-              optionColors: c.optionColors ? { ...c.optionColors } : undefined,
-            })),
-            values: { ...b.infoTable.values },
-          }
-        : undefined,
-    }));
+  const areBlocksEqual = (a: ScriptBlock[], b: ScriptBlock[]): boolean => {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i];
+      const y = b[i];
+      if (
+        x.id !== y.id ||
+        x.type !== y.type ||
+        x.content !== y.content ||
+        (x.htmlContent || '') !== (y.htmlContent || '') ||
+        x.textAlign !== y.textAlign ||
+        x.label !== y.label ||
+        x.checked !== y.checked ||
+        x.calloutIcon !== y.calloutIcon ||
+        x.codeLanguage !== y.codeLanguage ||
+        x.textColor !== y.textColor ||
+        x.highlightColor !== y.highlightColor ||
+        x.collapsed !== y.collapsed ||
+        x.imageId !== y.imageId ||
+        x.imageCaption !== y.imageCaption ||
+        x.audioId !== y.audioId ||
+        x.audioTitle !== y.audioTitle ||
+        x.videoUrl !== y.videoUrl ||
+        x.videoCaption !== y.videoCaption
+      ) {
+        return false;
+      }
+      if (x.tableData || y.tableData) {
+        if (JSON.stringify(x.tableData) !== JSON.stringify(y.tableData)) return false;
+      }
+    }
+    return true;
+  };
+
+  const breakHistoryBurst = useCallback(() => {
+    historyRef.current.lastEditKey = '';
+    historyRef.current.lastTypingAt = 0;
+  }, []);
 
   const updateDoc = useCallback(
     (
       nextBlocks: ScriptBlock[],
       metaPatch?: Partial<ScriptDocument['metadata']>,
-      options?: { skipHistory?: boolean; immediateHistory?: boolean }
+      options?: { skipHistory?: boolean; immediateHistory?: boolean; editKey?: string }
     ) => {
-      if (!options?.skipHistory) {
+      const normalizedBlocks = ensureTrailingParagraph(nextBlocks);
+      const nextTitle = metaPatch?.title !== undefined ? metaPatch.title : doc.metadata.title;
+
+      if (!options?.skipHistory && !isApplyingHistoryRef.current) {
         const h = historyRef.current;
         if (h.docId !== doc.metadata.id) {
           h.docId = doc.metadata.id;
           h.past = [];
+          h.present = deepCloneSnapshot({ title: doc.metadata.title, blocks: doc.blocks });
           h.future = [];
-          h.lastPushAt = 0;
+          h.lastTypingAt = 0;
+          h.lastBurstStartAt = 0;
           h.lastStructureSig = '';
+          h.lastEditKey = '';
         }
-        const now = Date.now();
-        const sig = nextBlocks.map((b) => `${b.id}:${b.type}`).join('|');
-        const currentSig = doc.blocks.map((b) => `${b.id}:${b.type}`).join('|');
-        const shouldCoalesce =
-          !options?.immediateHistory &&
-          sig === currentSig &&
-          sig === h.lastStructureSig &&
-          h.past.length > 0 &&
-          now - h.lastPushAt < 650;
 
-        if (!shouldCoalesce) {
-          h.past.push(cloneBlocksSnapshot(doc.blocks));
-          if (h.past.length > 80) h.past.shift();
-          h.lastPushAt = now;
+        const nextSnapshot = deepCloneSnapshot({ title: nextTitle, blocks: normalizedBlocks });
+        const blocksChanged = !areBlocksEqual(h.present.blocks, nextSnapshot.blocks);
+        const titleChanged = h.present.title !== nextSnapshot.title;
+
+        if (blocksChanged || titleChanged) {
+          const now = Date.now();
+          const sig = nextSnapshot.blocks.map((b) => `${b.id}:${b.type}`).join('|');
+          const prevSig = h.present.blocks.map((b) => `${b.id}:${b.type}`).join('|');
+          const editKey =
+            options?.editKey || (titleChanged && !blocksChanged ? 'title' : sig);
+          const shouldCoalesce =
+            !options?.immediateHistory &&
+            sig === prevSig &&
+            sig === h.lastStructureSig &&
+            editKey === h.lastEditKey &&
+            h.past.length > 0 &&
+            now - h.lastTypingAt < 500 &&
+            now - h.lastBurstStartAt < 1800;
+
+          if (!shouldCoalesce) {
+            h.past.push(deepCloneSnapshot(h.present));
+            if (h.past.length > MAX_HISTORY) h.past.shift();
+            h.lastBurstStartAt = now;
+          }
+          h.present = nextSnapshot;
+          h.lastTypingAt = now;
           h.lastStructureSig = sig;
+          h.lastEditKey = editKey;
+          h.future = [];
+          syncHistoryState();
         }
-        h.future = [];
-        syncHistoryState();
       }
 
-      const normalizedBlocks = ensureTrailingParagraph(nextBlocks);
       const metrics = computeScriptMetrics(normalizedBlocks);
       onChange({
         metadata: {
@@ -550,33 +619,92 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     [doc.blocks, doc.metadata, onChange, syncHistoryState]
   );
 
+  const findChangedBlockId = (prevBlocks: ScriptBlock[], nextBlocks: ScriptBlock[]) => {
+    for (let i = 0; i < nextBlocks.length; i++) {
+      const nb = nextBlocks[i];
+      const pb = prevBlocks.find((x) => x.id === nb.id);
+      if (
+        !pb ||
+        pb.content !== nb.content ||
+        (pb.htmlContent || '') !== (nb.htmlContent || '') ||
+        pb.type !== nb.type ||
+        pb.textAlign !== nb.textAlign ||
+        pb.textColor !== nb.textColor ||
+        pb.highlightColor !== nb.highlightColor
+      ) {
+        return nb.id;
+      }
+    }
+    return null;
+  };
+
   const handleUndo = useCallback(() => {
     const h = historyRef.current;
-    if (h.docId !== doc.metadata.id || h.past.length === 0) return;
-    const prevSnapshot = h.past.pop()!;
-    h.future.push(cloneBlocksSnapshot(doc.blocks));
-    h.lastPushAt = 0;
+    if (isApplyingHistoryRef.current || h.docId !== doc.metadata.id || h.past.length === 0) return;
+    isApplyingHistoryRef.current = true;
+    const prevSnapshot = deepCloneSnapshot(h.past.pop()!);
+    h.future.push(deepCloneSnapshot(h.present));
+    if (h.future.length > MAX_HISTORY) h.future.shift();
+    h.present = deepCloneSnapshot(prevSnapshot);
+    h.lastTypingAt = 0;
+    h.lastBurstStartAt = 0;
+    h.lastEditKey = '';
     syncHistoryState();
-    updateDoc(prevSnapshot, undefined, { skipHistory: true });
+    updateDoc(
+      prevSnapshot.blocks,
+      prevSnapshot.title !== doc.metadata.title ? { title: prevSnapshot.title } : undefined,
+      { skipHistory: true }
+    );
     setSelectionInfo(null);
-    const focusTarget =
-      prevSnapshot.find((b) => b.id === focusedBlockId) || prevSnapshot[0];
-    if (focusTarget) focusBlockAtEnd(focusTarget.id);
-  }, [doc.blocks, doc.metadata.id, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
+    const changedId = findChangedBlockId(doc.blocks, prevSnapshot.blocks);
+    const titleOnly = !changedId && prevSnapshot.title !== doc.metadata.title;
+    if (titleOnly) {
+      requestAnimationFrame(() => document.dispatchEvent(new Event('selectionchange')));
+    } else {
+      const focusTarget =
+        (changedId ? prevSnapshot.blocks.find((b) => b.id === changedId) : null) ||
+        prevSnapshot.blocks.find((b) => b.id === focusedBlockId) ||
+        prevSnapshot.blocks[0];
+      if (focusTarget) focusBlockAtEnd(focusTarget.id);
+    }
+    requestAnimationFrame(() => {
+      isApplyingHistoryRef.current = false;
+    });
+  }, [doc.blocks, doc.metadata.id, doc.metadata.title, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
 
   const handleRedo = useCallback(() => {
     const h = historyRef.current;
-    if (h.docId !== doc.metadata.id || h.future.length === 0) return;
-    const nextSnapshot = h.future.pop()!;
-    h.past.push(cloneBlocksSnapshot(doc.blocks));
-    h.lastPushAt = 0;
+    if (isApplyingHistoryRef.current || h.docId !== doc.metadata.id || h.future.length === 0) return;
+    isApplyingHistoryRef.current = true;
+    const nextSnapshot = deepCloneSnapshot(h.future.pop()!);
+    h.past.push(deepCloneSnapshot(h.present));
+    if (h.past.length > MAX_HISTORY) h.past.shift();
+    h.present = deepCloneSnapshot(nextSnapshot);
+    h.lastTypingAt = 0;
+    h.lastBurstStartAt = 0;
+    h.lastEditKey = '';
     syncHistoryState();
-    updateDoc(nextSnapshot, undefined, { skipHistory: true });
+    updateDoc(
+      nextSnapshot.blocks,
+      nextSnapshot.title !== doc.metadata.title ? { title: nextSnapshot.title } : undefined,
+      { skipHistory: true }
+    );
     setSelectionInfo(null);
-    const focusTarget =
-      nextSnapshot.find((b) => b.id === focusedBlockId) || nextSnapshot[0];
-    if (focusTarget) focusBlockAtEnd(focusTarget.id);
-  }, [doc.blocks, doc.metadata.id, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
+    const changedId = findChangedBlockId(doc.blocks, nextSnapshot.blocks);
+    const titleOnly = !changedId && nextSnapshot.title !== doc.metadata.title;
+    if (titleOnly) {
+      requestAnimationFrame(() => document.dispatchEvent(new Event('selectionchange')));
+    } else {
+      const focusTarget =
+        (changedId ? nextSnapshot.blocks.find((b) => b.id === changedId) : null) ||
+        nextSnapshot.blocks.find((b) => b.id === focusedBlockId) ||
+        nextSnapshot.blocks[0];
+      if (focusTarget) focusBlockAtEnd(focusTarget.id);
+    }
+    requestAnimationFrame(() => {
+      isApplyingHistoryRef.current = false;
+    });
+  }, [doc.blocks, doc.metadata.id, doc.metadata.title, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
 
   const updateMetadata = (patch: Partial<ScriptDocument['metadata']>) => {
     onChange({
@@ -872,7 +1000,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     );
   }, [hashState, templates]);
 
-  const handleBlockTextChange = (blockId: string, value: string, htmlValue?: string) => {
+  const handleBlockTextChange = (
+    blockId: string,
+    value: string,
+    htmlValue?: string,
+    immediateHistory = false
+  ) => {
     const targetBlock = doc.blocks.find((b) => b.id === blockId);
     if (targetBlock?.type === 'paragraph' && value === '---') {
       const next = doc.blocks.map((b) =>
@@ -893,7 +1026,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           }
         : b
     );
-    updateDoc(next);
+    const lineBreakAdded =
+      targetBlock !== undefined &&
+      value.split('\n').length !== targetBlock.content.split('\n').length;
+    updateDoc(next, undefined, {
+      immediateHistory: immediateHistory || lineBreakAdded,
+      editKey: `text:${blockId}`,
+    });
 
     if (targetBlock?.type === 'code') {
       setSlashState(null);
@@ -963,7 +1102,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     };
     const next = [...doc.blocks];
     next.splice(index + 1, 0, newBlk);
-    updateDoc(next);
+    updateDoc(next, undefined, { immediateHistory: true });
     focusBlockAtEnd(newBlk.id, 0);
   };
 
@@ -995,20 +1134,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     };
     const next = [...doc.blocks];
     next.splice(index + 1, 0, newBlk);
-    updateDoc(next);
+    updateDoc(next, undefined, { immediateHistory: true });
     focusBlockAtEnd(newBlk.id, 0);
   };
 
   const removeBlock = (blockId: string) => {
     if (doc.blocks.length <= 1) {
       const freshId = createId('blk');
-      updateDoc([{ id: freshId, type: 'paragraph', content: '' }]);
+      updateDoc([{ id: freshId, type: 'paragraph', content: '' }], undefined, {
+        immediateHistory: true,
+      });
       focusBlockAtEnd(freshId, 0);
       return;
     }
     const idx = doc.blocks.findIndex((b) => b.id === blockId);
     const filtered = doc.blocks.filter((b) => b.id !== blockId);
-    updateDoc(filtered);
+    updateDoc(filtered, undefined, { immediateHistory: true });
     const prev = filtered[Math.max(0, idx - 1)];
     if (prev) focusBlockAtEnd(prev.id);
   };
@@ -1269,7 +1410,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     };
     const next = [...doc.blocks];
     next.splice(idx + 1, 0, copy);
-    updateDoc(next);
+    updateDoc(next, undefined, { immediateHistory: true });
     setFocusedBlockId(copy.id);
   };
 
@@ -1278,7 +1419,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     patch: { textColor?: string | undefined; highlightColor?: string | undefined }
   ) => {
     updateDoc(
-      doc.blocks.map((b) => (b.id === blockId ? { ...b, ...patch } : b))
+      doc.blocks.map((b) => (b.id === blockId ? { ...b, ...patch } : b)),
+      undefined,
+      { immediateHistory: true }
     );
   };
 
@@ -1424,7 +1567,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
       const isBlockField =
         target?.closest('[data-rich-block-id]') !== null ||
-        target?.closest('[data-editor-code]') !== null;
+        target?.closest('[data-editor-code]') !== null ||
+        target?.closest('[data-editor-title]') !== null;
 
       if (isNativeField && !isBlockField) return;
 
@@ -1572,10 +1716,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     historyRef.current = {
       docId: doc.metadata.id,
       past: [],
+      present: deepCloneSnapshot({
+        title: doc.metadata.title,
+        blocks: ensureTrailingParagraph(doc.blocks),
+      }),
       future: [],
-      lastPushAt: 0,
+      lastTypingAt: 0,
+      lastBurstStartAt: 0,
       lastStructureSig: doc.blocks.map((b) => `${b.id}:${b.type}`).join('|'),
+      lastEditKey: '',
     };
+    syncHistoryState();
     return () => {
       setSlashState(null);
       setHashState(null);
@@ -1736,23 +1887,44 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <span>Back</span>
           </button>
 
-          <span
+          <button
+            type="button"
+            onClick={() => onFlushSave?.()}
+            title={
+              saveStatus === 'error'
+                ? 'Local JSON save failed — click to retry'
+                : saveStatus === 'saving'
+                  ? 'Saving to local storage — click to flush immediately'
+                  : 'All changes saved locally'
+            }
             aria-live="polite"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-              saveStatus === 'saving'
-                ? 'text-[#D45060] bg-[#D45060]/10'
-                : isNightWriter
-                  ? 'text-[#A8A29A]'
-                  : 'text-[#86868B]'
+              saveStatus === 'error'
+                ? 'text-[#800020] bg-[#D45060]/15 hover:bg-[#D45060]/25'
+                : saveStatus === 'saving'
+                  ? 'text-[#D45060] bg-[#D45060]/10'
+                  : isNightWriter
+                    ? 'text-[#A8A29A]'
+                    : 'text-[#86868B]'
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                saveStatus === 'saving' ? 'bg-[#D45060] animate-pulse' : 'bg-[#248A3D]/70'
+                saveStatus === 'error'
+                  ? 'bg-[#800020]'
+                  : saveStatus === 'saving'
+                    ? 'bg-[#D45060] animate-pulse'
+                    : 'bg-[#248A3D]/70'
               }`}
             />
-            <span>{saveStatus === 'saving' ? 'Saving...' : 'Saved'}</span>
-          </span>
+            <span>
+              {saveStatus === 'error'
+                ? 'Needs Attention · Retry'
+                : saveStatus === 'saving'
+                  ? 'Saving...'
+                  : 'Saved'}
+            </span>
+          </button>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -1772,6 +1944,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           <button
             type="button"
             disabled={!canUndo}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleUndo}
             title="Undo (Cmd/Ctrl+Z)"
             aria-label="Undo"
@@ -1787,6 +1960,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           <button
             type="button"
             disabled={!canRedo}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={handleRedo}
             title="Redo (Cmd/Ctrl+Shift+Z)"
             aria-label="Redo"
@@ -2422,13 +2596,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               intensity={writerModePrefs.spotlightIntensity}
               carriageRail={typewriterSliderActive}
               lampEnabled={lampEnabled}
+              hasTextSelection={Boolean(selectionInfo)}
               suppressShadow={Boolean(slashState || hashState)}
             />
 
             <div
               data-writer-content="true"
               className={`relative z-10 ${
-                typewriterSliderActive && !slashState && !hashState
+                typewriterSliderActive && !selectionInfo && !slashState && !hashState
                   ? 'writer-rail-content-mask'
                   : ''
               }`}
@@ -2480,23 +2655,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             )}
 
             {/* Script Title + Subtle Faded Stats */}
-            <AutoResizeTextarea
-              value={doc.metadata.title}
-              onChangeValue={(val) => updateMetadata({ title: val.replace(/\r?\n/g, ' ') })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  if (doc.blocks[0]) setFocusedBlockId(doc.blocks[0].id);
+            <div data-editor-title="true" onBlurCapture={breakHistoryBurst}>
+              <AutoResizeTextarea
+                value={doc.metadata.title}
+                onChangeValue={(val) =>
+                  updateDoc(
+                    doc.blocks,
+                    { title: val.replace(/\r?\n/g, ' ') },
+                    { editKey: 'title' }
+                  )
                 }
-              }}
-              resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}`}
-              placeholder="Untitled Script"
-              className={`text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight ${
-                isWriterAny
-                  ? 'text-[#241B16] placeholder:text-[#8C7862]'
-                  : 'text-[#1D1D1F] placeholder:text-[#B5AEA4]'
-              }`}
-            />
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (doc.blocks[0]) setFocusedBlockId(doc.blocks[0].id);
+                  }
+                }}
+                resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}`}
+                placeholder="Untitled Script"
+                className={`text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight ${
+                  isWriterAny
+                    ? 'text-[#241B16] placeholder:text-[#8C7862]'
+                    : 'text-[#1D1D1F] placeholder:text-[#B5AEA4]'
+                }`}
+              />
+            </div>
 
             <div
               className={`mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
@@ -2609,6 +2792,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       } as React.CSSProperties
                     }
                     onFocus={() => setFocusedBlockId(block.id)}
+                    onBlurCapture={breakHistoryBurst}
                   >
                     {/* Drag & Drop Target Line Indicator */}
                     {dropPos === 'above' && (
@@ -2883,8 +3067,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       content={block.content}
                       htmlContent={block.htmlContent}
                       textAlign={block.textAlign}
-                      onChangeRich={(val, html) =>
-                        handleBlockTextChange(block.id, val.replace(/\r?\n/g, ' '), html)
+                      onChangeRich={(val, html, imm) =>
+                        handleBlockTextChange(block.id, val.replace(/\r?\n/g, ' '), html, imm)
                       }
                       onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
@@ -2930,7 +3114,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         content={block.content}
                         htmlContent={block.htmlContent}
                         textAlign={block.textAlign}
-                        onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
@@ -2966,7 +3150,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         content={block.content}
                         htmlContent={block.htmlContent}
                         textAlign={block.textAlign}
-                        onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
@@ -3019,7 +3203,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         content={block.content}
                         htmlContent={block.htmlContent}
                         textAlign={block.textAlign}
-                        onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
@@ -3101,8 +3285,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             content={block.content}
                             htmlContent={block.htmlContent}
                             textAlign={block.textAlign}
-                            onChangeRich={(val, html) =>
-                              handleBlockTextChange(block.id, val, html)
+                            onChangeRich={(val, html, imm) =>
+                              handleBlockTextChange(block.id, val, html, imm)
                             }
                             onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                             onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
@@ -3174,8 +3358,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           content={block.content}
                           htmlContent={block.htmlContent}
                           textAlign={block.textAlign}
-                          onChangeRich={(val, html) =>
-                            handleBlockTextChange(block.id, val, html)
+                          onChangeRich={(val, html, imm) =>
+                            handleBlockTextChange(block.id, val, html, imm)
                           }
                           onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
@@ -3287,7 +3471,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         content={block.content}
                         htmlContent={block.htmlContent}
                         textAlign={block.textAlign}
-                        onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
@@ -3525,7 +3709,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       content={block.content}
                       htmlContent={block.htmlContent}
                       textAlign={block.textAlign}
-                      onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                      onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
                       onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                       onSelectionActive={setSelectionInfo}
@@ -3951,7 +4135,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           portalRef={bubblePortalRef}
           onChangeTextAlign={(align) => updateBlockAlign(selectionInfo.blockId, align)}
           onCommitHtml={() => {
-            richFieldRefs.current.get(selectionInfo.blockId)?.syncNow();
+            richFieldRefs.current.get(selectionInfo.blockId)?.syncNow(true);
           }}
           onRefreshSelection={() => {
             const el = selectionInfo.blockElement;

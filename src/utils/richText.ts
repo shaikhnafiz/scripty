@@ -99,6 +99,9 @@ function sanitizeNode(node: Node, outDoc: Document): Node | null {
   const tag = src.tagName.toUpperCase();
 
   if (tag === 'BR') {
+    if (src.hasAttribute('data-caret-sentinel')) {
+      return null;
+    }
     return outDoc.createElement('br');
   }
 
@@ -178,13 +181,13 @@ export function sanitizeInlineHtml(html: string): string {
     if (clean) out.appendChild(clean);
   }
 
-  // Strip at most one trailing phantom <br> inserted by browser contentEditable at block end
+  // Strip a bare trailing phantom <br> ONLY when the entire block has no text/content (empty block)
   if (
-    out.lastChild &&
-    out.lastChild.nodeType === Node.ELEMENT_NODE &&
-    (out.lastChild as HTMLElement).tagName === 'BR'
+    out.childNodes.length === 1 &&
+    out.firstChild?.nodeType === Node.ELEMENT_NODE &&
+    (out.firstChild as HTMLElement).tagName === 'BR'
   ) {
-    out.removeChild(out.lastChild);
+    out.removeChild(out.firstChild);
   }
 
   return out.innerHTML;
