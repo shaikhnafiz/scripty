@@ -1378,7 +1378,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     }}
                     onFocus={() => setFocusedBlockId(block.id)}
                   >
-                    {/* Permanent Subtle Top-Right Color Trigger Button (Trigger-Only, Zero Overlap) */}
+                    {/* Top-Right Color Trigger Button (Hidden on inactive blocks; faded on active block until hover) */}
                     {block.type !== 'infotable' && (
                       <button
                         type="button"
@@ -1394,10 +1394,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         title="Text & Highlight Colors"
                         aria-label="Toggle block color palette"
                         aria-expanded={showFloatingColorBar}
-                        className={`absolute right-1.5 top-1.5 z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                        className={`absolute right-1.5 top-1.5 z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                           showFloatingColorBar
-                            ? 'opacity-100 text-[#800020] bg-[#F3E6D5]/80'
-                            : 'opacity-45 group-hover:opacity-85 group-focus-within:opacity-85 hover:opacity-100 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                            ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                            : isFocused
+                              ? 'opacity-35 pointer-events-auto hover:opacity-100 focus-visible:opacity-100 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                              : 'opacity-0 pointer-events-none group-hover:opacity-75 group-hover:pointer-events-auto group-focus-within:opacity-75 group-focus-within:pointer-events-auto hover:opacity-100 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
                         }`}
                       >
                         <Palette className="w-[18px] h-[18px]" />
