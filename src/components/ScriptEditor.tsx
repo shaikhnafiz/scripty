@@ -1655,7 +1655,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     <div
       className={`h-full flex flex-col transition-colors duration-300 ${
         isNightWriter
-          ? 'bg-[#0B0A0A] text-[#F5EFE6]'
+          ? 'bg-[#0E0C0C] text-[#F5EFE6]'
           : `bg-[#FFF9F2] ${writingEffectsEnabled ? 'writing-effects-on' : ''}`
       }`}
     >
@@ -2222,16 +2222,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
           )}
 
-          {/* Right Editor Column: Night Aged-Slate Paper vs Day Vintage Paper vs Standard White */}
+          {/* Right Editor Column: Night Vintage-Charcoal Paper vs Day Vintage Parchment vs Standard White */}
           <div
             ref={paperRef}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
               isNightWriter
                 ? `writer-mode-paper writer-mode-night ${
                     writerModePrefs.lineFocusDimming ? 'writer-line-dimming' : ''
-                  } bg-gradient-to-b from-[#1E1B1C] via-[#1A1718] to-[#171516] border border-[#2C282A] shadow-[0_32px_100px_rgba(0,0,0,0.88),inset_0_0_54px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,249,242,0.04)]`
+                  } bg-gradient-to-b from-[#231E1C] via-[#1F1A18] to-[#1B1716] border border-[#322B28] shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_0_46px_rgba(12,9,8,0.35),inset_0_1px_0_rgba(255,249,242,0.04)]`
                 : isDayWriter
-                  ? 'writer-mode-paper writer-mode-day bg-gradient-to-b from-[#FFF9F2] via-[#F4ECDC] to-[#EFE5D4] border border-[#C9B596]/70 shadow-[0_14px_44px_rgba(88,64,34,0.12),inset_0_0_52px_rgba(148,114,72,0.14),inset_0_1px_0_rgba(255,253,247,0.75)]'
+                  ? 'writer-mode-paper writer-mode-day bg-gradient-to-b from-[#F7EFE2] via-[#F3E9D8] to-[#EFE4D2] border border-[#C9B596]/70 shadow-[0_14px_44px_rgba(88,64,34,0.12),inset_0_0_48px_rgba(148,114,72,0.12),inset_0_1px_0_rgba(255,253,247,0.75)]'
                   : 'bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)]'
             }`}
             style={{ fontFamily: fontStack }}

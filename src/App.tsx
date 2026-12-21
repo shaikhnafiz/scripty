@@ -607,7 +607,7 @@ export function App() {
     <div
       className={`h-screen w-screen flex overflow-hidden scripty-font transition-colors duration-300 ${
         isNightWriterShell
-          ? 'bg-[#0B0A0A] text-[#F5EFE6]'
+          ? 'bg-[#0E0C0C] text-[#F5EFE6]'
           : 'bg-[#FFF9F2] text-[#1D1D1F]'
       }`}
     >
