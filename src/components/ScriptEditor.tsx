@@ -1654,16 +1654,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const resolveBlockTextColor = (
     textColor: string | undefined,
-    highlightColor: string | undefined,
+    _highlightColor: string | undefined,
     quoteMode = false
   ): string => {
     if (textColor) return textColor;
-    if (isNightWriter) {
-      if (!highlightColor) return quoteMode ? '#D8CEC0' : '#EFE6D8';
-      return quoteMode ? '#3A3A3C' : '#1D1D1F';
-    }
-    if (isDayWriter) {
-      return quoteMode ? '#3A2D25' : '#241B16';
+    if (isWriterAny) {
+      return quoteMode ? '#35313D' : '#1D1B22';
     }
     return quoteMode ? '#3A3A3C' : '#1D1D1F';
   };
@@ -2239,22 +2235,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
           )}
 
-          {/* Right Editor Column: Night Warm Aged-Slate Paper (#1D1917-#26201D) vs Day Vintage Parchment vs Standard White */}
+          {/* Right Editor Column: Unified #DFDBE5 + SVG Paper Surface in Both Day & Night Writer Modes */}
           <div
             ref={paperRef}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
               typewriterSliderActive && !selectionInfo ? 'writer-hide-native-caret' : ''
             } ${
               isNightWriter
-                ? `writer-mode-paper writer-mode-night ${
+                ? `writer-mode-paper writer-mode-night writer-typewriter-paper ${
                     writerModePrefs.lineFocusDimming || writerModePrefs.carriageRail
                       ? 'writer-line-dimming'
                       : ''
-                  } bg-gradient-to-b from-[#26201D] via-[#211C19] to-[#1D1917] border border-[#362E2A] shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_0_46px_rgba(12,9,8,0.34),inset_0_1px_0_rgba(255,249,242,0.045)]`
+                  } border border-[#9C92AC]/45 shadow-[0_30px_95px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.45)]`
                 : isDayWriter
-                  ? `writer-mode-paper writer-mode-day ${
+                  ? `writer-mode-paper writer-mode-day writer-typewriter-paper ${
                       dayCarriageEnabled ? 'writer-line-dimming' : ''
-                    } bg-gradient-to-b from-[#FFF9F2] via-[#F5ECDC] to-[#EFE4D2] border border-[#C9B596]/70 shadow-[0_14px_44px_rgba(88,64,34,0.12),inset_0_0_48px_rgba(148,114,72,0.12),inset_0_1px_0_rgba(255,253,247,0.75)]`
+                    } border border-[#9C92AC]/45 shadow-[0_14px_44px_rgba(44,38,56,0.12),inset_0_1px_0_rgba(255,255,255,0.5)]`
                   : 'bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)]'
             }`}
             style={{ fontFamily: fontStack }}
@@ -2341,47 +2337,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}`}
               placeholder="Untitled Script"
               className={`text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight ${
-                isNightWriter
-                  ? 'text-[#EFE6D8] placeholder:text-[#5C534C]'
-                  : isDayWriter
-                    ? 'text-[#241B16] placeholder:text-[#9C8A74]'
-                    : 'text-[#1D1D1F] placeholder:text-[#B5AEA4]'
+                isWriterAny
+                  ? 'text-[#1D1B22] placeholder:text-[#7D7689]'
+                  : 'text-[#1D1D1F] placeholder:text-[#B5AEA4]'
               }`}
             />
 
             <div
               className={`mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
-                isNightWriter
-                  ? 'border-[#2C282A] text-[#A89E92]'
-                  : isDayWriter
-                    ? 'border-[#B8A182]/45 text-[#5D4C3E]'
-                    : 'border-black/[0.07] text-[#7D756D]'
+                isWriterAny
+                  ? 'border-[#9C92AC]/35 text-[#4E4859]'
+                  : 'border-black/[0.07] text-[#7D756D]'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
-                <FileText
-                  className={`w-4 h-4 shrink-0 ${
-                    isNightWriter ? 'text-[#D45060]/85' : 'text-[#800020]/75'
-                  }`}
-                />
+                <FileText className="w-4 h-4 shrink-0 text-[#800020]/80" />
                 <span>{doc.metadata.wordCount} words</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <BookOpen
-                  className={`w-4 h-4 shrink-0 ${
-                    isNightWriter ? 'text-[#D45060]/85' : 'text-[#800020]/75'
-                  }`}
-                />
+                <BookOpen className="w-4 h-4 shrink-0 text-[#800020]/80" />
                 <span>
                   {doc.metadata.pageCount} {doc.metadata.pageCount === 1 ? 'page' : 'pages'}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Clock
-                  className={`w-4 h-4 shrink-0 ${
-                    isNightWriter ? 'text-[#D45060]/85' : 'text-[#800020]/75'
-                  }`}
-                />
+                <Clock className="w-4 h-4 shrink-0 text-[#800020]/80" />
                 <span>{formatDuration(doc.metadata.durationMinutes)}</span>
               </span>
             </div>
@@ -2462,11 +2442,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         : ''
                     } ${isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''} ${
                       isSearchHighlighted
-                        ? isNightWriter
-                          ? 'ring-2 ring-[#D45060]/60 bg-[#2A201E]'
-                          : isDayWriter
-                            ? 'ring-2 ring-[#800020]/45 bg-[#FFFDF7]/55'
-                            : 'ring-2 ring-[#D45060]/45 bg-[#F3E6D5]/40'
+                        ? isWriterAny
+                          ? 'ring-2 ring-[#800020]/45 bg-[#FFF9F2]/65'
+                          : 'ring-2 ring-[#D45060]/45 bg-[#F3E6D5]/40'
                         : ''
                     }`}
                     style={
@@ -2695,11 +2673,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div className="py-3 flex items-center gap-2">
                       <hr
                         className={`flex-1 ${
-                          isNightWriter
-                            ? 'border-[#2C282A]'
-                            : isDayWriter
-                              ? 'border-[#9C8465]/40'
-                              : 'border-[#800020]/15'
+                          isWriterAny ? 'border-[#9C92AC]/40' : 'border-[#800020]/15'
                         }`}
                       />
                     </div>
@@ -2722,13 +2696,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onUndo={handleUndo}
                       onRedo={handleRedo}
                       placeholder={`Heading ${block.type.replace('heading', '')}...`}
-                      placeholderClassName={
-                        isNightWriter
-                          ? 'text-[#5C534C]'
-                          : isDayWriter
-                            ? 'text-[#9C8A74]'
-                            : 'text-[#B5AEA4]'
-                      }
+                      placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
                       style={{
                         color: resolveBlockTextColor(block.textColor, block.highlightColor),
                       }}
@@ -2756,11 +2724,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }}
                         aria-hidden="true"
                       >
-                        <span
-                          className={`w-2 h-2 rounded-full ${
-                            isNightWriter ? 'bg-[#D45060]' : 'bg-[#800020]'
-                          }`}
-                        />
+                        <span className="w-2 h-2 rounded-full bg-[#800020]" />
                       </span>
                       <RichInlineField
                         ref={registerRichField(block.id)}
@@ -2775,13 +2739,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={
-                          isNightWriter
-                            ? 'text-[#5C534C]'
-                            : isDayWriter
-                              ? 'text-[#9C8A74]'
-                              : 'text-[#B5AEA4]'
-                        }
+                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2798,9 +2756,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
-                        className={`font-semibold tabular-nums shrink-0 select-none ${
-                          isNightWriter ? 'text-[#D45060]' : 'text-[#800020]'
-                        }`}
+                        className="font-semibold text-[#800020] tabular-nums shrink-0 select-none"
                       >
                         {numberedOrder}.
                       </span>
@@ -2817,13 +2773,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={
-                          isNightWriter
-                            ? 'text-[#5C534C]'
-                            : isDayWriter
-                              ? 'text-[#9C8A74]'
-                              : 'text-[#B5AEA4]'
-                        }
+                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2854,11 +2804,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-all ${
                           block.checked
                             ? 'bg-[#800020] border-[#800020] text-white'
-                            : isNightWriter
-                              ? 'bg-[#1F1C1D] border-[#5C534C] hover:border-[#D45060]'
-                              : isDayWriter
-                                ? 'bg-[#FFF9F2]/85 border-[#8C765C] hover:border-[#800020]'
-                                : 'bg-white border-[#8E8A84] hover:border-[#800020]'
+                            : isWriterAny
+                              ? 'bg-[#F5F3F7] border-[#7D7689] hover:border-[#800020]'
+                              : 'bg-white border-[#8E8A84] hover:border-[#800020]'
                         }`}
                       >
                         {block.checked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
@@ -2876,13 +2824,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="To-do / Script beat..."
-                        placeholderClassName={
-                          isNightWriter
-                            ? 'text-[#5C534C]'
-                            : isDayWriter
-                              ? 'text-[#9C8A74]'
-                              : 'text-[#B5AEA4]'
-                        }
+                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -2899,11 +2841,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div
                       data-scoped-rail-box="true"
                       className={`writer-toggle-card sq-md border p-4 ${
-                        isNightWriter
-                          ? 'border-[#362E2A] bg-[#241E1B]'
-                          : isDayWriter
-                            ? 'border-[#B8A182]/45 bg-[#EFE5D4]/75'
-                            : 'border-black/[0.08] bg-[#F3E6D5]/55'
+                        isWriterAny
+                          ? 'border-[#9C92AC]/40 bg-[#EAE6EF]/75'
+                          : 'border-black/[0.08] bg-[#F3E6D5]/55'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-2.5">
@@ -2917,11 +2857,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             )
                           }
                           className={
-                            isNightWriter
-                              ? 'text-[#A89E92] hover:text-[#E67A87]'
-                              : isDayWriter
-                                ? 'text-[#5D4C3E] hover:text-[#800020]'
-                                : 'text-[#6E6E73] hover:text-[#800020]'
+                            isWriterAny
+                              ? 'text-[#4E4859] hover:text-[#800020]'
+                              : 'text-[#6E6E73] hover:text-[#800020]'
                           }
                         >
                           {block.collapsed ? (
@@ -2947,12 +2885,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           placeholder="Section heading..."
                           style={{ fontFamily: 'inherit' }}
-                          className={`writer-toggle-heading flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] ${
-                            isNightWriter
-                              ? 'text-[#E67A87] placeholder:text-[#5C534C]'
-                              : isDayWriter
-                                ? 'text-[#800020] placeholder:text-[#9C8A74]'
-                                : 'text-[#800020]'
+                          className={`writer-toggle-heading flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] text-[#800020] ${
+                            isWriterAny ? 'placeholder:text-[#7D7689]' : ''
                           }`}
                         />
                       </div>
@@ -2973,11 +2907,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             onRedo={handleRedo}
                             placeholder="Write inside this collapsible scene or section..."
                             placeholderClassName={
-                              isNightWriter
-                                ? 'text-[#5C534C]'
-                                : isDayWriter
-                                  ? 'text-[#9C8A74]'
-                                  : 'text-[#9E968C]'
+                              isWriterAny ? 'text-[#7D7689]' : 'text-[#9E968C]'
                             }
                             style={{
                               color: resolveBlockTextColor(block.textColor, block.highlightColor),
@@ -2994,19 +2924,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div
                       data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 flex items-start gap-3 ${
-                        isNightWriter
-                          ? 'border-[#362E2A]'
-                          : isDayWriter
-                            ? 'border-[#800020]/[0.18]'
-                            : 'border-[#800020]/[0.12]'
+                        isWriterAny ? 'border-[#800020]/[0.18]' : 'border-[#800020]/[0.12]'
                       } ${
                         block.highlightColor
                           ? ''
-                          : isNightWriter
-                            ? 'bg-[#241E1B]'
-                            : isDayWriter
-                              ? 'bg-[#EFE5D4]/80'
-                              : 'bg-[#F3E6D5]/70'
+                          : isWriterAny
+                            ? 'bg-[#EAE6EF]/80'
+                            : 'bg-[#F3E6D5]/70'
                       }`}
                     >
                       <button
@@ -3029,12 +2953,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           );
                         }}
                         title="Customize callout icon / cue"
-                        className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border flex items-center justify-center text-[16px] font-semibold transition-colors ${
-                          isNightWriter
-                            ? 'bg-[#272325] border-[#383235] text-[#E67A87] hover:border-[#D45060]/60'
-                            : isDayWriter
-                              ? 'bg-[#FFF9F2]/90 border-[#B8A182]/50 text-[#800020] hover:border-[#800020]/45'
-                              : 'bg-white/90 border-black/[0.08] text-[#800020] hover:border-[#D45060]/50'
+                        className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[#800020] flex items-center justify-center text-[16px] font-semibold transition-colors ${
+                          isWriterAny
+                            ? 'bg-[#F7F5FA] border-[#9C92AC]/40 hover:border-[#800020]/45'
+                            : 'bg-white/90 border-black/[0.08] hover:border-[#D45060]/50'
                         }`}
                       >
                         {block.calloutIcon || '💡'}
@@ -3056,11 +2978,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           onRedo={handleRedo}
                           placeholder="Director cue, [SFX], [B-Roll], or voiceover note..."
                           placeholderClassName={
-                            isNightWriter
-                              ? 'text-[#6E645B]'
-                              : isDayWriter
-                                ? 'text-[#7A6855]'
-                                : 'text-[#8E8A84]'
+                            isWriterAny ? 'text-[#5D566A]' : 'text-[#8E8A84]'
                           }
                           style={{
                             color: resolveBlockTextColor(block.textColor, block.highlightColor),
@@ -3077,11 +2995,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       data-editor-code="true"
                       data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 space-y-2 ${
-                        isNightWriter
-                          ? 'border-[#362E2A] bg-[#211C19]'
-                          : isDayWriter
-                            ? 'border-[#B8A182]/50 bg-[#E8DAC3]/65'
-                            : 'border-black/[0.08] bg-[#F3E6D5]/65'
+                        isWriterAny
+                          ? 'border-[#9C92AC]/40 bg-[#D6D1DF]/70'
+                          : 'border-black/[0.08] bg-[#F3E6D5]/65'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -3095,12 +3011,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             )
                           }
                           placeholder="Code / Prompt"
-                          className={`bg-transparent text-[14px] font-semibold outline-none w-36 ${
-                            isNightWriter
-                              ? 'text-[#E67A87] placeholder:text-[#5C534C]'
-                              : isDayWriter
-                                ? 'text-[#800020] placeholder:text-[#8E7C66]'
-                                : 'text-[#800020]'
+                          className={`bg-transparent text-[14px] font-semibold outline-none w-36 text-[#800020] ${
+                            isWriterAny ? 'placeholder:text-[#7D7689]' : ''
                           }`}
                         />
                         <button
@@ -3111,11 +3023,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             setTimeout(() => setCopiedCodeBlockId(null), 1600);
                           }}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs border text-[14px] font-medium transition-colors ${
-                            isNightWriter
-                              ? 'bg-[#272325] border-[#383235] hover:border-[#D45060]/60 text-[#EFE6D8]'
-                              : isDayWriter
-                                ? 'bg-[#FFF9F2]/90 border-[#B8A182]/50 hover:border-[#800020]/45 text-[#241B16]'
-                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50 text-[#1D1D1F]'
+                            isWriterAny
+                              ? 'bg-[#F7F5FA] border-[#9C92AC]/40 hover:border-[#800020]/45 text-[#1D1B22]'
+                              : 'bg-white border-black/[0.08] hover:border-[#D45060]/50 text-[#1D1D1F]'
                           }`}
                         >
                           {copiedCodeBlockId === block.id ? (
@@ -3125,11 +3035,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             </>
                           ) : (
                             <>
-                              <Copy
-                                className={`w-3.5 h-3.5 ${
-                                  isNightWriter ? 'text-[#D45060]' : 'text-[#800020]'
-                                }`}
-                              />
+                              <Copy className="w-3.5 h-3.5 text-[#800020]" />
                               <span>Copy</span>
                             </>
                           )}
@@ -3149,22 +3055,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
                         }}
                         className={`text-[14px] leading-relaxed ${
-                          isNightWriter
-                            ? 'placeholder:text-[#5C534C]'
-                            : isDayWriter
-                              ? 'placeholder:text-[#8E7C66]'
-                              : ''
+                          isWriterAny ? 'placeholder:text-[#7D7689]' : ''
                         }`}
                       />
                     </div>
                   )}
 
                   {block.type === 'quote' && (
-                    <div
-                      className={`border-l-4 pl-4 py-1.5 flex items-start gap-2.5 ${
-                        isNightWriter ? 'border-[#D45060]' : 'border-[#800020]'
-                      }`}
-                    >
+                    <div className="border-l-4 border-[#800020] pl-4 py-1.5 flex items-start gap-2.5">
                       <span
                         className="inline-flex items-center shrink-0"
                         style={{
@@ -3173,11 +3071,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }}
                         aria-hidden="true"
                       >
-                        <Quote
-                          className={`w-5 h-5 opacity-75 ${
-                            isNightWriter ? 'text-[#D45060]' : 'text-[#800020]'
-                          }`}
-                        />
+                        <Quote className="w-5 h-5 text-[#800020] opacity-75" />
                       </span>
                       <RichInlineField
                         ref={registerRichField(block.id)}
@@ -3192,13 +3086,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="Quotation or memorable line..."
-                        placeholderClassName={
-                          isNightWriter
-                            ? 'text-[#5C534C]'
-                            : isDayWriter
-                              ? 'text-[#9C8A74]'
-                              : 'text-[#B5AEA4]'
-                        }
+                        placeholderClassName={isWriterAny ? 'text-[#7D7689]' : 'text-[#B5AEA4]'}
                         style={{
                           color: resolveBlockTextColor(
                             block.textColor,
@@ -3217,36 +3105,24 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div
                       data-scoped-rail-box="true"
                       className={`sq-md border overflow-hidden ${
-                        isNightWriter
-                          ? 'border-[#362E2A] bg-[#211C19]'
-                          : isDayWriter
-                            ? 'border-[#B8A182]/55 bg-[#FFF9F2]/85'
-                            : 'border-black/[0.08] bg-white'
+                        isWriterAny
+                          ? 'border-[#9C92AC]/45 bg-[#F6F4F9]/85'
+                          : 'border-black/[0.08] bg-white'
                       }`}
                     >
                       <div
                         className={`px-4 py-2.5 border-b flex items-center justify-between ${
-                          isNightWriter
-                            ? 'bg-[#242122] border-[#2C282A]'
-                            : isDayWriter
-                              ? 'bg-[#EFE5D4]/85 border-[#B8A182]/45'
-                              : 'bg-[#F3E6D5]/75 border-black/[0.06]'
+                          isWriterAny
+                            ? 'bg-[#E7E3ED]/85 border-[#9C92AC]/35'
+                            : 'bg-[#F3E6D5]/75 border-black/[0.06]'
                         }`}
                       >
                         <div
                           className={`flex items-center gap-2 text-[14px] font-semibold ${
-                            isNightWriter
-                              ? 'text-[#EFE6D8]'
-                              : isDayWriter
-                                ? 'text-[#241B16]'
-                                : 'text-[#3A3A3C]'
+                            isWriterAny ? 'text-[#1D1B22]' : 'text-[#3A3A3C]'
                           }`}
                         >
-                          <TableIcon
-                            className={`w-4 h-4 ${
-                              isNightWriter ? 'text-[#D45060]' : 'text-[#800020]'
-                            }`}
-                          />
+                          <TableIcon className="w-4 h-4 text-[#800020]" />
                           <input
                             value={block.label || 'Table'}
                             onChange={(e) =>
@@ -3272,11 +3148,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               );
                             }}
                             className={`px-2.5 py-1 sq-xs border ${
-                              isNightWriter
-                                ? 'bg-[#2A2628] border-[#383235] text-[#EFE6D8] hover:border-[#D45060]/60'
-                                : isDayWriter
-                                  ? 'bg-[#FFF9F2] border-[#B8A182]/55 text-[#241B16] hover:border-[#800020]/45'
-                                  : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
+                              isWriterAny
+                                ? 'bg-white/90 border-[#9C92AC]/45 text-[#1D1B22] hover:border-[#800020]/45'
+                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
                             }`}
                           >
                             + Row
@@ -3295,11 +3169,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               );
                             }}
                             className={`px-2.5 py-1 sq-xs border ${
-                              isNightWriter
-                                ? 'bg-[#2A2628] border-[#383235] text-[#EFE6D8] hover:border-[#D45060]/60'
-                                : isDayWriter
-                                  ? 'bg-[#FFF9F2] border-[#B8A182]/55 text-[#241B16] hover:border-[#800020]/45'
-                                  : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
+                              isWriterAny
+                                ? 'bg-white/90 border-[#9C92AC]/45 text-[#1D1B22] hover:border-[#800020]/45'
+                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
                             }`}
                           >
                             + Col
@@ -3314,11 +3186,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 key={rIdx}
                                 className={
                                   rIdx === 0
-                                    ? isNightWriter
-                                      ? 'bg-[#221F20] font-semibold'
-                                      : isDayWriter
-                                        ? 'bg-[#F3E6D5]/80 font-semibold'
-                                        : 'bg-[#FFF9F2] font-semibold'
+                                    ? isWriterAny
+                                      ? 'bg-[#EEEAF4] font-semibold'
+                                      : 'bg-[#FFF9F2] font-semibold'
                                     : ''
                                 }
                               >
@@ -3326,11 +3196,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                   <td
                                     key={cIdx}
                                     className={`border-t border-r last:border-r-0 p-2.5 ${
-                                      isNightWriter
-                                        ? 'border-[#2C282A]'
-                                        : isDayWriter
-                                          ? 'border-[#B8A182]/40'
-                                          : 'border-black/[0.06]'
+                                      isWriterAny
+                                        ? 'border-[#9C92AC]/30'
+                                        : 'border-black/[0.06]'
                                     }`}
                                   >
                                     <input
@@ -3353,11 +3221,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                       }}
                                       style={{ fontFamily: 'inherit' }}
                                       className={`w-full bg-transparent text-[14px] leading-normal outline-none ${
-                                        isNightWriter
-                                          ? 'text-[#EFE6D8]'
-                                          : isDayWriter
-                                            ? 'text-[#241B16]'
-                                            : 'text-[#1D1D1F]'
+                                        isWriterAny ? 'text-[#1D1B22]' : 'text-[#1D1D1F]'
                                       }`}
                                     />
                                   </td>
@@ -3373,11 +3237,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   {block.type === 'image' && (
                     <div
                       className={`sq-md border p-3.5 ${
-                        isNightWriter
-                          ? 'border-[#2C282A] bg-[#211E1F]'
-                          : isDayWriter
-                            ? 'border-[#B8A182]/50 bg-[#EFE5D4]/55'
-                            : 'border-black/[0.08] bg-[#F3E6D5]/45'
+                        isWriterAny
+                          ? 'border-[#9C92AC]/40 bg-[#EAE6EF]/60'
+                          : 'border-black/[0.08] bg-[#F3E6D5]/45'
                       }`}
                     >
                       <div className="w-full sq-sm overflow-hidden flex items-center justify-center">
@@ -3400,11 +3262,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }
                         placeholder="Image caption..."
                         className={`mt-2.5 w-full text-center text-[14px] bg-transparent outline-none ${
-                          isNightWriter
-                            ? 'text-[#A89E92] placeholder:text-[#5C534C]'
-                            : isDayWriter
-                              ? 'text-[#5D4C3E] placeholder:text-[#9C8A74]'
-                              : 'text-[#6E6E73]'
+                          isWriterAny
+                            ? 'text-[#4E4859] placeholder:text-[#7D7689]'
+                            : 'text-[#6E6E73]'
                         }`}
                       />
                     </div>
@@ -3468,11 +3328,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           : ''
                       }
                       placeholderClassName={
-                        isNightWriter
-                          ? 'italic text-[#6E645B] opacity-65 tracking-[0.015em] [word-spacing:0.06em]'
-                          : isDayWriter
-                            ? 'italic text-[#7A6855] opacity-65 tracking-[0.015em] [word-spacing:0.06em]'
-                            : 'italic text-[#8E8A84] opacity-50 tracking-[0.015em] [word-spacing:0.06em]'
+                        isWriterAny
+                          ? 'italic text-[#5D566A] opacity-65 tracking-[0.015em] [word-spacing:0.06em]'
+                          : 'italic text-[#8E8A84] opacity-50 tracking-[0.015em] [word-spacing:0.06em]'
                       }
                       style={{
                         color: resolveBlockTextColor(block.textColor, block.highlightColor),

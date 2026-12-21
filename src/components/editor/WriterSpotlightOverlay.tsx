@@ -59,107 +59,6 @@ const BAR_HEIGHT = 5; // Crisp cylindrical mechanical rod
 const MIN_PIN_HEIGHT = 18;
 const MAX_PIN_HEIGHT = 96;
 
-const cachedPaperTiles = new Map<'day' | 'night', string>();
-
-/**
- * Generates and caches a seamless 256x256 rough cotton-rag paper texture PNG once per mode
- * so typing & carriage tracking run at 60fps with zero per-frame SVG filter recomputation.
- */
-function getRoughPaperTileUrl(variant: 'day' | 'night'): string {
-  const existing = cachedPaperTiles.get(variant);
-  if (existing) return existing;
-  if (typeof document === 'undefined') return '';
-
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return '';
-
-  let seed = variant === 'night' ? 49157 : 28411;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-
-  // Subtle aged organic mottling blobs (wrapped across borders for seamless tiling)
-  for (let i = 0; i < 18; i++) {
-    const cx = rand() * size;
-    const cy = rand() * size;
-    const r = 24 + rand() * 44;
-    const tone =
-      variant === 'night'
-        ? rand() > 0.5
-          ? 'rgba(255, 244, 224, 0.022)'
-          : 'rgba(10, 8, 6, 0.032)'
-        : rand() > 0.5
-          ? 'rgba(164, 126, 78, 0.032)'
-          : 'rgba(255, 252, 245, 0.038)';
-
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        const g = ctx.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, r);
-        g.addColorStop(0, tone);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(cx + ox - r, cy + oy - r, r * 2, r * 2);
-      }
-    }
-  }
-
-  // Fine rag micro-grain specks
-  for (let i = 0; i < 2400; i++) {
-    const x = Math.floor(rand() * size);
-    const y = Math.floor(rand() * size);
-    const light = rand() > 0.52;
-    const alpha =
-      variant === 'night' ? 0.025 + rand() * 0.032 : 0.028 + rand() * 0.035;
-    ctx.fillStyle = light
-      ? `rgba(255, 250, 240, ${alpha})`
-      : variant === 'night'
-        ? `rgba(8, 6, 5, ${alpha})`
-        : `rgba(116, 86, 52, ${alpha})`;
-    ctx.fillRect(x, y, rand() > 0.75 ? 2 : 1, 1);
-  }
-
-  // Delicate cotton/rag paper fibers (wrapped seamlessly)
-  ctx.lineWidth = 0.65;
-  for (let i = 0; i < 140; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const angle = rand() * Math.PI * 2;
-    const len = 5 + rand() * 14;
-    const dx = Math.cos(angle) * len;
-    const dy = Math.sin(angle) * len;
-    const alpha = variant === 'night' ? 0.03 + rand() * 0.028 : 0.035 + rand() * 0.03;
-    ctx.strokeStyle =
-      rand() > 0.5
-        ? `rgba(255, 252, 244, ${alpha})`
-        : variant === 'night'
-          ? `rgba(12, 9, 7, ${alpha})`
-          : `rgba(130, 98, 60, ${alpha})`;
-
-    for (const ox of [-size, 0, size]) {
-      for (const oy of [-size, 0, size]) {
-        ctx.beginPath();
-        ctx.moveTo(x + ox, y + oy);
-        ctx.quadraticCurveTo(
-          x + ox + dx * 0.5 + (rand() - 0.5) * 3,
-          y + oy + dy * 0.5 + (rand() - 0.5) * 3,
-          x + ox + dx,
-          y + oy + dy
-        );
-        ctx.stroke();
-      }
-    }
-  }
-
-  const url = canvas.toDataURL('image/png');
-  cachedPaperTiles.set(variant, url);
-  return url;
-}
-
 /**
  * Extracts text from hostEl up to (container, offset) preserving <br> and child block breaks
  * so multi-line RichInlineField mirrors match actual wrapped layout.
@@ -284,7 +183,6 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   const strikePinRef = useRef<HTMLDivElement>(null);
 
   const [hasFocus, setHasFocus] = useState(true);
-  const paperTileUrl = active ? getRoughPaperTileUrl(isNight ? 'night' : 'day') : '';
 
   const springRef = useRef<{
     x: number;
@@ -803,90 +701,60 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Cached Rough Vintage Paper Texture + Night Desk-Lamp Beam (z-0, pointer-events: none) */}
+      {/* 1. Unified Fine SVG Cotton-Rag Texture + Optional Subtle Night Desk-Lamp Highlight (z-0, pointer-events: none) */}
       <div
         aria-hidden="true"
         className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
       >
-        {/* Cached Pre-Rendered Repeating Rough Cotton/Rag Paper Tile (60fps, Zero Filter Recompute) */}
-        {paperTileUrl && (
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage: `url(${paperTileUrl})`,
-              backgroundRepeat: 'repeat',
-              backgroundSize: '256px 256px',
-              opacity: isNight ? cfg.tileOpacity : 0.85,
-            }}
-          />
-        )}
-
-        {/* Night Mode: Directional Desk-Lamp Fan Cone + Soft Edge Feathering + Caret Contact Glow */}
+        {/* Night Mode: Subtle Warm Highlight Beam Keeping Unified #DFDBE5 Sheet Tone Identical */}
         {isNight && (
           <>
-            {/* Wide Feathered Conic Desk-Lamp Beam */}
             <div
               ref={fanBeamRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[16px] transition-opacity duration-300"
+              className="absolute top-0 left-0 will-change-transform mix-blend-soft-light blur-[18px] transition-opacity duration-300"
               style={{
                 width: `${cfg.fanWidth}px`,
                 height: `${cfg.fanHeight}px`,
-                opacity: hasFocus ? 1 : 0.3,
-                background: `conic-gradient(from 298deg at 50% 98%, rgba(255, 249, 240, 0) 0deg, rgba(247, 234, 214, ${
-                  cfg.fanAlpha * 0.28
-                }) 24deg, rgba(255, 249, 238, ${cfg.fanAlpha * 0.72}) 46deg, rgba(255, 252, 245, ${
-                  cfg.fanAlpha
-                }) 62deg, rgba(255, 249, 238, ${cfg.fanAlpha * 0.72}) 78deg, rgba(247, 234, 214, ${
-                  cfg.fanAlpha * 0.28
-                }) 100deg, rgba(255, 249, 240, 0) 124deg, rgba(255, 249, 240, 0) 360deg)`,
+                opacity: hasFocus ? 0.65 : 0.2,
+                background: `conic-gradient(from 298deg at 50% 98%, rgba(255, 253, 250, 0) 0deg, rgba(255, 253, 250, ${
+                  cfg.fanAlpha * 0.45
+                }) 32deg, rgba(255, 255, 255, ${cfg.fanAlpha * 0.85}) 62deg, rgba(255, 253, 250, ${
+                  cfg.fanAlpha * 0.45
+                }) 92deg, rgba(255, 253, 250, 0) 124deg, rgba(255, 253, 250, 0) 360deg)`,
                 WebkitMaskImage:
-                  'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 4%, rgba(0,0,0,0.85) 28%, rgba(0,0,0,0.38) 58%, rgba(0,0,0,0) 92%)',
+                  'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
                 maskImage:
-                  'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 4%, rgba(0,0,0,0.85) 28%, rgba(0,0,0,0.38) 58%, rgba(0,0,0,0) 92%)',
+                  'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
               }}
             />
-
-            {/* Soft Horizontal Warm Fill Across Active Sentence */}
             <div
               ref={ambientBeamRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[22px] transition-opacity duration-300"
+              className="absolute top-0 left-0 will-change-transform mix-blend-soft-light blur-[22px] transition-opacity duration-300"
               style={{
                 width: `${cfg.ambientWidth}px`,
                 height: `${cfg.ambientHeight}px`,
-                opacity: hasFocus ? 1 : 0.25,
-                background: `radial-gradient(ellipse 54% 48% at 50% 56%, rgba(255, 250, 240, ${
-                  cfg.ambientAlpha
-                }) 0%, rgba(243, 230, 213, ${cfg.ambientAlpha * 0.45}) 48%, rgba(29, 25, 23, 0) 84%)`,
+                opacity: hasFocus ? 0.55 : 0.15,
+                background: `radial-gradient(ellipse 54% 48% at 50% 56%, rgba(255, 253, 250, ${
+                  cfg.ambientAlpha * 1.4
+                }) 0%, rgba(255, 253, 250, 0) 82%)`,
               }}
             />
-
-            {/* Subtle Rim Contact Highlight at Strike-Pin Caret Tip */}
             <div
               ref={contactGlowRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-screen blur-[4px] transition-opacity duration-200"
+              className="absolute top-0 left-0 will-change-transform mix-blend-soft-light blur-[4px] transition-opacity duration-200"
               style={{
                 width: '48px',
                 height: '16px',
-                opacity: hasFocus ? 0.65 : 0,
+                opacity: hasFocus ? 0.5 : 0,
                 background:
-                  'radial-gradient(ellipse at center, rgba(255, 252, 245, 0.28) 0%, rgba(243, 230, 213, 0.1) 55%, rgba(0, 0, 0, 0) 100%)',
+                  'radial-gradient(ellipse at center, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 100%)',
               }}
             />
           </>
         )}
-
-        {/* Soft Perimeter Vignette & Inner Edge Depth */}
-        <div
-          className="absolute inset-0 mix-blend-multiply"
-          style={{
-            background: isNight
-              ? 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(38, 32, 29, 0) 58%, rgba(16, 12, 10, 0.28) 100%)'
-              : 'radial-gradient(ellipse 90% 86% at 50% 48%, rgba(247, 239, 226, 0) 60%, rgba(176, 146, 108, 0.11) 86%, rgba(138, 108, 72, 0.17) 100%)',
-          }}
-        />
       </div>
 
-      {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Strike-Pin (z-20, pointer-events: none) */}
+      {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Stem (z-20, pointer-events: none) */}
       {carriageRail && (
         <div
           aria-hidden="true"
@@ -905,33 +773,25 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               marginTop: `-${BAR_HEIGHT / 2}px`,
             }}
           >
-            {/* Left End-Mount */}
             <span
               className="w-2 h-2.5 rounded-[3px] -ml-0.5 shrink-0 border border-black/25"
               style={{
-                background: isNight
-                  ? 'linear-gradient(180deg, #473D38 0%, #241E1B 100%)'
-                  : 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
+                background: 'linear-gradient(180deg, #4E4859 0%, #24202B 100%)',
               }}
             />
-            {/* Thin Espresso/Charcoal Metallic Rod with Specular Top Highlight */}
             <span
               className="flex-1 h-full rounded-full"
               style={{
-                background: isNight
-                  ? 'linear-gradient(180deg, #544740 0%, #2F2622 44%, #171210 84%, #261F1B 100%)'
-                  : 'linear-gradient(180deg, #56463D 0%, #2D231E 44%, #140F0D 84%, #241C18 100%)',
+                background:
+                  'linear-gradient(180deg, #564F62 0%, #2D2836 44%, #17141D 84%, #26222E 100%)',
                 boxShadow:
-                  'inset 0 1px 0 rgba(255, 252, 245, 0.22), 0 2px 4px rgba(24, 18, 14, 0.2)',
+                  'inset 0 1px 0 rgba(255, 252, 255, 0.22), 0 2px 4px rgba(24, 18, 30, 0.2)',
               }}
             />
-            {/* Right End-Mount */}
             <span
               className="w-2 h-2.5 rounded-[3px] -mr-0.5 shrink-0 border border-black/25"
               style={{
-                background: isNight
-                  ? 'linear-gradient(180deg, #473D38 0%, #241E1B 100%)'
-                  : 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
+                background: 'linear-gradient(180deg, #4E4859 0%, #24202B 100%)',
               }}
             />
           </div>
@@ -954,17 +814,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 height: `${MIN_PIN_HEIGHT}px`,
               }}
             >
-              {/* Crisp 2px Vertical Text Caret Stem With Rounded Top Cap */}
-              <span
-                className={`w-[2px] flex-1 rounded-t-full ${
-                  isNight
-                    ? 'bg-gradient-to-b from-[#FFFDF7] via-[#EFE6D8] to-[#524640]'
-                    : 'bg-gradient-to-b from-[#800020] via-[#241B16] to-[#3A2D25]'
-                }`}
-              />
+              {/* Crisp 2px Vertical Text Caret Stem With Rounded Top Cap (High Contrast on #DFDBE5) */}
+              <span className="w-[2px] flex-1 rounded-t-full bg-gradient-to-b from-[#800020] via-[#1D1B22] to-[#35313D]" />
               {/* Subtle Stepped Socket Collar Where Caret Meets 3D Knob */}
-              <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#3A302B] shrink-0" />
-              <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#261E19] shrink-0" />
+              <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#35313D] shrink-0" />
+              <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#24202B] shrink-0" />
             </div>
 
             {/* Thicker & Fuller 3D Hardware Carriage Knob Centered on Rail (translateY(-50%)) */}
@@ -977,11 +831,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 borderRadius: '15px',
                 background:
                   'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 20%, #EFE4D2 66%, #DFCEB2 92%, #D0BA98 100%)',
-                border: isNight
-                  ? '1px solid rgba(255, 249, 242, 0.38)'
-                  : '1px solid rgba(132, 102, 66, 0.32)',
+                border: '1px solid rgba(120, 110, 136, 0.36)',
                 boxShadow:
-                  '0 7px 14px rgba(24, 18, 14, 0.26), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.28), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.18)',
+                  '0 7px 14px rgba(24, 18, 30, 0.24), 0 2px 4px rgba(24, 18, 30, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.26), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.16)',
               }}
             >
               <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
