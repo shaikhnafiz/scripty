@@ -29,6 +29,7 @@ import {
   MoreVertical,
   Palette,
   Pilcrow,
+  Pipette,
   Quote,
   RectangleVertical,
   RotateCcw,
@@ -590,7 +591,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       existingNext.content === ''
     ) {
       setFocusedBlockId(existingNext.id);
-      setColorPaletteBlockId(existingNext.id);
       return;
     }
 
@@ -603,7 +603,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     next.splice(index + 1, 0, newBlk);
     updateDoc(next);
     setFocusedBlockId(newBlk.id);
-    setColorPaletteBlockId(newBlk.id);
   };
 
   const removeBlock = (blockId: string) => {
@@ -1369,37 +1368,53 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setDragBlockId(null);
                       setDragOverBlockId(null);
                     }}
-                    className={`script-block-row relative group sq-md px-2.5 py-1.5 transition-shadow ${
+                    className={`script-block-row relative group sq-md pl-2.5 ${
+                      block.type !== 'infotable' ? 'pr-11' : 'pr-2.5'
+                    } py-1.5 transition-shadow ${
                       isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''
                     } ${dragOverBlockId === block.id ? 'ring-2 ring-[#D45060]/50' : ''}`}
                     style={{
                       backgroundColor: block.highlightColor || undefined,
                     }}
-                    onFocus={() => {
-                      setFocusedBlockId(block.id);
-                      if (block.type !== 'infotable') {
-                        setColorPaletteBlockId(block.id);
-                      } else {
-                        setColorPaletteBlockId(null);
-                      }
-                    }}
-                    onClick={() => {
-                      if (block.type !== 'infotable') {
-                        setColorPaletteBlockId(block.id);
-                      }
-                    }}
+                    onFocus={() => setFocusedBlockId(block.id)}
                   >
-                    {/* Top-Right Taller Floating Color Palette (dismissible via ×, Escape, or outside-click) */}
+                    {/* Permanent Subtle Top-Right Color Trigger Button (Trigger-Only, Zero Overlap) */}
+                    {block.type !== 'infotable' && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTurnIntoMenu(null);
+                          setCustomColorPopover(null);
+                          setColorPaletteBlockId((cur) =>
+                            cur === block.id ? null : block.id
+                          );
+                        }}
+                        title="Text & Highlight Colors"
+                        aria-label="Toggle block color palette"
+                        aria-expanded={showFloatingColorBar}
+                        className={`absolute right-1.5 top-1.5 z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                          showFloatingColorBar
+                            ? 'opacity-100 text-[#800020] bg-[#F3E6D5]/80'
+                            : 'opacity-45 group-hover:opacity-85 group-focus-within:opacity-85 hover:opacity-100 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                        }`}
+                      >
+                        <Palette className="w-[18px] h-[18px]" />
+                      </button>
+                    )}
+
+                    {/* Top-Right Thicker Floating Color Palette Popover (Trigger-Controlled) */}
                     {showFloatingColorBar && (
                       <div
                         ref={colorBarRef}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute right-0 bottom-full mb-2 z-30 rounded-[16px] bg-[#FFF9F2] backdrop-blur-xl border border-[#F3E6D5] shadow-[0_10px_30px_rgba(128,0,32,0.14)] px-3.5 py-2.5 flex items-center gap-3 animate-apple-popover"
+                        className="absolute right-0 bottom-full mb-2.5 z-30 rounded-[18px] bg-[#FFF9F2] backdrop-blur-xl border border-[#F3E6D5] shadow-[0_14px_38px_rgba(128,0,32,0.16)] px-4 py-3 flex items-center gap-3.5 animate-apple-popover"
                       >
-                        {/* Text Color Swatches + Custom Color Wheel Popover */}
+                        {/* Text Color Swatches + Frameless Pipette Custom Picker */}
                         <div className="flex items-center gap-2">
-                          <span className="text-[14px] font-semibold text-[#6E6E73] select-none">
+                          <span className="text-[14px] font-medium text-[#6E6E73] select-none mr-0.5">
                             Text
                           </span>
                           {TEXT_COLORS.map((c) => {
@@ -1410,8 +1425,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 type="button"
                                 title={`Text color ${c}`}
                                 onClick={() => updateBlockColors(block.id, { textColor: c })}
-                                className={`w-5 h-5 sq-xs border border-black/15 transition-transform ${
-                                  active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                                className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                  active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
                                 }`}
                                 style={{ backgroundColor: c }}
                               />
@@ -1439,17 +1454,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     }
                               );
                             }}
-                            className="w-6 h-6 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 transition-colors"
+                            className="w-7 h-7 sq-xs flex items-center justify-center text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
                           >
-                            <Palette className="w-3.5 h-3.5 text-[#800020]" />
+                            <Pipette className="w-[18px] h-[18px]" />
                           </button>
                         </div>
 
-                        <span className="w-px h-5 bg-[#800020]/[0.12] shrink-0" />
+                        <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
 
-                        {/* Highlight Swatches + Custom Color Wheel Popover + Clear */}
+                        {/* Highlight Swatches + Frameless Pipette Custom Picker + Clear */}
                         <div className="flex items-center gap-2">
-                          <span className="text-[14px] font-medium text-[#6E6E73] select-none">
+                          <span className="text-[14px] font-medium text-[#6E6E73] select-none mr-0.5">
                             Fill
                           </span>
                           {HIGHLIGHT_COLORS.map((c, idx) => {
@@ -1462,8 +1477,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 onClick={() =>
                                   updateBlockColors(block.id, { highlightColor: c || undefined })
                                 }
-                                className={`w-5 h-5 sq-xs border border-black/15 flex items-center justify-center text-[14px] leading-none transition-transform ${
-                                  active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                                className={`w-6 h-6 rounded-[8px] border border-black/15 flex items-center justify-center text-[15px] leading-none transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                  active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
                                 }`}
                                 style={{ backgroundColor: c || '#FFFFFF' }}
                               >
@@ -1493,13 +1508,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     }
                               );
                             }}
-                            className="w-6 h-6 sq-xs border border-black/15 flex items-center justify-center bg-white hover:border-[#800020]/50 transition-colors"
+                            className="w-7 h-7 sq-xs flex items-center justify-center text-[#D45060] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
                           >
-                            <Palette className="w-3.5 h-3.5 text-[#D45060]" />
+                            <Pipette className="w-[18px] h-[18px]" />
                           </button>
                         </div>
 
-                        <span className="w-px h-5 bg-[#800020]/[0.12] shrink-0" />
+                        <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
 
                         <button
                           type="button"
@@ -1509,9 +1524,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           title="Close color palette"
                           aria-label="Close color palette"
-                          className="p-1 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-colors"
+                          className="w-7 h-7 sq-xs flex items-center justify-center text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-[18px] h-[18px]" />
                         </button>
                       </div>
                     )}
