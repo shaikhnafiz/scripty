@@ -30,6 +30,12 @@ export function computeScriptMetrics(blocks: ScriptBlock[]): {
     if (block.imageCaption) {
       words += countWordsInText(block.imageCaption);
     }
+    if (block.audioTitle) {
+      words += countWordsInText(block.audioTitle);
+    }
+    if (block.videoCaption) {
+      words += countWordsInText(block.videoCaption);
+    }
   }
 
   const pageCount = words === 0 ? 0 : Math.max(1, Math.round((words / 250) * 10) / 10);

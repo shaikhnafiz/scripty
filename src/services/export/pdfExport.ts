@@ -7,6 +7,7 @@ import type {
   ScriptDocument,
 } from '../../types/scripty';
 import { resolveOptionColor } from '../../utils/optionColors';
+import { getBlockHtml } from '../../utils/richText';
 import { storageService } from '../storage/StorageService';
 
 function escapeHtml(text: string): string {
@@ -134,11 +135,20 @@ export async function generateAndDownloadPdf(
     </div>`
   );
 
+  parts.push(
+    `<style>
+      .pdf-inline code { background: rgba(243, 230, 213, 0.85); color: #800020; border-radius: 5px; padding: 1px 5px; font-family: monospace; font-size: 0.88em; }
+      .pdf-inline a { color: #800020; text-decoration: underline; }
+      .pdf-inline mark { border-radius: 3px; padding: 0 2px; }
+    </style>`
+  );
+
   for (const block of doc.blocks) {
     const bgStyle = block.highlightColor
       ? `background-color:${block.highlightColor};padding:10px 14px;border-radius:10px;`
       : '';
     const colorStyle = block.textColor ? `color:${block.textColor};` : 'color:#1d1d1f;';
+    const inlineHtml = getBlockHtml(block.content, block.htmlContent);
 
     if (block.type === 'divider') {
       parts.push(`<hr style="border:none;border-top:1px solid #d1d1d6;margin:18px 0;" />`);
@@ -156,7 +166,7 @@ export async function generateAndDownloadPdf(
         );
       }
       parts.push(
-        `<table style="width:100%;border-collapse:collapse;margin:14px 0 20px;font-size:12px;border:1px solid #e5e5ea;">
+        `<table style="width:100%;border-collapse:collapse;margin:14px 0 20px;font-size:14px;border:1px solid #e5e5ea;">
           <thead>
             <tr style="background:#f5f5f7;">
               ${cols
@@ -196,7 +206,7 @@ export async function generateAndDownloadPdf(
         );
       }
       parts.push(
-        `<table style="width:100%;border-collapse:collapse;margin:6px 0 16px;font-size:12px;border:1px solid #e5e5ea;">
+        `<table style="width:100%;border-collapse:collapse;margin:6px 0 16px;font-size:14px;border:1px solid #e5e5ea;">
           <tbody>
             ${block.tableData
               .map(
@@ -221,53 +231,81 @@ export async function generateAndDownloadPdf(
 
     if (block.type.startsWith('heading')) {
       const sizeMap: Record<string, string> = {
-        heading1: '22px',
-        heading2: '19px',
-        heading3: '16px',
-        heading4: '15px',
-        heading5: '14px',
-        heading6: '13px',
+        heading1: '24px',
+        heading2: '20px',
+        heading3: '17px',
+        heading4: '16px',
+        heading5: '15px',
+        heading6: '14px',
       };
       parts.push(
-        `<div style="font-size:${
-          sizeMap[block.type] || '16px'
-        };font-weight:700;margin:16px 0 8px;${colorStyle}${bgStyle}">${escapeHtml(
-          block.content
-        )}</div>`
+        `<div class="pdf-inline" style="font-size:${
+          sizeMap[block.type] || '17px'
+        };font-weight:700;margin:16px 0 8px;${colorStyle}${bgStyle}">${inlineHtml}</div>`
       );
       continue;
     }
 
     if (block.type === 'toggle') {
       parts.push(
-        `<div style="margin:12px 0;padding:12px 14px;border:1px solid #e5e5ea;border-radius:10px;background:${
-          block.highlightColor || '#f9f9fb'
+        `<div style="margin:12px 0;padding:12px 14px;border:1px solid #e5e5ea;border-radius:12px;background:${
+          block.highlightColor || '#f9f5ef'
         };">
-          <div style="font-size:13.5px;font-weight:700;color:#007aff;margin-bottom:4px;">${escapeHtml(
+          <div style="font-size:14.5px;font-weight:700;color:#800020;margin-bottom:4px;">${escapeHtml(
             block.label || 'Section'
           )}</div>
-          <div style="font-size:14px;white-space:pre-wrap;${colorStyle}">${escapeHtml(
-            block.content
-          )}</div>
+          <div class="pdf-inline" style="font-size:15px;white-space:pre-wrap;${colorStyle}">${inlineHtml}</div>
         </div>`
+      );
+      continue;
+    }
+
+    if (block.type === 'callout') {
+      parts.push(
+        `<div style="margin:12px 0;padding:12px 16px;border-radius:14px;border:1px solid rgba(128,0,32,0.12);background:${
+          block.highlightColor || 'rgba(243,230,213,0.65)'
+        };display:flex;gap:10px;align-items:flex-start;">
+          <span style="font-size:17px;line-height:1.4;">${escapeHtml(
+            block.calloutIcon || '💡'
+          )}</span>
+          <div class="pdf-inline" style="font-size:15px;flex:1;white-space:pre-wrap;${colorStyle}">${inlineHtml}</div>
+        </div>`
+      );
+      continue;
+    }
+
+    if (block.type === 'code') {
+      parts.push(
+        `<pre style="margin:12px 0;padding:14px 16px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);background:${
+          block.highlightColor || '#f3e6d5'
+        };font-family:monospace;font-size:13.5px;white-space:pre-wrap;${colorStyle}">${escapeHtml(
+          block.content
+        )}</pre>`
       );
       continue;
     }
 
     if (block.type === 'quote') {
       parts.push(
-        `<blockquote style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #007aff;font-style:italic;font-size:14.5px;color:#3a3a3c;${bgStyle}">${escapeHtml(
-          block.content
-        )}</blockquote>`
+        `<blockquote class="pdf-inline" style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #800020;font-style:italic;font-size:15px;color:#3a3a3c;${bgStyle}">${inlineHtml}</blockquote>`
+      );
+      continue;
+    }
+
+    if (block.type === 'todo') {
+      const box = block.checked
+        ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:#800020;color:#fff;font-size:11px;font-weight:700;flex-shrink:0;margin-top:3px;">✓</span>`
+        : `<span style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid #8e8a84;flex-shrink:0;margin-top:3px;"></span>`;
+      const doneStyle = block.checked ? 'text-decoration:line-through;opacity:0.55;' : '';
+      parts.push(
+        `<div style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="white-space:pre-wrap;${doneStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
 
     if (block.type === 'bullet-list') {
       parts.push(
-        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:14px;${colorStyle}${bgStyle}"><span>•</span><span style="white-space:pre-wrap;">${escapeHtml(
-          block.content
-        )}</span></div>`
+        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="white-space:pre-wrap;">${inlineHtml}</span></div>`
       );
       continue;
     }
@@ -280,9 +318,25 @@ export async function generateAndDownloadPdf(
         else break;
       }
       parts.push(
-        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:14px;${colorStyle}${bgStyle}"><strong>${itemOrder}.</strong><span style="white-space:pre-wrap;">${escapeHtml(
-          block.content
-        )}</span></div>`
+        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${itemOrder}.</strong><span class="pdf-inline" style="white-space:pre-wrap;">${inlineHtml}</span></div>`
+      );
+      continue;
+    }
+
+    if (block.type === 'audio') {
+      parts.push(
+        `<div style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
+          🎙 Audio Clip: ${escapeHtml(block.audioTitle || block.audioId || 'Voice Note')}
+        </div>`
+      );
+      continue;
+    }
+
+    if (block.type === 'video') {
+      parts.push(
+        `<div style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
+          🎬 Video Embed: ${escapeHtml(block.videoCaption || block.videoUrl || 'Reference Video')}
+        </div>`
       );
       continue;
     }
@@ -295,7 +349,7 @@ export async function generateAndDownloadPdf(
             <img src="${imgUrl}" style="width:100%;height:auto;border-radius:10px;border:1px solid #e5e5ea;display:block;" />
             ${
               block.imageCaption
-                ? `<div style="font-size:11px;color:#6e6e73;margin-top:4px;">${escapeHtml(
+                ? `<div style="font-size:12px;color:#6e6e73;margin-top:4px;">${escapeHtml(
                     block.imageCaption
                   )}</div>`
                 : ''
@@ -307,9 +361,7 @@ export async function generateAndDownloadPdf(
     }
 
     parts.push(
-      `<p style="margin:8px 0;font-size:14px;white-space:pre-wrap;${colorStyle}${bgStyle}">${escapeHtml(
-        block.content
-      )}</p>`
+      `<p class="pdf-inline" style="margin:8px 0;font-size:15px;white-space:pre-wrap;${colorStyle}${bgStyle}">${inlineHtml}</p>`
     );
   }
 

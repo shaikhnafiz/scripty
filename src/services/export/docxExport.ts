@@ -2,6 +2,7 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  ExternalHyperlink,
   HeadingLevel,
   ImageRun,
   Packer,
@@ -11,6 +12,7 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  UnderlineType,
   WidthType,
 } from 'docx';
 import type {
@@ -21,6 +23,7 @@ import type {
   ScriptDocument,
 } from '../../types/scripty';
 import { resolveOptionColor } from '../../utils/optionColors';
+import { cssColorToHex6, parseInlineRuns } from '../../utils/richText';
 import { storageService } from '../storage/StorageService';
 
 function mapHeading(type: ScriptBlock['type']) {
@@ -43,8 +46,53 @@ function mapHeading(type: ScriptBlock['type']) {
 }
 
 function cleanColorHex(color?: string): string | undefined {
-  if (!color) return undefined;
-  return color.replace('#', '').toUpperCase();
+  return cssColorToHex6(color);
+}
+
+function buildDocxInlineChildren(
+  block: ScriptBlock,
+  fontName: string,
+  baseOpts: {
+    size?: number;
+    bold?: boolean;
+    italics?: boolean;
+    color?: string;
+    font?: string;
+  } = {}
+): (TextRun | ExternalHyperlink)[] {
+  const runs = parseInlineRuns(block.content, block.htmlContent);
+  if (runs.length === 0) {
+    return [new TextRun({ text: '', font: baseOpts.font || fontName, size: baseOpts.size })];
+  }
+
+  return runs.map((run) => {
+    if (run.newLine) {
+      return new TextRun({ break: 1 });
+    }
+    const textRun = new TextRun({
+      text: run.text,
+      font: run.code ? 'Consolas' : baseOpts.font || fontName,
+      size: baseOpts.size,
+      bold: run.bold || baseOpts.bold,
+      italics: run.italic || baseOpts.italics,
+      underline: run.underline ? { type: UnderlineType.SINGLE } : undefined,
+      strike: run.strike,
+      color: cleanColorHex(run.color) || (run.code ? '800020' : baseOpts.color),
+      shading: run.highlight
+        ? { type: ShadingType.CLEAR, fill: cleanColorHex(run.highlight) || 'F3E6D5' }
+        : run.code
+          ? { type: ShadingType.CLEAR, fill: 'F3E6D5' }
+          : undefined,
+    });
+
+    if (run.href) {
+      return new ExternalHyperlink({
+        link: run.href,
+        children: [textRun],
+      });
+    }
+    return textRun;
+  });
 }
 
 function formatInfoValue(val: InfoCellValue | undefined): string {
@@ -381,13 +429,10 @@ export async function generateDocxBlob(
           shading: block.highlightColor
             ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
             : undefined,
-          children: [
-            new TextRun({
-              text: block.content,
-              font: primaryFontName,
-              color: cleanColorHex(block.textColor),
-            }),
-          ],
+          children: buildDocxInlineChildren(block, primaryFontName, {
+            bold: true,
+            color: cleanColorHex(block.textColor),
+          }),
         })
       );
       continue;
@@ -403,7 +448,7 @@ export async function generateDocxBlob(
               new TextRun({
                 text: block.label,
                 bold: true,
-                color: '007AFF',
+                color: '800020',
                 font: primaryFontName,
                 size: 24,
               }),
@@ -414,17 +459,73 @@ export async function generateDocxBlob(
       children.push(
         new Paragraph({
           spacing: { after: 140 },
-          shading: block.highlightColor
-            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) || 'F5F5F7' }
-            : undefined,
+          shading: {
+            type: ShadingType.CLEAR,
+            fill: cleanColorHex(block.highlightColor) || 'F3E6D5',
+          },
+          children: buildDocxInlineChildren(block, primaryFontName, {
+            size: 22,
+            color: cleanColorHex(block.textColor),
+          }),
+        })
+      );
+      continue;
+    }
+
+    if (block.type === 'callout') {
+      const iconPrefix = block.calloutIcon ? `${block.calloutIcon}  ` : '';
+      children.push(
+        new Paragraph({
+          spacing: { before: 120, after: 140 },
+          indent: { left: 180, right: 180 },
+          border: {
+            left: { style: BorderStyle.SINGLE, size: 18, color: '800020' },
+          },
+          shading: {
+            type: ShadingType.CLEAR,
+            fill: cleanColorHex(block.highlightColor) || 'F3E6D5',
+          },
           children: [
-            new TextRun({
-              text: block.content,
-              font: primaryFontName,
+            ...(iconPrefix
+              ? [
+                  new TextRun({
+                    text: iconPrefix,
+                    bold: true,
+                    font: primaryFontName,
+                    size: 22,
+                    color: '800020',
+                  }),
+                ]
+              : []),
+            ...buildDocxInlineChildren(block, primaryFontName, {
               size: 22,
-              color: cleanColorHex(block.textColor),
+              color: cleanColorHex(block.textColor) || '1D1D1F',
             }),
           ],
+        })
+      );
+      continue;
+    }
+
+    if (block.type === 'code') {
+      const lines = (block.content || '').split(/\r?\n/);
+      children.push(
+        new Paragraph({
+          spacing: { before: 120, after: 140 },
+          indent: { left: 180, right: 180 },
+          shading: {
+            type: ShadingType.CLEAR,
+            fill: cleanColorHex(block.highlightColor) || 'F3E6D5',
+          },
+          children: lines.flatMap((line, i) => [
+            ...(i > 0 ? [new TextRun({ break: 1 })] : []),
+            new TextRun({
+              text: line,
+              font: 'Consolas',
+              size: 20,
+              color: cleanColorHex(block.textColor) || '1D1D1F',
+            }),
+          ]),
         })
       );
       continue;
@@ -436,17 +537,52 @@ export async function generateDocxBlob(
           alignment: AlignmentType.LEFT,
           indent: { left: 420 },
           border: {
-            left: { style: BorderStyle.SINGLE, size: 16, color: '007AFF' },
+            left: { style: BorderStyle.SINGLE, size: 16, color: '800020' },
           },
           spacing: { before: 120, after: 120 },
+          shading: block.highlightColor
+            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+            : undefined,
+          children: buildDocxInlineChildren(block, primaryFontName, {
+            italics: true,
+            size: 22,
+            color: cleanColorHex(block.textColor) || '3A3A3C',
+          }),
+        })
+      );
+      continue;
+    }
+
+    if (block.type === 'todo') {
+      children.push(
+        new Paragraph({
+          indent: { left: 260 },
+          spacing: { after: 80 },
+          shading: block.highlightColor
+            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+            : undefined,
           children: [
             new TextRun({
-              text: block.content,
-              italics: true,
+              text: block.checked ? '☑  ' : '☐  ',
+              bold: true,
               font: primaryFontName,
               size: 22,
-              color: cleanColorHex(block.textColor) || '3A3A3C',
+              color: block.checked ? '800020' : '6E6E73',
             }),
+            ...buildDocxInlineChildren(block, primaryFontName, {
+              size: 22,
+              color: block.checked ? '8E8E93' : cleanColorHex(block.textColor),
+            }).map((child) =>
+              block.checked && child instanceof TextRun
+                ? new TextRun({
+                    text: block.content,
+                    strike: true,
+                    font: primaryFontName,
+                    size: 22,
+                    color: '8E8E93',
+                  })
+                : child
+            ),
           ],
         })
       );
@@ -461,14 +597,10 @@ export async function generateDocxBlob(
           shading: block.highlightColor
             ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
             : undefined,
-          children: [
-            new TextRun({
-              text: block.content,
-              font: primaryFontName,
-              size: 22,
-              color: cleanColorHex(block.textColor),
-            }),
-          ],
+          children: buildDocxInlineChildren(block, primaryFontName, {
+            size: 22,
+            color: cleanColorHex(block.textColor),
+          }),
         })
       );
       continue;
@@ -490,9 +622,7 @@ export async function generateDocxBlob(
               size: 22,
               color: cleanColorHex(block.textColor) || '800020',
             }),
-            new TextRun({
-              text: block.content,
-              font: primaryFontName,
+            ...buildDocxInlineChildren(block, primaryFontName, {
               size: 22,
               color: cleanColorHex(block.textColor),
             }),
@@ -500,6 +630,54 @@ export async function generateDocxBlob(
         })
       );
       numberedIndex++;
+      continue;
+    }
+
+    if (block.type === 'audio') {
+      children.push(
+        new Paragraph({
+          spacing: { before: 100, after: 120 },
+          shading: { type: ShadingType.CLEAR, fill: 'F3E6D5' },
+          children: [
+            new TextRun({
+              text: `Audio Clip: ${block.audioTitle || block.audioId || 'Voice Note'}`,
+              bold: true,
+              font: primaryFontName,
+              size: 20,
+              color: '800020',
+            }),
+          ],
+        })
+      );
+      continue;
+    }
+
+    if (block.type === 'video') {
+      children.push(
+        new Paragraph({
+          spacing: { before: 100, after: 120 },
+          shading: { type: ShadingType.CLEAR, fill: 'F3E6D5' },
+          children: [
+            new TextRun({
+              text: `Video Reference: ${block.videoCaption || block.videoUrl || 'Embedded Video'}`,
+              bold: true,
+              font: primaryFontName,
+              size: 20,
+              color: '800020',
+            }),
+            ...(block.videoUrl
+              ? [
+                  new TextRun({
+                    text: ` (${block.videoUrl})`,
+                    font: primaryFontName,
+                    size: 18,
+                    color: '6E6E73',
+                  }),
+                ]
+              : []),
+          ],
+        })
+      );
       continue;
     }
 
@@ -538,14 +716,10 @@ export async function generateDocxBlob(
         shading: block.highlightColor
           ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
           : undefined,
-        children: [
-          new TextRun({
-            text: block.content,
-            font: primaryFontName,
-            size: 22,
-            color: cleanColorHex(block.textColor),
-          }),
-        ],
+        children: buildDocxInlineChildren(block, primaryFontName, {
+          size: 22,
+          color: cleanColorHex(block.textColor),
+        }),
       })
     );
   }

@@ -50,6 +50,7 @@ export function App() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
   const [activeScript, setActiveScript] = useState<ScriptDocument | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [archivePendingScript, setArchivePendingScript] = useState<ScriptMetadata | null>(null);
   const [folderStatus, setFolderStatus] = useState<FolderConnectionStatus>(
     storageService.getStatus()
@@ -298,6 +299,7 @@ export function App() {
         );
       }
       setActiveScript(normalizedDoc);
+      setSaveStatus('saved');
       setActiveSpaceId(normalizedDoc.metadata.spaceId);
       setActiveView('editor');
     }
@@ -337,6 +339,7 @@ export function App() {
     persistIndex(nextIndex);
     await storageService.saveScript(newDoc);
     setActiveScript(newDoc);
+    setSaveStatus('saved');
     setActiveSpaceId(spaceId);
     setActiveView('editor');
   };
@@ -460,6 +463,7 @@ export function App() {
         : { ...updatedDoc, blocks: normalizedBlocks };
 
     setActiveScript(docToSave);
+    setSaveStatus('saving');
     if (!index) return;
 
     const nextIndex: WorkspaceIndex = {
@@ -487,6 +491,7 @@ export function App() {
         docxBlob,
         nextIndex.settings.backupDebounceMs
       );
+      setSaveStatus('saved');
     }, 450);
   };
 
@@ -633,6 +638,7 @@ export function App() {
             banglaFont={index.settings.banglaFont}
             englishFont={index.settings.englishFont}
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
+            saveStatus={saveStatus}
             onToggleWritingEffects={() =>
               handleUpdateSettings({
                 ...index.settings,

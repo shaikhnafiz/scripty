@@ -12,11 +12,16 @@ export type BlockType =
   | 'heading6'
   | 'bullet-list'
   | 'numbered-list'
+  | 'todo'
   | 'toggle'
+  | 'callout'
   | 'quote'
+  | 'code'
   | 'table'
   | 'infotable'
   | 'image'
+  | 'audio'
+  | 'video'
   | 'divider';
 
 export type InfoColumnType = 'normal' | 'dropdown' | 'multi-select' | 'checkbox';
@@ -42,7 +47,11 @@ export interface ScriptBlock {
   id: string;
   type: BlockType;
   content: string;
+  htmlContent?: string;
   label?: string;
+  checked?: boolean;
+  calloutIcon?: string;
+  codeLanguage?: string;
   textColor?: string;
   highlightColor?: string;
   collapsed?: boolean;
@@ -50,6 +59,10 @@ export interface ScriptBlock {
   infoTable?: InfoTableData;
   imageId?: string;
   imageCaption?: string;
+  audioId?: string;
+  audioTitle?: string;
+  videoUrl?: string;
+  videoCaption?: string;
 }
 
 export interface Space {
@@ -100,7 +113,11 @@ export interface ScriptDocument {
 export interface TemplateBlockDraft {
   type: BlockType;
   content: string;
+  htmlContent?: string;
   label?: string;
+  checked?: boolean;
+  calloutIcon?: string;
+  codeLanguage?: string;
   textColor?: string;
   highlightColor?: string;
   collapsed?: boolean;
