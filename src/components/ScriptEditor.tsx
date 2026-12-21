@@ -2109,26 +2109,45 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'paragraph' && (
-                    <AutoResizeTextarea
-                      textareaRef={registerBlockInput(block.id)}
-                      autoFocus={isFocused && index > 0}
-                      value={block.content}
-                      onChangeValue={(val) => handleBlockTextChange(block.id, val)}
-                      onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                      resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:para`}
-                      placeholder={
-                        block.content === '' &&
-                        (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
-                          ? 'Type / for blocks · Shift+Enter to insert section'
-                          : ''
-                      }
-                      style={{
-                        color: block.textColor || '#1D1D1F',
-                        fontSize: 'var(--script-body-font-size, 17px)',
-                        lineHeight: 'var(--script-body-line-height, 1.65)',
-                      }}
-                      className="placeholder:text-[#8E8A84]"
-                    />
+                    <div className="relative w-full">
+                      {block.content === '' &&
+                        (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank) && (
+                          <div
+                            aria-hidden="true"
+                            style={{
+                              fontSize: 'var(--script-body-font-size, 17px)',
+                              lineHeight: 'var(--script-body-line-height, 1.65)',
+                              fontFamily: 'inherit',
+                            }}
+                            className="pointer-events-none select-none absolute inset-x-0 top-0 italic text-[#A8A29A] opacity-80 whitespace-normal"
+                          >
+                            <span>Type / for blocks · </span>
+                            <kbd className="inline-block not-italic font-medium text-[14px] leading-none text-[#8E8A84] bg-[#F3E6D5]/70 border border-black/[0.06] rounded-[6px] px-1.5 py-0.5 align-baseline mx-0.5">
+                              Shift
+                            </kbd>
+                            <span className="not-italic mx-0.5">+</span>
+                            <kbd className="inline-block not-italic font-medium text-[14px] leading-none text-[#8E8A84] bg-[#F3E6D5]/70 border border-black/[0.06] rounded-[6px] px-1.5 py-0.5 align-baseline mx-0.5">
+                              Enter
+                            </kbd>
+                            <span> to insert section</span>
+                          </div>
+                        )}
+                      <AutoResizeTextarea
+                        textareaRef={registerBlockInput(block.id)}
+                        autoFocus={isFocused && index > 0}
+                        value={block.content}
+                        onChangeValue={(val) => handleBlockTextChange(block.id, val)}
+                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:para`}
+                        aria-label="Type / for blocks · Shift + Enter to insert section"
+                        style={{
+                          color: block.textColor || '#1D1D1F',
+                          fontSize: 'var(--script-body-font-size, 17px)',
+                          lineHeight: 'var(--script-body-line-height, 1.65)',
+                        }}
+                        className="relative z-10 block"
+                      />
+                    </div>
                   )}
 
                   {/* Clean Slash (/) Command Palette */}
