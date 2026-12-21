@@ -292,6 +292,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     carriageRail: true,
     dayCarriageSlider: true,
     typewriterSliderEnabled: true,
+    lampEnabled: true,
   },
   saveStatus = 'saved',
   onToggleWritingEffects,
@@ -310,6 +311,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     writerModePrefs.typewriterSliderEnabled ??
     (isDayWriter ? writerModePrefs.dayCarriageSlider : writerModePrefs.carriageRail) ??
     true;
+  const lampEnabled = writerModePrefs.lampEnabled ?? true;
   const typewriterSliderActive = typewriterSliderEnabled;
   const toggleTypewriterSlider = () => {
     const next = !typewriterSliderEnabled;
@@ -318,6 +320,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       typewriterSliderEnabled: next,
       carriageRail: next,
       dayCarriageSlider: next,
+    });
+  };
+  const toggleLampEnabled = () => {
+    onUpdateWriterModePrefs?.({
+      ...writerModePrefs,
+      lampEnabled: !lampEnabled,
     });
   };
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
@@ -1788,90 +1796,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </span>
           )}
 
-          {onChangeWriterMode && (
-            <div className="flex items-center gap-1.5 mr-1">
-              <div
-                role="group"
-                aria-label="Writing Mode"
-                className={`inline-flex items-center gap-0.5 p-1 sq-sm border ${
-                  isNightWriter
-                    ? 'bg-white/[0.06] border-white/[0.08]'
-                    : 'bg-[#F3E6D5]/80 border-black/[0.06]'
-                }`}
-              >
-                {(
-                  [
-                    { id: 'off', label: 'Standard', title: 'Standard Editorial Sheet', icon: Pilcrow },
-                    { id: 'day', label: 'Day', title: 'Day Writer Mode (Soft-Cream Paper)', icon: Sun },
-                    {
-                      id: 'night',
-                      label: 'Night',
-                      title: 'Night Writer Mode (Knob-Lamp Spotlight)',
-                      icon: MoonStar,
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const Icon = opt.icon;
-                  const active = writerMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() =>
-                        onChangeWriterMode(active && opt.id !== 'off' ? 'off' : opt.id)
-                      }
-                      title={opt.title}
-                      aria-pressed={active}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                        active
-                          ? 'bg-[#800020] text-white shadow-xs'
-                          : isNightWriter
-                            ? 'text-[#D8CEC0] hover:bg-white/[0.08]'
-                            : 'text-[#5A4D41] hover:bg-white/60'
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {onUpdateWriterModePrefs && (
-                <button
-                  type="button"
-                  onClick={toggleTypewriterSlider}
-                  aria-pressed={typewriterSliderEnabled}
-                  title="Toggle Typewriter Slider across Standard, Day & Night modes"
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sq-sm border text-[14px] font-medium transition-colors ${
-                    isNightWriter
-                      ? typewriterSliderEnabled
-                        ? 'bg-[#800020]/85 border-[#D45060]/40 text-white'
-                        : 'bg-white/[0.06] border-white/[0.08] text-[#A8A29A] hover:text-white'
-                      : typewriterSliderEnabled
-                        ? 'bg-[#F3E6D5] border-[#800020]/25 text-[#800020]'
-                        : 'bg-[#FFF9F2] border-black/[0.08] text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  <span className="hidden sm:inline">Slider</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-[6px] text-[14px] font-semibold leading-none ${
-                      typewriterSliderEnabled
-                        ? isNightWriter
-                          ? 'bg-white/20 text-white'
-                          : 'bg-[#800020] text-white'
-                        : isNightWriter
-                          ? 'bg-white/[0.1] text-[#A8A29A]'
-                          : 'bg-black/[0.08] text-[#6E6E73]'
-                    }`}
-                  >
-                    {typewriterSliderEnabled ? 'On' : 'Off'}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-
           <button
             type="button"
             disabled={!canUndo}
@@ -1957,7 +1881,169 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </button>
 
           {menuOpen && (
-            <div className="absolute right-0 top-full mt-2 w-[360px] apple-popover p-4 z-50 animate-apple-popover space-y-3.5">
+            <div
+              role="dialog"
+              aria-label="Script actions and reading settings"
+              className="absolute right-0 top-full mt-2 w-[360px] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-4 z-50 animate-apple-popover space-y-3.5"
+            >
+              {/* Reading & Typewriter */}
+              {(onChangeWriterMode || onUpdateWriterModePrefs) && (
+                <>
+                  <div className="space-y-2.5">
+                    <div className="px-1 text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
+                      Reading & Typewriter
+                    </div>
+
+                    {onChangeWriterMode && (
+                      <div
+                        role="radiogroup"
+                        aria-label="Writing Mode"
+                        className="grid grid-cols-3 gap-1.5 p-1 sq-sm bg-[#F3E6D5]/80"
+                      >
+                        {(
+                          [
+                            {
+                              id: 'off',
+                              label: 'Standard',
+                              title: 'Standard Editorial Sheet',
+                              Icon: Pilcrow,
+                            },
+                            {
+                              id: 'day',
+                              label: 'Day',
+                              title: 'Day Writer Mode (Soft-Cream Paper)',
+                              Icon: Sun,
+                            },
+                            {
+                              id: 'night',
+                              label: 'Night',
+                              title: 'Night Writer Mode (Knob-Lamp Spotlight)',
+                              Icon: MoonStar,
+                            },
+                          ] as const
+                        ).map(({ id, label, title, Icon }) => {
+                          const active = writerMode === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              title={title}
+                              onClick={() =>
+                                onChangeWriterMode(active && id !== 'off' ? 'off' : id)
+                              }
+                              className={`flex items-center justify-center gap-1.5 py-2 sq-xs text-[14px] font-medium transition-all ${
+                                active
+                                  ? 'bg-[#800020] text-white shadow-xs'
+                                  : 'text-[#5A4D41] hover:bg-white/75 hover:text-[#1D1D1F]'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4 shrink-0" />
+                              <span>{label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {onUpdateWriterModePrefs && (
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={typewriterSliderEnabled}
+                          onClick={toggleTypewriterSlider}
+                          className="w-full flex items-center justify-between px-2 py-1.5 sq-sm hover:bg-[#F3E6D5]/45 transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 text-[14px] font-semibold text-[#1D1D1F]">
+                            <SlidersHorizontal className="w-4 h-4 text-[#800020]" />
+                            <span>Typewriter Slider</span>
+                          </span>
+                          <span
+                            className={`w-11 h-6 sq-toggle-track p-0.5 transition-colors flex items-center ${
+                              typewriterSliderEnabled
+                                ? 'bg-[#800020] justify-end'
+                                : 'bg-[#F3E6D5] justify-start'
+                            }`}
+                          >
+                            <span className="w-5 h-5 sq-toggle-thumb bg-white shadow-sm block" />
+                          </span>
+                        </button>
+
+                        {isNightWriter && (
+                          <div className="p-2.5 sq-sm bg-[#FFF9F2] border border-[#F3E6D5] space-y-2.5">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={lampEnabled}
+                              onClick={toggleLampEnabled}
+                              className="w-full flex items-center justify-between px-1 py-0.5 sq-xs transition-colors"
+                            >
+                              <span className="flex items-center gap-2 text-[14px] font-semibold text-[#1D1D1F]">
+                                <MoonStar className="w-4 h-4 text-[#800020]" />
+                                <span>Carriage Lamp</span>
+                              </span>
+                              <span
+                                className={`w-11 h-6 sq-toggle-track p-0.5 transition-colors flex items-center ${
+                                  lampEnabled
+                                    ? 'bg-[#800020] justify-end'
+                                    : 'bg-[#F3E6D5] justify-start'
+                                }`}
+                              >
+                                <span className="w-5 h-5 sq-toggle-thumb bg-white shadow-sm block" />
+                              </span>
+                            </button>
+
+                            <div
+                              role="radiogroup"
+                              aria-label="Lamp beam spread"
+                              className={`grid grid-cols-3 gap-1 p-1 sq-xs bg-[#F3E6D5]/75 transition-opacity ${
+                                lampEnabled ? 'opacity-100' : 'opacity-45 pointer-events-none'
+                              }`}
+                            >
+                              {(
+                                [
+                                  { id: 'subtle', label: 'Subtle' },
+                                  { id: 'focused', label: 'Focused' },
+                                  { id: 'wide', label: 'Wide' },
+                                ] as { id: SpotlightIntensity; label: string }[]
+                              ).map((opt) => {
+                                const active = writerModePrefs.spotlightIntensity === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={active}
+                                    disabled={!lampEnabled}
+                                    onClick={() =>
+                                      onUpdateWriterModePrefs({
+                                        ...writerModePrefs,
+                                        spotlightIntensity: opt.id,
+                                      })
+                                    }
+                                    className={`py-1.5 sq-xs text-[14px] font-medium transition-colors ${
+                                      active
+                                        ? 'bg-[#800020] text-white shadow-xs'
+                                        : 'text-[#5A4D41] hover:bg-white/75'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <hr className="border-black/[0.06]" />
+                </>
+              )}
+
               {/* Visuals */}
               <div>
                 <div className="px-1 pb-2 text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
@@ -2316,6 +2402,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               focusedBlockId={focusedBlockId}
               intensity={writerModePrefs.spotlightIntensity}
               carriageRail={typewriterSliderActive}
+              lampEnabled={lampEnabled}
               suppressShadow={Boolean(slashState || hashState)}
             />
 
@@ -3510,9 +3597,34 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   </button>
                 </div>
 
+                {/* Lamp Toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={lampEnabled}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={toggleLampEnabled}
+                  className="w-full flex items-center justify-between px-1 py-1 sq-xs text-[14px] font-medium text-[#F5EFE6]"
+                >
+                  <span>Carriage Lamp</span>
+                  <span
+                    className={`w-11 h-6 sq-toggle-track p-0.5 transition-colors flex items-center ${
+                      lampEnabled
+                        ? 'bg-[#800020] justify-end'
+                        : 'bg-white/[0.14] justify-start'
+                    }`}
+                  >
+                    <span className="w-5 h-5 sq-toggle-thumb bg-white shadow-xs block" />
+                  </span>
+                </button>
+
                 {/* Spotlight Intensity */}
-                <div className="space-y-1.5">
-                  <div className="text-[14px] text-[#A8A29A]">Fan-Beam Radius</div>
+                <div
+                  className={`space-y-1.5 transition-opacity ${
+                    lampEnabled ? 'opacity-100' : 'opacity-45 pointer-events-none'
+                  }`}
+                >
+                  <div className="text-[14px] text-[#A8A29A]">Torch Arc</div>
                   <div className="grid grid-cols-3 gap-1.5 p-1 sq-sm bg-white/[0.06]">
                     {(
                       [
@@ -3526,6 +3638,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <button
                           key={opt.id}
                           type="button"
+                          disabled={!lampEnabled}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() =>
                             onUpdateWriterModePrefs?.({

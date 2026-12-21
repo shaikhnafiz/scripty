@@ -604,6 +604,7 @@ export function App() {
       index.settings.writerModePrefs?.typewriterSliderEnabled ??
       index.settings.writerModePrefs?.carriageRail ??
       true,
+    lampEnabled: index.settings.writerModePrefs?.lampEnabled ?? true,
     ...index.settings.writerModePrefs,
   };
 

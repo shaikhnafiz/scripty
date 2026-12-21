@@ -99,6 +99,7 @@ export interface WriterModePrefs {
   carriageRail: boolean;
   dayCarriageSlider?: boolean;
   typewriterSliderEnabled?: boolean;
+  lampEnabled?: boolean;
 }
 
 export interface ScriptMetadata {
