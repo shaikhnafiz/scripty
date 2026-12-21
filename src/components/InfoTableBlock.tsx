@@ -437,191 +437,134 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                 return (
                   <td
                     key={col.id}
-                    style={{
-                      padding:
-                        'var(--script-cell-pad-y, 0.75rem) var(--script-cell-pad-x, 0.875rem)',
-                    }}
-                    className="border-r last:border-r-0 border-black/[0.06] align-middle overflow-hidden"
+                    className="px-3 py-3 border-r last:border-r-0 border-black/[0.06] align-middle overflow-hidden"
                   >
-                    <div
-                      className="flex items-center w-full"
-                      style={{ minHeight: 'var(--script-cell-min-height, 52px)' }}
-                    >
-                      {col.type === 'normal' && (
-                        <input
-                          value={typeof val === 'string' ? val : ''}
-                          onChange={(e) => setCellValue(col.id, e.target.value)}
-                          placeholder="Enter value..."
-                          style={{
-                            fontFamily: 'inherit',
-                            fontSize: 'var(--script-body-font-size, 17px)',
-                            lineHeight: 'var(--script-body-line-height, 1.65)',
-                          }}
-                          className="w-full bg-transparent text-[#1D1D1F] placeholder:font-[inherit] placeholder:text-[#C7C7CC] outline-none"
-                        />
-                      )}
+                    {col.type === 'normal' && (
+                      <input
+                        value={typeof val === 'string' ? val : ''}
+                        onChange={(e) => setCellValue(col.id, e.target.value)}
+                        placeholder="Enter value..."
+                        style={{ fontFamily: 'inherit' }}
+                        className="w-full bg-transparent text-[14px] text-[#1D1D1F] placeholder:font-[inherit] placeholder:text-[#C7C7CC] outline-none"
+                      />
+                    )}
 
-                      {col.type === 'checkbox' && (
-                        <button
-                          type="button"
-                          onClick={() => setCellValue(col.id, !val)}
-                          style={{
-                            fontSize: 'var(--script-body-font-size, 17px)',
-                            lineHeight: 'var(--script-body-line-height, 1.65)',
-                            paddingTop: 'var(--script-tag-pad-y, 0.25rem)',
-                            paddingBottom: 'var(--script-tag-pad-y, 0.25rem)',
-                          }}
-                          className={`inline-flex items-center gap-2 px-3 sq-xs font-medium transition-colors ${
+                    {col.type === 'checkbox' && (
+                      <button
+                        type="button"
+                        onClick={() => setCellValue(col.id, !val)}
+                        className={`inline-flex items-center gap-2 px-3 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                          val
+                            ? 'bg-[#34C759]/15 text-[#248A3D]'
+                            : 'bg-black/[0.05] text-[#6E6E73]'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
                             val
-                              ? 'bg-[#34C759]/15 text-[#248A3D]'
-                              : 'bg-black/[0.05] text-[#6E6E73]'
+                              ? 'bg-[#34C759] border-[#34C759] text-white'
+                              : 'border-black/25 bg-white'
                           }`}
                         >
-                          <span
-                            className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${
-                              val
-                                ? 'bg-[#34C759] border-[#34C759] text-white'
-                                : 'border-black/25 bg-white'
-                            }`}
-                          >
-                            {val && <Check className="w-3 h-3" />}
-                          </span>
-                          <span>{val ? 'Yes' : 'No'}</span>
-                        </button>
-                      )}
+                          {val && <Check className="w-3 h-3" />}
+                        </span>
+                        <span>{val ? 'Yes' : 'No'}</span>
+                      </button>
+                    )}
 
-                      {col.type === 'dropdown' && (
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setOpenColMenu(null);
-                            setColorEditingOption(null);
-                            setCellOptionHighlightIdx(0);
-                            setOpenCellMenu((cur) =>
-                              cur?.colId === col.id
-                                ? null
-                                : {
-                                    colId: col.id,
-                                    anchor: {
-                                      top: rect.top,
-                                      left: rect.left,
-                                      bottom: rect.bottom,
-                                      right: rect.right,
-                                    },
-                                  }
+                    {col.type === 'dropdown' && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setOpenColMenu(null);
+                          setColorEditingOption(null);
+                          setCellOptionHighlightIdx(0);
+                          setOpenCellMenu((cur) =>
+                            cur?.colId === col.id
+                              ? null
+                              : {
+                                  colId: col.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                }
+                          );
+                        }}
+                        className="w-full text-left flex items-center justify-between gap-1 px-1.5 py-1 rounded-lg hover:bg-black/[0.04]"
+                      >
+                        {val ? (
+                          (() => {
+                            const preset = resolveOptionColor(
+                              col.optionColors?.[String(val)],
+                              'blue'
                             );
-                          }}
-                          style={{
-                            fontSize: 'var(--script-body-font-size, 17px)',
-                            lineHeight: 'var(--script-body-line-height, 1.65)',
-                            gap: 'var(--script-tag-gap, 0.375rem)',
-                          }}
-                          className="w-full text-left flex items-center justify-between px-1.5 py-1 rounded-lg hover:bg-black/[0.04]"
-                        >
-                          {val ? (
-                            (() => {
-                              const preset = resolveOptionColor(
-                                col.optionColors?.[String(val)],
-                                'blue'
-                              );
-                              return (
-                                <span
-                                  className="px-2.5 sq-xs font-medium truncate inline-block max-w-full"
-                                  style={{
-                                    backgroundColor: preset.bg,
-                                    color: preset.text,
-                                    fontSize: 'var(--script-body-font-size, 17px)',
-                                    lineHeight: 'var(--script-body-line-height, 1.65)',
-                                    paddingTop: 'var(--script-tag-pad-y, 0.25rem)',
-                                    paddingBottom: 'var(--script-tag-pad-y, 0.25rem)',
-                                  }}
-                                >
-                                  {String(val)}
-                                </span>
-                              );
-                            })()
-                          ) : (
-                            <span
-                              style={{
-                                fontSize: 'var(--script-body-font-size, 17px)',
-                                lineHeight: 'var(--script-body-line-height, 1.65)',
-                              }}
-                              className="text-[#AEAEB2]"
-                            >
-                              Select...
-                            </span>
-                          )}
-                          <ChevronDown className="w-3.5 h-3.5 text-[#86868B] shrink-0" />
-                        </button>
-                      )}
+                            return (
+                              <span
+                                className="px-2.5 py-0.5 sq-xs text-[14px] font-medium truncate"
+                                style={{ backgroundColor: preset.bg, color: preset.text }}
+                              >
+                                {String(val)}
+                              </span>
+                            );
+                          })()
+                        ) : (
+                          <span className="text-[14px] text-[#AEAEB2]">Select...</span>
+                        )}
+                        <ChevronDown className="w-3.5 h-3.5 text-[#86868B] shrink-0" />
+                      </button>
+                    )}
 
-                      {col.type === 'multi-select' && (
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setOpenColMenu(null);
-                            setColorEditingOption(null);
-                            setCellOptionHighlightIdx(0);
-                            setOpenCellMenu((cur) =>
-                              cur?.colId === col.id
-                                ? null
-                                : {
-                                    colId: col.id,
-                                    anchor: {
-                                      top: rect.top,
-                                      left: rect.left,
-                                      bottom: rect.bottom,
-                                      right: rect.right,
-                                    },
-                                  }
+                    {col.type === 'multi-select' && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setOpenColMenu(null);
+                          setColorEditingOption(null);
+                          setCellOptionHighlightIdx(0);
+                          setOpenCellMenu((cur) =>
+                            cur?.colId === col.id
+                              ? null
+                              : {
+                                  colId: col.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                }
+                          );
+                        }}
+                        className="w-full text-left flex flex-wrap items-center gap-1 px-1 py-1 rounded-lg hover:bg-black/[0.04]"
+                      >
+                        {Array.isArray(val) && val.length > 0 ? (
+                          val.map((tag) => {
+                            const preset = resolveOptionColor(
+                              col.optionColors?.[tag],
+                              'indigo'
                             );
-                          }}
-                          style={{
-                            gap: 'var(--script-tag-gap, 0.375rem)',
-                          }}
-                          className="w-full text-left flex flex-wrap items-center px-1 py-1 rounded-lg hover:bg-black/[0.04]"
-                        >
-                          {Array.isArray(val) && val.length > 0 ? (
-                            val.map((tag) => {
-                              const preset = resolveOptionColor(
-                                col.optionColors?.[tag],
-                                'indigo'
-                              );
-                              return (
-                                <span
-                                  key={tag}
-                                  className="px-2 sq-xs font-medium inline-block"
-                                  style={{
-                                    backgroundColor: preset.bg,
-                                    color: preset.text,
-                                    fontSize: 'var(--script-body-font-size, 17px)',
-                                    lineHeight: 'var(--script-body-line-height, 1.65)',
-                                    paddingTop: 'var(--script-tag-pad-y, 0.25rem)',
-                                    paddingBottom: 'var(--script-tag-pad-y, 0.25rem)',
-                                  }}
-                                >
-                                  {tag}
-                                </span>
-                              );
-                            })
-                          ) : (
-                            <span
-                              style={{
-                                fontSize: 'var(--script-body-font-size, 17px)',
-                                lineHeight: 'var(--script-body-line-height, 1.65)',
-                              }}
-                              className="text-[#AEAEB2]"
-                            >
-                              Pick tags...
-                            </span>
-                          )}
-                        </button>
-                      )}
-                    </div>
+                            return (
+                              <span
+                                key={tag}
+                                className="px-2 py-0.5 sq-xs text-[14px] font-medium"
+                                style={{ backgroundColor: preset.bg, color: preset.text }}
+                              >
+                                {tag}
+                              </span>
+                            );
+                          })
+                        ) : (
+                          <span className="text-[14px] text-[#AEAEB2]">Pick tags...</span>
+                        )}
+                      </button>
+                    )}
                   </td>
                 );
               })}

@@ -66,7 +66,7 @@ export interface Space {
   createdAt: string;
 }
 
-export type BodyFontSizePreset = 'compact' | 'default' | 'comfortable' | 'large';
+export type BodyFontSizePreset = 'default' | 'medium' | 'comfortable' | 'large';
 
 export interface ScriptMetadata {
   id: string;

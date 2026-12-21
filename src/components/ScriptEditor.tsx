@@ -392,7 +392,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         : undefined,
     }));
 
-    const tplPreset: BodyFontSizePreset = template.paragraphFontSize || 'default';
+    const tplPreset = resolveBodyTypographyPreset(template.paragraphFontSize).id;
     const templateMetaPatch: Partial<ScriptDocument['metadata']> = {
       appliedTemplateId: template.id,
       templateBodyFontSizePreset: tplPreset,
@@ -1068,16 +1068,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const appliedTemplate = doc.metadata.appliedTemplateId
     ? templates.find((t) => t.id === doc.metadata.appliedTemplateId)
     : undefined;
-  const templateBasePreset: BodyFontSizePreset =
-    appliedTemplate?.paragraphFontSize ||
-    doc.metadata.templateBodyFontSizePreset ||
-    'default';
-  const activeBodyPreset: BodyFontSizePreset =
-    doc.metadata.bodyFontSizePreset || templateBasePreset;
+  const templateBasePreset = resolveBodyTypographyPreset(
+    appliedTemplate?.paragraphFontSize || doc.metadata.templateBodyFontSizePreset
+  ).id;
+  const activeBodyPreset = resolveBodyTypographyPreset(
+    doc.metadata.bodyFontSizePreset || templateBasePreset
+  ).id;
   const activeBodyPresetCfg = resolveBodyTypographyPreset(activeBodyPreset);
-  const canResetBodyPreset = Boolean(
-    doc.metadata.bodyFontSizePreset && doc.metadata.bodyFontSizePreset !== templateBasePreset
-  );
+  const canResetBodyPreset = activeBodyPreset !== 'default';
   const bodyTypographyStyle = useMemo(
     () => buildBodyTypographyStyle(activeBodyPreset),
     [activeBodyPreset]
@@ -1219,12 +1217,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   <button
                     type="button"
                     disabled={!canResetBodyPreset}
-                    onClick={() => updateMetadata({ bodyFontSizePreset: undefined })}
-                    title={
-                      appliedTemplate
-                        ? `Reset to template preset (${resolveBodyTypographyPreset(templateBasePreset).label})`
-                        : 'Reset to Default (17px)'
+                    onClick={() =>
+                      updateMetadata({
+                        bodyFontSizePreset:
+                          templateBasePreset !== 'default' ? 'default' : undefined,
+                      })
                     }
+                    title="Reset to Default (17px · 1.65)"
                     className="inline-flex items-center gap-1 px-2.5 py-1 sq-xs text-[14px] font-medium text-[#800020] hover:bg-[#F3E6D5]/70 disabled:opacity-40 disabled:pointer-events-none transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -2050,44 +2049,29 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 {row.map((cell, cIdx) => (
                                   <td
                                     key={cIdx}
-                                    style={{
-                                      padding:
-                                        'var(--script-cell-pad-y, 0.75rem) var(--script-cell-pad-x, 0.875rem)',
-                                    }}
-                                    className="border-t border-r last:border-r-0 border-black/[0.06] align-middle"
+                                    className="border-t border-r last:border-r-0 border-black/[0.06] p-2.5"
                                   >
-                                    <div
-                                      className="flex items-center w-full"
-                                      style={{
-                                        minHeight: 'var(--script-cell-min-height, 52px)',
+                                    <input
+                                      value={cell}
+                                      onChange={(e) => {
+                                        const nextData = block.tableData!.map((r, ri) =>
+                                          ri === rIdx
+                                            ? r.map((c, ci) =>
+                                                ci === cIdx ? e.target.value : c
+                                              )
+                                            : r
+                                        );
+                                        updateDoc(
+                                          doc.blocks.map((b) =>
+                                            b.id === block.id
+                                              ? { ...b, tableData: nextData }
+                                              : b
+                                          )
+                                        );
                                       }}
-                                    >
-                                      <input
-                                        value={cell}
-                                        onChange={(e) => {
-                                          const nextData = block.tableData!.map((r, ri) =>
-                                            ri === rIdx
-                                              ? r.map((c, ci) =>
-                                                  ci === cIdx ? e.target.value : c
-                                                )
-                                              : r
-                                          );
-                                          updateDoc(
-                                            doc.blocks.map((b) =>
-                                              b.id === block.id
-                                                ? { ...b, tableData: nextData }
-                                                : b
-                                            )
-                                          );
-                                        }}
-                                        style={{
-                                          fontFamily: 'inherit',
-                                          fontSize: 'var(--script-body-font-size, 17px)',
-                                          lineHeight: 'var(--script-body-line-height, 1.65)',
-                                        }}
-                                        className="w-full bg-transparent outline-none"
-                                      />
-                                    </div>
+                                      style={{ fontFamily: 'inherit' }}
+                                      className="w-full bg-transparent text-[14px] leading-normal outline-none"
+                                    />
                                   </td>
                                 ))}
                               </tr>
