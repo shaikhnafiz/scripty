@@ -30,7 +30,6 @@ import {
   Palette,
   Pilcrow,
   Pipette,
-  Plus,
   Quote,
   RectangleVertical,
   RotateCcw,
@@ -54,6 +53,7 @@ import type {
 import {
   computeScriptMetrics,
   createId,
+  ensureTrailingParagraph,
   extractFirstInlineImageId,
   extractInfoTable,
   formatDuration,
@@ -103,13 +103,6 @@ const TEXT_MERGEABLE_TYPES = new Set<BlockType>([
   'quote',
   'toggle',
 ]);
-
-function ensureTrailingParagraph(blocks: ScriptBlock[]): ScriptBlock[] {
-  if (blocks.length === 0 || blocks[blocks.length - 1].type !== 'paragraph') {
-    return [...blocks, { id: createId('blk'), type: 'paragraph', content: '' }];
-  }
-  return blocks;
-}
 
 function normalizeDisplayMode(mode?: string): CardDisplayMode {
   const m = (mode || '').toLowerCase().trim();
@@ -636,6 +629,37 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     }
   };
 
+  const insertBlankSectionAfter = (index: number) => {
+    const isLastEmptyTrailing =
+      index === doc.blocks.length - 1 &&
+      doc.blocks[index]?.type === 'paragraph' &&
+      doc.blocks[index]?.content === '';
+    if (isLastEmptyTrailing) {
+      focusBlockAtEnd(doc.blocks[index].id, 0);
+      return;
+    }
+
+    const nextBlock = doc.blocks[index + 1];
+    const nextIsOnlyTrailingBlank =
+      index + 1 === doc.blocks.length - 1 &&
+      nextBlock?.type === 'paragraph' &&
+      nextBlock?.content === '';
+    if (nextIsOnlyTrailingBlank) {
+      focusBlockAtEnd(nextBlock.id, 0);
+      return;
+    }
+
+    const newBlk: ScriptBlock = {
+      id: createId('blk'),
+      type: 'paragraph',
+      content: '',
+    };
+    const next = [...doc.blocks];
+    next.splice(index + 1, 0, newBlk);
+    updateDoc(next);
+    focusBlockAtEnd(newBlk.id, 0);
+  };
+
   const addBlockAfter = (index: number, type: BlockType = 'paragraph') => {
     const existingNext = doc.blocks[index + 1];
     if (
@@ -655,21 +679,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const next = [...doc.blocks];
     next.splice(index + 1, 0, newBlk);
     updateDoc(next);
-    focusBlockAtEnd(newBlk.id, 0);
-  };
-
-  const addSectionAtEnd = () => {
-    const last = doc.blocks[doc.blocks.length - 1];
-    if (last && last.type === 'paragraph' && last.content === '') {
-      focusBlockAtEnd(last.id, 0);
-      return;
-    }
-    const newBlk: ScriptBlock = {
-      id: createId('blk'),
-      type: 'paragraph',
-      content: '',
-    };
-    updateDoc([...doc.blocks, newBlk]);
     focusBlockAtEnd(newBlk.id, 0);
   };
 
@@ -762,6 +771,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         setHashState(null);
         return;
       }
+    }
+
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      insertBlankSectionAfter(index);
+      return;
     }
 
     if (
@@ -1781,6 +1796,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               )
                             )
                           }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && e.shiftKey) {
+                              e.preventDefault();
+                              insertBlankSectionAfter(index);
+                            }
+                          }}
                           placeholder="Section heading..."
                           className="flex-1 text-[16px] font-semibold text-[#800020] bg-transparent outline-none"
                         />
@@ -1946,12 +1967,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                       placeholder={
-                        isBodyCompletelyBlank && index === 0
-                          ? 'Type / for headings, toggle sections, tables, colors, images & /infotable · Type #keyword for templates'
-                          : block.content === '' &&
-                              (index === doc.blocks.length - 1 || isFocused)
-                            ? "Type '/' for blocks or press Enter"
-                            : ''
+                        block.content === '' &&
+                        (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
+                          ? 'press / to add section'
+                          : ''
                       }
                       style={{ color: block.textColor || '#1D1D1F' }}
                       className="w-full bg-transparent outline-none resize-none text-[16.5px] leading-relaxed placeholder:text-[14px] placeholder:text-[#800020]/45"
@@ -2052,24 +2071,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               );
             })}
-
-            {/* Minimal "+ Add section" & Trailing Click-Zone */}
-            <div
-              onClick={() => addSectionAtEnd()}
-              className="mt-3 pt-2 min-h-[96px] cursor-text"
-            >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  addSectionAtEnd();
-                }}
-                className="group/add inline-flex items-center gap-2 px-3 py-1.5 -ml-1 sq-sm text-[14px] font-medium text-[#86868B]/85 hover:text-[#800020] hover:bg-[#F3E6D5]/60 transition-colors"
-              >
-                <Plus className="w-4 h-4 opacity-75 group-hover/add:opacity-100" />
-                <span>Add section</span>
-              </button>
-            </div>
             </div>
           </div>
         </div>

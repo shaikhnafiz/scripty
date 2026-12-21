@@ -53,6 +53,25 @@ export function extractFirstInlineImageId(blocks: ScriptBlock[]): string | undef
   return found?.imageId;
 }
 
+export function ensureTrailingParagraph(blocks: ScriptBlock[]): ScriptBlock[] {
+  const last = blocks[blocks.length - 1];
+  if (!last || last.type !== 'paragraph' || last.content.trim() !== '') {
+    return [...blocks, { id: createId('blk'), type: 'paragraph', content: '' }];
+  }
+
+  let trimEnd = blocks.length;
+  while (
+    trimEnd > 1 &&
+    blocks[trimEnd - 1].type === 'paragraph' &&
+    blocks[trimEnd - 1].content === '' &&
+    blocks[trimEnd - 2].type === 'paragraph' &&
+    blocks[trimEnd - 2].content === ''
+  ) {
+    trimEnd--;
+  }
+  return trimEnd === blocks.length ? blocks : blocks.slice(0, trimEnd);
+}
+
 export function formatDuration(minutes: number): string {
   if (minutes <= 0) return '0m';
   const totalSeconds = Math.round(minutes * 60);

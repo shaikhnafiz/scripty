@@ -37,6 +37,7 @@ import {
 import {
   computeScriptMetrics,
   createId,
+  ensureTrailingParagraph,
   normalizeTemplateKeyword,
 } from './utils/metrics';
 
@@ -282,8 +283,12 @@ export function App() {
       }
     }
     if (doc) {
-      setActiveScript(doc);
-      setActiveSpaceId(doc.metadata.spaceId);
+      const normalizedDoc: ScriptDocument = {
+        ...doc,
+        blocks: ensureTrailingParagraph(doc.blocks),
+      };
+      setActiveScript(normalizedDoc);
+      setActiveSpaceId(normalizedDoc.metadata.spaceId);
       setActiveView('editor');
     }
   };
