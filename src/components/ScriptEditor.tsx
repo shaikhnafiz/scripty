@@ -1571,6 +1571,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   }
                 }
 
+                const hasHighlight = Boolean(block.highlightColor);
+
                 return (
                   <div
                     key={block.id}
@@ -1589,11 +1591,25 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setDragBlockId(null);
                       setDragOverBlockId(null);
                     }}
-                    className={`script-block-row relative group/block sq-md pl-2.5 ${
-                      block.type !== 'infotable' ? 'pr-11' : 'pr-2.5'
-                    } py-1.5 transition-shadow ${
-                      isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''
-                    } ${dragOverBlockId === block.id ? 'ring-2 ring-[#D45060]/50' : ''}`}
+                    className={`script-block-row relative group/block transition-shadow ${
+                      hasHighlight
+                        ? `-mx-2.5 rounded-[14px] pl-5 ${
+                            block.type !== 'infotable' ? 'pr-12' : 'pr-5'
+                          } py-3.5`
+                        : `sq-md pl-2.5 ${
+                            block.type !== 'infotable' ? 'pr-11' : 'pr-2.5'
+                          } py-1.5`
+                    } ${
+                      block.type === 'paragraph' &&
+                      block.content === '' &&
+                      index === doc.blocks.length - 1 &&
+                      index > 0 &&
+                      !hasHighlight
+                        ? 'mt-2'
+                        : ''
+                    } ${isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''} ${
+                      dragOverBlockId === block.id ? 'ring-2 ring-[#D45060]/50' : ''
+                    }`}
                     style={{
                       backgroundColor: block.highlightColor || undefined,
                     }}
@@ -1615,7 +1631,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         title="Text & Highlight Colors"
                         aria-label="Toggle block color palette"
                         aria-expanded={showFloatingColorBar}
-                        className={`absolute right-1.5 top-1.5 z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                        className={`absolute ${
+                          hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
+                        } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                           showFloatingColorBar
                             ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
                             : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
@@ -1754,7 +1772,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                     {/* Left Gutter: Subtle Grip Handle (⋮⋮) Only on Hover/Focus (No + button) */}
                     {block.type !== 'infotable' && (
-                      <div className="absolute -left-8 sm:-left-9 top-2 select-none">
+                      <div
+                        className={`absolute -left-8 sm:-left-9 select-none ${
+                          hasHighlight ? 'top-3.5' : 'top-2'
+                        }`}
+                      >
                         <button
                           type="button"
                           draggable
@@ -2109,45 +2131,26 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'paragraph' && (
-                    <div className="relative w-full">
-                      {block.content === '' &&
-                        (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank) && (
-                          <div
-                            aria-hidden="true"
-                            style={{
-                              fontSize: 'var(--script-body-font-size, 17px)',
-                              lineHeight: 'var(--script-body-line-height, 1.65)',
-                              fontFamily: 'inherit',
-                            }}
-                            className="pointer-events-none select-none absolute inset-x-0 top-0 italic text-[#A8A29A] opacity-80 whitespace-normal"
-                          >
-                            <span>Type / for blocks · </span>
-                            <kbd className="inline-block not-italic font-medium text-[14px] leading-none text-[#8E8A84] bg-[#F3E6D5]/70 border border-black/[0.06] rounded-[6px] px-1.5 py-0.5 align-baseline mx-0.5">
-                              Shift
-                            </kbd>
-                            <span className="not-italic mx-0.5">+</span>
-                            <kbd className="inline-block not-italic font-medium text-[14px] leading-none text-[#8E8A84] bg-[#F3E6D5]/70 border border-black/[0.06] rounded-[6px] px-1.5 py-0.5 align-baseline mx-0.5">
-                              Enter
-                            </kbd>
-                            <span> to insert section</span>
-                          </div>
-                        )}
-                      <AutoResizeTextarea
-                        textareaRef={registerBlockInput(block.id)}
-                        autoFocus={isFocused && index > 0}
-                        value={block.content}
-                        onChangeValue={(val) => handleBlockTextChange(block.id, val)}
-                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:para`}
-                        aria-label="Type / for blocks · Shift + Enter to insert section"
-                        style={{
-                          color: block.textColor || '#1D1D1F',
-                          fontSize: 'var(--script-body-font-size, 17px)',
-                          lineHeight: 'var(--script-body-line-height, 1.65)',
-                        }}
-                        className="relative z-10 block"
-                      />
-                    </div>
+                    <AutoResizeTextarea
+                      textareaRef={registerBlockInput(block.id)}
+                      autoFocus={isFocused && index > 0}
+                      value={block.content}
+                      onChangeValue={(val) => handleBlockTextChange(block.id, val)}
+                      onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                      resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:para`}
+                      placeholder={
+                        block.content === '' &&
+                        (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
+                          ? 'Type / to add a block  ·  Press Shift + Enter to insert a new section below'
+                          : ''
+                      }
+                      style={{
+                        color: block.textColor || '#1D1D1F',
+                        fontSize: 'var(--script-body-font-size, 17px)',
+                        lineHeight: 'var(--script-body-line-height, 1.65)',
+                      }}
+                      className="block placeholder:italic placeholder:text-[#8E8A84] placeholder:opacity-50 placeholder:tracking-[0.015em] placeholder:[word-spacing:0.06em]"
+                    />
                   )}
 
                   {/* Clean Slash (/) Command Palette */}
