@@ -30,7 +30,7 @@ export interface StorageAdapter {
 
   loadScript(scriptId: string): Promise<ScriptDocument | null>;
   saveScript(doc: ScriptDocument, docxBlob?: Blob): Promise<void>;
-  deleteScript(scriptId: string): Promise<void>;
+  deleteScript(scriptId: string, docxFileName?: string): Promise<void>;
 
   loadTemplates(): Promise<ScriptTemplate[] | null>;
   saveTemplates(templates: ScriptTemplate[]): Promise<void>;

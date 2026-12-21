@@ -119,11 +119,22 @@ export class FileSystemAdapter implements StorageAdapter {
     }
   }
 
-  async deleteScript(scriptId: string): Promise<void> {
+  async deleteScript(scriptId: string, docxFileName?: string): Promise<void> {
     if (!this.mainHandle) return;
     try {
       const scriptsDir = await getSubDir(this.mainHandle, ['scripts'], false);
-      await scriptsDir.removeEntry(`${scriptId}.json`);
+      try {
+        await scriptsDir.removeEntry(`${scriptId}.json`);
+      } catch {
+        // Ignore if absent
+      }
+      if (docxFileName) {
+        try {
+          await scriptsDir.removeEntry(docxFileName);
+        } catch {
+          // Ignore if absent
+        }
+      }
     } catch {
       // Ignore if absent
     }
@@ -180,7 +191,14 @@ export class FileSystemAdapter implements StorageAdapter {
     if (!this.mainHandle) return;
     try {
       const mediaDir = await getSubDir(this.mainHandle, ['media'], false);
-      await mediaDir.removeEntry(mediaId);
+      const entries = (mediaDir as unknown as {
+        values: () => AsyncIterable<FileSystemHandle>;
+      }).values();
+      for await (const entry of entries) {
+        if (entry.kind === 'file' && (entry.name === mediaId || entry.name.startsWith(`${mediaId}.`))) {
+          await mediaDir.removeEntry(entry.name);
+        }
+      }
     } catch {
       // Ignore if absent
     }
@@ -220,6 +238,45 @@ export class FileSystemAdapter implements StorageAdapter {
 
     this.lastBackupAt = new Date().toISOString();
     return this.lastBackupAt;
+  }
+
+  async purgeFromBackup(
+    scriptId: string,
+    docxFileName?: string,
+    mediaIds: string[] = []
+  ): Promise<void> {
+    if (!this.backupHandle) return;
+    try {
+      const scriptsDir = await getSubDir(this.backupHandle, ['scripts'], false);
+      for (const candidate of [`${scriptId}.json`, docxFileName].filter(Boolean) as string[]) {
+        try {
+          await scriptsDir.removeEntry(candidate);
+        } catch {
+          // Ignore if absent
+        }
+      }
+    } catch {
+      // Ignore if absent
+    }
+
+    if (mediaIds.length > 0) {
+      try {
+        const mediaDir = await getSubDir(this.backupHandle, ['media'], false);
+        const entries = (mediaDir as unknown as {
+          values: () => AsyncIterable<FileSystemHandle>;
+        }).values();
+        for await (const entry of entries) {
+          if (
+            entry.kind === 'file' &&
+            mediaIds.some((id) => entry.name === id || entry.name.startsWith(`${id}.`))
+          ) {
+            await mediaDir.removeEntry(entry.name);
+          }
+        }
+      } catch {
+        // Ignore if absent
+      }
+    }
   }
 
   async runBackupNow(): Promise<string | null> {

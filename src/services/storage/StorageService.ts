@@ -96,13 +96,31 @@ class StorageService {
     this.scheduleBackup(debounceMs);
   }
 
-  async deleteScript(scriptId: string): Promise<void> {
+  async deleteScript(scriptId: string, docxFileName?: string): Promise<void> {
     this.docxCache.delete(scriptId);
-    await this.idb.deleteScript(scriptId);
+    await this.idb.deleteScript(scriptId, docxFileName);
     if (this.fs.hasMainFolder) {
-      await this.fs.deleteScript(scriptId);
+      await this.fs.deleteScript(scriptId, docxFileName);
     }
-    this.scheduleBackup(1200);
+    if (this.fs.hasBackupFolder) {
+      await this.fs.purgeFromBackup(scriptId, docxFileName);
+    }
+    this.scheduleBackup(400);
+  }
+
+  async deleteMedia(mediaId: string): Promise<void> {
+    const existing = this.mediaUrlCache.get(mediaId);
+    if (existing) {
+      URL.revokeObjectURL(existing);
+      this.mediaUrlCache.delete(mediaId);
+    }
+    await this.idb.deleteMedia(mediaId);
+    if (this.fs.hasMainFolder) {
+      await this.fs.deleteMedia(mediaId);
+    }
+    if (this.fs.hasBackupFolder) {
+      await this.fs.purgeFromBackup('', undefined, [mediaId]);
+    }
   }
 
   async loadTemplates(): Promise<ScriptTemplate[] | null> {

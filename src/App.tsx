@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArchiveConfirmModal } from './components/ArchiveConfirmModal';
+import { ArchiveView } from './components/ArchiveView';
 import { DashboardView } from './components/DashboardView';
 import { ScriptEditor } from './components/ScriptEditor';
 import { SettingsView } from './components/SettingsView';
@@ -20,10 +22,18 @@ import type {
   NavView,
   ScriptBlock,
   ScriptDocument,
+  ScriptMetadata,
   ScriptTemplate,
   Space,
   WorkspaceIndex,
 } from './types/scripty';
+import {
+  clampRetentionDays,
+  computePurgeTimestamp,
+  findOrphanedMediaIdsForPurgedScripts,
+  isScriptArchived,
+  isScriptExpired,
+} from './utils/archive';
 import {
   computeScriptMetrics,
   createId,
@@ -37,11 +47,83 @@ export function App() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
   const [activeScript, setActiveScript] = useState<ScriptDocument | null>(null);
+  const [archivePendingScript, setArchivePendingScript] = useState<ScriptMetadata | null>(null);
   const [folderStatus, setFolderStatus] = useState<FolderConnectionStatus>(
     storageService.getStatus()
   );
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const indexRef = useRef<WorkspaceIndex | null>(null);
+
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+
+  const permanentlyDeleteScripts = useCallback(
+    async (scriptIds: string[], explicitIndex?: WorkspaceIndex): Promise<WorkspaceIndex | null> => {
+      const currentIndex = explicitIndex ?? indexRef.current;
+      if (!currentIndex || scriptIds.length === 0) return currentIndex ?? null;
+
+      const targetSet = new Set(scriptIds);
+      const purgedMetas = currentIndex.scripts.filter((s) => targetSet.has(s.id));
+      if (purgedMetas.length === 0) return currentIndex;
+
+      const purgedDocs = await Promise.all(
+        purgedMetas.map(async (meta) => ({
+          meta,
+          doc: await storageService.loadScript(meta.id),
+        }))
+      );
+
+      const remainingScripts = currentIndex.scripts.filter((s) => !targetSet.has(s.id));
+      const orphanedMediaIds = findOrphanedMediaIdsForPurgedScripts(
+        purgedDocs,
+        remainingScripts,
+        currentIndex.spaces
+      );
+
+      for (const mediaId of orphanedMediaIds) {
+        await storageService.deleteMedia(mediaId);
+      }
+
+      for (const meta of purgedMetas) {
+        await storageService.deleteScript(meta.id, meta.docxFileName);
+      }
+
+      const nextMedia = { ...currentIndex.media };
+      for (const mediaId of orphanedMediaIds) {
+        delete nextMedia[mediaId];
+      }
+
+      const nextIndex: WorkspaceIndex = {
+        ...currentIndex,
+        scripts: remainingScripts,
+        media: nextMedia,
+        updatedAt: new Date().toISOString(),
+      };
+
+      indexRef.current = nextIndex;
+      setIndex(nextIndex);
+      await storageService.saveIndex(nextIndex, nextIndex.settings.backupDebounceMs);
+      await storageService.runBackupNow();
+      return nextIndex;
+    },
+    []
+  );
+
+  const cleanupExpiredArchives = useCallback(
+    async (explicitIndex?: WorkspaceIndex): Promise<WorkspaceIndex | null> => {
+      const currentIndex = explicitIndex ?? indexRef.current;
+      if (!currentIndex) return null;
+      const nowMs = Date.now();
+      const expiredIds = currentIndex.scripts
+        .filter((s) => isScriptExpired(s, nowMs))
+        .map((s) => s.id);
+      if (expiredIds.length === 0) return currentIndex;
+      return permanentlyDeleteScripts(expiredIds, currentIndex);
+    },
+    [permanentlyDeleteScripts]
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -74,6 +156,12 @@ export function App() {
       };
       loadedIndex = { ...loadedIndex, settings: mergedSettings };
 
+      // Permanently purge any expired archived scripts at startup
+      const cleanedIndex = await cleanupExpiredArchives(loadedIndex);
+      if (cleanedIndex) {
+        loadedIndex = cleanedIndex;
+      }
+
       await restoreCustomFonts(mergedSettings.customFonts);
       applyDualFontCSS(mergedSettings.englishFont, mergedSettings.banglaFont);
 
@@ -99,7 +187,26 @@ export function App() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [cleanupExpiredArchives]);
+
+  useEffect(() => {
+    const runCleanup = () => {
+      void cleanupExpiredArchives();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runCleanup();
+      }
+    };
+    window.addEventListener('focus', runCleanup);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const interval = setInterval(runCleanup, 60_000);
+    return () => {
+      window.removeEventListener('focus', runCleanup);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(interval);
+    };
+  }, [cleanupExpiredArchives]);
 
   useEffect(() => {
     if (index?.settings) {
@@ -108,18 +215,28 @@ export function App() {
   }, [index?.settings.englishFont, index?.settings.banglaFont]);
 
   const persistIndex = (nextIndex: WorkspaceIndex) => {
+    indexRef.current = nextIndex;
     setIndex(nextIndex);
     void storageService.saveIndex(nextIndex, nextIndex.settings.backupDebounceMs);
   };
 
+  const activeScripts = useMemo(
+    () => (index ? index.scripts.filter((s) => !isScriptArchived(s)) : []),
+    [index]
+  );
+
+  const archivedScripts = useMemo(
+    () => (index ? index.scripts.filter((s) => isScriptArchived(s)) : []),
+    [index]
+  );
+
   const scriptCountsBySpace = useMemo(() => {
     const counts: Record<string, number> = {};
-    if (!index) return counts;
-    for (const s of index.scripts) {
+    for (const s of activeScripts) {
       counts[s.spaceId] = (counts[s.spaceId] || 0) + 1;
     }
     return counts;
-  }, [index]);
+  }, [activeScripts]);
 
   const handleCreateSpace = (name: string, icon: string, color: string) => {
     if (!index) return;
@@ -209,15 +326,115 @@ export function App() {
     setActiveView('editor');
   };
 
-  const handleDeleteScript = async (scriptId: string) => {
+  const handleArchiveScript = async (scriptId: string, retentionDays: number) => {
     if (!index) return;
+    const nowIso = new Date().toISOString();
+    const days = clampRetentionDays(retentionDays);
+    const purgeAt = computePurgeTimestamp(nowIso, days);
+
     const nextIndex: WorkspaceIndex = {
       ...index,
-      scripts: index.scripts.filter((s) => s.id !== scriptId),
-      updatedAt: new Date().toISOString(),
+      scripts: index.scripts.map((s) =>
+        s.id === scriptId
+          ? { ...s, archivedAt: nowIso, purgeAt, retentionDays: days }
+          : s
+      ),
+      updatedAt: nowIso,
     };
     persistIndex(nextIndex);
-    await storageService.deleteScript(scriptId);
+
+    const doc = await storageService.loadScript(scriptId);
+    if (doc) {
+      const updatedDoc: ScriptDocument = {
+        ...doc,
+        metadata: {
+          ...doc.metadata,
+          archivedAt: nowIso,
+          purgeAt,
+          retentionDays: days,
+        },
+      };
+      await storageService.saveScript(
+        updatedDoc,
+        undefined,
+        nextIndex.settings.backupDebounceMs
+      );
+    }
+
+    if (activeScript?.metadata.id === scriptId) {
+      setActiveScript(null);
+      setActiveView('space');
+    }
+    setArchivePendingScript(null);
+  };
+
+  const handleRestoreScript = async (scriptId: string) => {
+    if (!index) return;
+    const nowIso = new Date().toISOString();
+    const fallbackSpaceId = index.spaces[0]?.id;
+
+    const nextIndex: WorkspaceIndex = {
+      ...index,
+      scripts: index.scripts.map((s) => {
+        if (s.id !== scriptId) return s;
+        const { archivedAt: _a, purgeAt: _p, retentionDays: _r, ...rest } = s;
+        const hasSpace = index.spaces.some((sp) => sp.id === rest.spaceId);
+        return {
+          ...rest,
+          spaceId: hasSpace ? rest.spaceId : fallbackSpaceId || rest.spaceId,
+          updatedAt: nowIso,
+        };
+      }),
+      updatedAt: nowIso,
+    };
+    persistIndex(nextIndex);
+
+    const doc = await storageService.loadScript(scriptId);
+    if (doc) {
+      const { archivedAt: _a, purgeAt: _p, retentionDays: _r, ...restMeta } = doc.metadata;
+      const hasSpace = index.spaces.some((sp) => sp.id === restMeta.spaceId);
+      const updatedDoc: ScriptDocument = {
+        ...doc,
+        metadata: {
+          ...restMeta,
+          spaceId: hasSpace ? restMeta.spaceId : fallbackSpaceId || restMeta.spaceId,
+          updatedAt: nowIso,
+        },
+      };
+      await storageService.saveScript(
+        updatedDoc,
+        undefined,
+        nextIndex.settings.backupDebounceMs
+      );
+    }
+  };
+
+  const handleUpdateArchivedRetention = async (scriptId: string, retentionDays: number) => {
+    if (!index) return;
+    const nowIso = new Date().toISOString();
+    const days = clampRetentionDays(retentionDays);
+    const purgeAt = computePurgeTimestamp(nowIso, days);
+
+    const nextIndex: WorkspaceIndex = {
+      ...index,
+      scripts: index.scripts.map((s) =>
+        s.id === scriptId ? { ...s, retentionDays: days, purgeAt } : s
+      ),
+      updatedAt: nowIso,
+    };
+    persistIndex(nextIndex);
+
+    const doc = await storageService.loadScript(scriptId);
+    if (doc) {
+      await storageService.saveScript(
+        {
+          ...doc,
+          metadata: { ...doc.metadata, retentionDays: days, purgeAt },
+        },
+        undefined,
+        nextIndex.settings.backupDebounceMs
+      );
+    }
   };
 
   const handleEditorChange = (updatedDoc: ScriptDocument) => {
@@ -309,19 +526,21 @@ export function App() {
         activeSpaceId={activeSpaceId}
         spaces={index.spaces}
         scriptCounts={scriptCountsBySpace}
+        archivedCount={archivedScripts.length}
         onSelectDashboard={() => setActiveView('dashboard')}
         onSelectSpace={(spaceId) => {
           setActiveSpaceId(spaceId);
           setActiveView('space');
         }}
         onCreateSpace={handleCreateSpace}
+        onSelectArchive={() => setActiveView('archive')}
         onSelectSettings={() => setActiveView('settings')}
       />
 
       <main className="flex-1 h-full overflow-hidden">
         {activeView === 'dashboard' && (
           <DashboardView
-            scripts={index.scripts}
+            scripts={activeScripts}
             spaces={index.spaces}
             widgets={index.settings.dashboardWidgets}
             onUpdateWidgets={handleUpdateWidgets}
@@ -333,11 +552,28 @@ export function App() {
         {activeView === 'space' && activeSpace && (
           <SpaceView
             space={activeSpace}
-            scripts={index.scripts.filter((s) => s.spaceId === activeSpace.id)}
+            scripts={activeScripts.filter((s) => s.spaceId === activeSpace.id)}
             onUpdateSpace={handleUpdateSpace}
             onOpenScript={handleOpenScript}
             onCreateScript={(spId, dateOverride) => void handleCreateScript(spId, dateOverride)}
-            onDeleteScript={(id) => void handleDeleteScript(id)}
+            onRequestArchiveScript={(script) => setArchivePendingScript(script)}
+          />
+        )}
+
+        {activeView === 'archive' && (
+          <ArchiveView
+            archivedScripts={archivedScripts}
+            spaces={index.spaces}
+            defaultRetentionDays={index.settings.defaultArchiveRetentionDays ?? 30}
+            onUpdateDefaultRetention={(days) =>
+              handleUpdateSettings({
+                ...index.settings,
+                defaultArchiveRetentionDays: clampRetentionDays(days),
+              })
+            }
+            onRestoreScript={(id) => void handleRestoreScript(id)}
+            onUpdateRetention={(id, days) => void handleUpdateArchivedRetention(id, days)}
+            onPermanentlyDeleteScript={(id) => void permanentlyDeleteScripts([id])}
           />
         )}
 
@@ -388,6 +624,18 @@ export function App() {
           />
         )}
       </main>
+
+      {archivePendingScript && (
+        <ArchiveConfirmModal
+          key={archivePendingScript.id}
+          script={archivePendingScript}
+          defaultRetentionDays={index.settings.defaultArchiveRetentionDays ?? 30}
+          onCancel={() => setArchivePendingScript(null)}
+          onConfirmArchive={(scriptId, retentionDays) =>
+            void handleArchiveScript(scriptId, retentionDays)
+          }
+        />
+      )}
     </div>
   );
 }

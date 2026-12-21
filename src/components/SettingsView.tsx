@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Archive,
   CloudOff,
   FolderOpen,
   HardDrive,
@@ -14,6 +15,12 @@ import { buildDualFontStack, registerFontBuffer } from '../services/fonts/fontLo
 import type { FolderConnectionStatus } from '../services/storage/StorageAdapter';
 import { storageService } from '../services/storage/StorageService';
 import type { AppSettings, CustomFont } from '../types/scripty';
+import {
+  ARCHIVE_RETENTION_PRESETS,
+  clampRetentionDays,
+  MAX_RETENTION_DAYS,
+  MIN_RETENTION_DAYS,
+} from '../utils/archive';
 import { useAppVersion } from '../utils/appVersion';
 import { createId } from '../utils/metrics';
 import { AppleSelect } from './AppleDropdown';
@@ -37,6 +44,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const appVersion = useAppVersion();
   const [backingUp, setBackingUp] = useState(false);
+  const defaultRetention = clampRetentionDays(settings.defaultArchiveRetentionDays ?? 30);
+  const [retentionMode, setRetentionMode] = useState<'preset' | 'custom'>(
+    (ARCHIVE_RETENTION_PRESETS as readonly number[]).includes(defaultRetention)
+      ? 'preset'
+      : 'custom'
+  );
+  const [customRetentionInput, setCustomRetentionInput] = useState(String(defaultRetention));
   const banglaFontInputRef = useRef<HTMLInputElement>(null);
   const englishFontInputRef = useRef<HTMLInputElement>(null);
 
@@ -342,6 +356,98 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div className="text-[15px] text-[#3A3A3C]">
             Every English word uses <strong>{settings.englishFont}</strong>, এবং প্রতিটি বাংলা শব্দ স্বয়ংক্রিয়ভাবে <strong>{settings.banglaFont}</strong> ফন্টে দেখাবে।
+          </div>
+        </div>
+      </section>
+
+      {/* Archive & Auto-Purge Retention Policy */}
+      <section className="apple-card sq-lg p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Archive className="w-6 h-6 text-[#FF9500] shrink-0" />
+            <div>
+              <h2 className="text-[18px] font-semibold text-[#1D1D1F]">
+                Archive & Retention Schedule
+              </h2>
+              <p className="text-[13.5px] text-[#6E6E73]">
+                Deleted scripts always move to Archive first and permanently delete after your
+                chosen retention period.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-4 sq-md bg-[#F7F5F0] border border-black/[0.06] flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="text-[14px] font-semibold text-[#1D1D1F]">
+              Default Auto-Purge Retention
+            </div>
+            <div className="text-[12.5px] text-[#6E6E73] mt-0.5">
+              Currently set to purge archived scripts after <strong>{defaultRetention}</strong>{' '}
+              {defaultRetention === 1 ? 'day' : 'days'}.
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-black/[0.05]">
+              {ARCHIVE_RETENTION_PRESETS.map((days) => {
+                const active = retentionMode === 'preset' && defaultRetention === days;
+                return (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => {
+                      setRetentionMode('preset');
+                      setCustomRetentionInput(String(days));
+                      onUpdateSettings({ ...settings, defaultArchiveRetentionDays: days });
+                    }}
+                    className={`px-3 py-1.5 sq-xs text-[12.5px] font-semibold transition-all ${
+                      active
+                        ? 'bg-white text-[#1D1D1F] shadow-xs'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`}
+                  >
+                    {days} days
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setRetentionMode('custom')}
+                className={`px-3 py-1.5 sq-xs text-[12.5px] font-semibold transition-all ${
+                  retentionMode === 'custom'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs'
+                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                }`}
+              >
+                Custom
+              </button>
+            </div>
+
+            {retentionMode === 'custom' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={MIN_RETENTION_DAYS}
+                  max={MAX_RETENTION_DAYS}
+                  value={customRetentionInput}
+                  onChange={(e) => {
+                    setCustomRetentionInput(e.target.value);
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    if (Number.isFinite(parsed) && parsed >= MIN_RETENTION_DAYS) {
+                      onUpdateSettings({
+                        ...settings,
+                        defaultArchiveRetentionDays: clampRetentionDays(parsed),
+                      });
+                    }
+                  }}
+                  onBlur={() => setCustomRetentionInput(String(defaultRetention))}
+                  aria-label="Custom default retention days"
+                  className="w-20 px-2.5 py-1.5 sq-sm bg-white border border-black/[0.09] text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#007AFF]/25"
+                />
+                <span className="text-[12.5px] text-[#6E6E73]">days</span>
+              </div>
+            )}
           </div>
         </div>
       </section>

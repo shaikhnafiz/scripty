@@ -46,7 +46,7 @@ interface SpaceViewProps {
   onUpdateSpace: (updated: Space) => void;
   onOpenScript: (scriptId: string) => void;
   onCreateScript: (spaceId: string, dateOverride?: string) => void;
-  onDeleteScript: (scriptId: string) => void;
+  onRequestArchiveScript: (script: ScriptMetadata) => void;
 }
 
 type TimelineGroupBy = 'date' | 'week' | 'month';
@@ -135,7 +135,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   onUpdateSpace,
   onOpenScript,
   onCreateScript,
-  onDeleteScript,
+  onRequestArchiveScript,
 }) => {
   const [search, setSearch] = useState('');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
@@ -689,42 +689,45 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         {/* Matched-Width Bottom Info Card Surface */}
                         <div className="flex-1 flex flex-col justify-between p-3.5 bg-white min-w-0">
                           <div className="min-w-0">
-                            <div className="flex items-start justify-between gap-1.5">
-                              <h3 className="text-sm sm:text-[15.5px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
-                                {script.title || 'Untitled Script'}
-                              </h3>
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onDeleteScript(script.id);
-                                }}
-                                title="Delete script"
-                                className="p-1 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                            <h3 className="text-sm sm:text-[15.5px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#007AFF] transition-colors">
+                              {script.title || 'Untitled Script'}
+                            </h3>
 
                             <div className="mt-1 text-[12px] text-[#86868B]">{script.date}</div>
 
                             {renderCardBadges(script)}
                           </div>
 
-                          <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#6E6E73] tabular-nums">
-                            <span className="inline-flex items-center gap-1">
-                              <FileText className="w-4 h-4 text-[#86868B]" />
-                              <span>{script.wordCount} words</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <BookOpen className="w-4 h-4 text-[#86868B]" />
-                              <span>
-                                {script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}
+                          <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex items-end justify-between gap-2 text-[12px] text-[#6E6E73] tabular-nums">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                              <span className="inline-flex items-center gap-1">
+                                <FileText className="w-4 h-4 text-[#86868B]" />
+                                <span>{script.wordCount} words</span>
                               </span>
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-4 h-4 text-[#86868B]" />
-                              <span>{formatFullDuration(script.durationMinutes)}</span>
-                            </span>
+                              <span className="inline-flex items-center gap-1">
+                                <BookOpen className="w-4 h-4 text-[#86868B]" />
+                                <span>
+                                  {script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}
+                                </span>
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-4 h-4 text-[#86868B]" />
+                                <span>{formatFullDuration(script.durationMinutes)}</span>
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRequestArchiveScript(script);
+                              }}
+                              aria-label={`Archive ${script.title || 'Untitled Script'}`}
+                              title="Move to Archive"
+                              className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -789,42 +792,45 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       {/* Compact Info Area */}
                       <div className="p-4 flex-1 flex flex-col justify-between">
                         <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-[16px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
-                              {script.title || 'Untitled Script'}
-                            </h3>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onDeleteScript(script.id);
-                              }}
-                              title="Delete script"
-                              className="p-1 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          <h3 className="text-[16px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words group-hover:text-[#007AFF] transition-colors">
+                            {script.title || 'Untitled Script'}
+                          </h3>
 
                           <div className="mt-1 text-[12px] text-[#86868B]">{script.date}</div>
 
                           {renderCardBadges(script)}
                         </div>
 
-                        <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-[#6E6E73] tabular-nums">
-                          <span className="inline-flex items-center gap-1.5">
-                            <FileText className="w-4 h-4 text-[#86868B]" />
-                            <span>{script.wordCount} words</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <BookOpen className="w-4 h-4 text-[#86868B]" />
-                            <span>
-                              {script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}
+                        <div className="mt-3 pt-2.5 border-t border-black/[0.05] flex items-end justify-between gap-2 text-[12px] text-[#6E6E73] tabular-nums">
+                          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 min-w-0">
+                            <span className="inline-flex items-center gap-1.5">
+                              <FileText className="w-4 h-4 text-[#86868B]" />
+                              <span>{script.wordCount} words</span>
                             </span>
-                          </span>
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="w-4 h-4 text-[#86868B]" />
-                            <span>{formatFullDuration(script.durationMinutes)}</span>
-                          </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <BookOpen className="w-4 h-4 text-[#86868B]" />
+                              <span>
+                                {script.pageCount} {script.pageCount === 1 ? 'page' : 'pages'}
+                              </span>
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="w-4 h-4 text-[#86868B]" />
+                              <span>{formatFullDuration(script.durationMinutes)}</span>
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRequestArchiveScript(script);
+                            }}
+                            aria-label={`Archive ${script.title || 'Untitled Script'}`}
+                            title="Move to Archive"
+                            className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -907,6 +913,19 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             </div>
                             {renderCardBadges(sc)}
                           </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRequestArchiveScript(sc);
+                            }}
+                            aria-label={`Archive ${sc.title || 'Untitled Script'}`}
+                            title="Move to Archive"
+                            className="p-2 sq-xs text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0 self-end sm:self-center"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       );
                     })}

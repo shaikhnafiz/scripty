@@ -102,7 +102,7 @@ export class IndexedDbAdapter implements StorageAdapter {
     }
   }
 
-  async deleteScript(scriptId: string): Promise<void> {
+  async deleteScript(scriptId: string, _docxFileName?: string): Promise<void> {
     await this.del(STORES.SCRIPTS, scriptId);
     await this.del(STORES.DOCX, scriptId);
   }

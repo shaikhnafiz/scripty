@@ -1,6 +1,6 @@
 export type CardDisplayMode = 'thumbnail' | 'poster' | 'both' | 'hidden';
 export type SpaceViewMode = 'gallery' | 'calendar' | 'table';
-export type NavView = 'dashboard' | 'space' | 'editor' | 'settings';
+export type NavView = 'dashboard' | 'space' | 'editor' | 'archive' | 'settings';
 
 export type BlockType =
   | 'paragraph'
@@ -79,6 +79,9 @@ export interface ScriptMetadata {
   createdAt: string;
   updatedAt: string;
   docxFileName?: string;
+  archivedAt?: string;
+  purgeAt?: string;
+  retentionDays?: number;
 }
 
 export interface ScriptDocument {
@@ -150,6 +153,7 @@ export interface AppSettings {
   dashboardWidgets: DashboardWidget[];
   backupDebounceMs: number;
   lastBackupAt?: string;
+  defaultArchiveRetentionDays?: number;
   /** Reserved unused hook for future Google Drive sync; intentionally disabled. */
   futureCloudSync: FutureCloudSyncHook;
 }

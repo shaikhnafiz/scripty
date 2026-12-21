@@ -94,6 +94,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   customFonts: [],
   dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS,
   backupDebounceMs: 1200,
+  defaultArchiveRetentionDays: 30,
   futureCloudSync: {
     enabled: false,
     provider: null,
