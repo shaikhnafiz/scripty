@@ -18,6 +18,7 @@ import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
 import type {
   AppSettings,
+  BodyFontSizePreset,
   DashboardWidget,
   NavView,
   ScriptBlock,
@@ -34,6 +35,7 @@ import {
   isScriptArchived,
   isScriptExpired,
 } from './utils/archive';
+import { resolveBodyTypographyPreset } from './utils/bodyTypography';
 import {
   computeScriptMetrics,
   createId,
@@ -488,15 +490,24 @@ export function App() {
     }, 450);
   };
 
-  const handleSaveTemplate = (name: string, keyword: string, blocks: ScriptBlock[]) => {
+  const handleSaveTemplate = (
+    name: string,
+    keyword: string,
+    blocks: ScriptBlock[],
+    paragraphFontSize: BodyFontSizePreset = 'default'
+  ) => {
     const now = new Date().toISOString();
     const cleanKw = normalizeTemplateKeyword(keyword || name) || `tpl-${Date.now().toString().slice(-4)}`;
+    const existing = templates.find((t) => t.keyword === cleanKw);
+    const presetCfg = resolveBodyTypographyPreset(paragraphFontSize);
     const newTpl: ScriptTemplate = {
-      id: createId('tpl'),
+      id: existing?.id ?? createId('tpl'),
       name,
       keyword: cleanKw,
       blocks: blocks.map(({ id: _id, imageId: _img, imageCaption: _cap, ...rest }) => rest),
-      createdAt: now,
+      paragraphFontSize: presetCfg.id,
+      paragraphLineHeight: presetCfg.lineHeight,
+      createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
     const next = [newTpl, ...templates.filter((t) => t.keyword !== cleanKw)];

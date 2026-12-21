@@ -439,13 +439,13 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                     key={col.id}
                     style={{
                       padding:
-                        'var(--script-cell-pad-y, 0.625rem) var(--script-cell-pad-x, 0.75rem)',
+                        'var(--script-cell-pad-y, 0.75rem) var(--script-cell-pad-x, 0.875rem)',
                     }}
                     className="border-r last:border-r-0 border-black/[0.06] align-middle overflow-hidden"
                   >
                     <div
                       className="flex items-center w-full"
-                      style={{ minHeight: 'var(--script-cell-min-height, 46px)' }}
+                      style={{ minHeight: 'var(--script-cell-min-height, 52px)' }}
                     >
                       {col.type === 'normal' && (
                         <input
@@ -454,7 +454,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           placeholder="Enter value..."
                           style={{
                             fontFamily: 'inherit',
-                            fontSize: 'var(--script-body-font-size, 14px)',
+                            fontSize: 'var(--script-body-font-size, 17px)',
                             lineHeight: 'var(--script-body-line-height, 1.65)',
                           }}
                           className="w-full bg-transparent text-[#1D1D1F] placeholder:font-[inherit] placeholder:text-[#C7C7CC] outline-none"
@@ -466,10 +466,10 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           type="button"
                           onClick={() => setCellValue(col.id, !val)}
                           style={{
-                            fontSize: 'var(--script-body-font-size, 14px)',
+                            fontSize: 'var(--script-body-font-size, 17px)',
                             lineHeight: 'var(--script-body-line-height, 1.65)',
-                            paddingTop: 'var(--script-tag-pad-y, 0.125rem)',
-                            paddingBottom: 'var(--script-tag-pad-y, 0.125rem)',
+                            paddingTop: 'var(--script-tag-pad-y, 0.25rem)',
+                            paddingBottom: 'var(--script-tag-pad-y, 0.25rem)',
                           }}
                           className={`inline-flex items-center gap-2 px-3 sq-xs font-medium transition-colors ${
                             val
@@ -514,9 +514,9 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                             );
                           }}
                           style={{
-                            fontSize: 'var(--script-body-font-size, 14px)',
+                            fontSize: 'var(--script-body-font-size, 17px)',
                             lineHeight: 'var(--script-body-line-height, 1.65)',
-                            gap: 'var(--script-tag-gap, 0.25rem)',
+                            gap: 'var(--script-tag-gap, 0.375rem)',
                           }}
                           className="w-full text-left flex items-center justify-between px-1.5 py-1 rounded-lg hover:bg-black/[0.04]"
                         >
@@ -532,10 +532,10 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                                   style={{
                                     backgroundColor: preset.bg,
                                     color: preset.text,
-                                    fontSize: 'var(--script-body-font-size, 14px)',
+                                    fontSize: 'var(--script-body-font-size, 17px)',
                                     lineHeight: 'var(--script-body-line-height, 1.65)',
-                                    paddingTop: 'var(--script-tag-pad-y, 0.125rem)',
-                                    paddingBottom: 'var(--script-tag-pad-y, 0.125rem)',
+                                    paddingTop: 'var(--script-tag-pad-y, 0.25rem)',
+                                    paddingBottom: 'var(--script-tag-pad-y, 0.25rem)',
                                   }}
                                 >
                                   {String(val)}
@@ -545,7 +545,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           ) : (
                             <span
                               style={{
-                                fontSize: 'var(--script-body-font-size, 14px)',
+                                fontSize: 'var(--script-body-font-size, 17px)',
                                 lineHeight: 'var(--script-body-line-height, 1.65)',
                               }}
                               className="text-[#AEAEB2]"
@@ -581,7 +581,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                             );
                           }}
                           style={{
-                            gap: 'var(--script-tag-gap, 0.25rem)',
+                            gap: 'var(--script-tag-gap, 0.375rem)',
                           }}
                           className="w-full text-left flex flex-wrap items-center px-1 py-1 rounded-lg hover:bg-black/[0.04]"
                         >
@@ -598,10 +598,10 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                                   style={{
                                     backgroundColor: preset.bg,
                                     color: preset.text,
-                                    fontSize: 'var(--script-body-font-size, 14px)',
+                                    fontSize: 'var(--script-body-font-size, 17px)',
                                     lineHeight: 'var(--script-body-line-height, 1.65)',
-                                    paddingTop: 'var(--script-tag-pad-y, 0.125rem)',
-                                    paddingBottom: 'var(--script-tag-pad-y, 0.125rem)',
+                                    paddingTop: 'var(--script-tag-pad-y, 0.25rem)',
+                                    paddingBottom: 'var(--script-tag-pad-y, 0.25rem)',
                                   }}
                                 >
                                   {tag}
@@ -611,7 +611,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                           ) : (
                             <span
                               style={{
-                                fontSize: 'var(--script-body-font-size, 14px)',
+                                fontSize: 'var(--script-body-font-size, 17px)',
                                 lineHeight: 'var(--script-body-line-height, 1.65)',
                               }}
                               className="text-[#AEAEB2]"

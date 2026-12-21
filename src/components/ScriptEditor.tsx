@@ -54,6 +54,7 @@ import type {
 import {
   BODY_TYPOGRAPHY_PRESETS,
   buildBodyTypographyStyle,
+  resolveBodyTypographyPreset,
 } from '../utils/bodyTypography';
 import {
   computeScriptMetrics,
@@ -79,7 +80,12 @@ interface ScriptEditorProps {
   onToggleWritingEffects: () => void;
   onChange: (doc: ScriptDocument) => void;
   onBack: () => void;
-  onSaveTemplate: (name: string, keyword: string, blocks: ScriptBlock[]) => void;
+  onSaveTemplate: (
+    name: string,
+    keyword: string,
+    blocks: ScriptBlock[],
+    paragraphFontSize: BodyFontSizePreset
+  ) => void;
   onDeleteTemplate: (templateId: string) => void;
 }
 
@@ -386,8 +392,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         : undefined,
     }));
 
+    const tplPreset: BodyFontSizePreset = template.paragraphFontSize || 'default';
+    const templateMetaPatch: Partial<ScriptDocument['metadata']> = {
+      appliedTemplateId: template.id,
+      templateBodyFontSizePreset: tplPreset,
+      bodyFontSizePreset: undefined,
+    };
+
     if (mode === 'replace') {
-      updateDoc(instantiated);
+      updateDoc(instantiated, templateMetaPatch);
       setFocusedBlockId(instantiated[0]?.id ?? null);
     } else {
       const filtered = hasInfoTable
@@ -398,7 +411,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         : doc.blocks.length - 1;
       const next = [...doc.blocks];
       next.splice(idx + 1, 0, ...filtered);
-      updateDoc(next);
+      updateDoc(next, templateMetaPatch);
       setFocusedBlockId(filtered[0]?.id ?? null);
     }
     showToast(`Applied #${template.keyword}`);
@@ -1052,8 +1065,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const effectiveDisplayMode = normalizeDisplayMode(
     doc.metadata.displayModeOverride || defaultDisplayMode
   );
+  const appliedTemplate = doc.metadata.appliedTemplateId
+    ? templates.find((t) => t.id === doc.metadata.appliedTemplateId)
+    : undefined;
+  const templateBasePreset: BodyFontSizePreset =
+    appliedTemplate?.paragraphFontSize ||
+    doc.metadata.templateBodyFontSizePreset ||
+    'default';
   const activeBodyPreset: BodyFontSizePreset =
-    doc.metadata.bodyFontSizePreset || 'default';
+    doc.metadata.bodyFontSizePreset || templateBasePreset;
+  const activeBodyPresetCfg = resolveBodyTypographyPreset(activeBodyPreset);
+  const canResetBodyPreset = Boolean(
+    doc.metadata.bodyFontSizePreset && doc.metadata.bodyFontSizePreset !== templateBasePreset
+  );
   const bodyTypographyStyle = useMemo(
     () => buildBodyTypographyStyle(activeBodyPreset),
     [activeBodyPreset]
@@ -1194,8 +1218,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   </span>
                   <button
                     type="button"
-                    disabled={activeBodyPreset === 'default'}
+                    disabled={!canResetBodyPreset}
                     onClick={() => updateMetadata({ bodyFontSizePreset: undefined })}
+                    title={
+                      appliedTemplate
+                        ? `Reset to template preset (${resolveBodyTypographyPreset(templateBasePreset).label})`
+                        : 'Reset to Default (17px)'
+                    }
                     className="inline-flex items-center gap-1 px-2.5 py-1 sq-xs text-[14px] font-medium text-[#800020] hover:bg-[#F3E6D5]/70 disabled:opacity-40 disabled:pointer-events-none transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -1283,34 +1312,41 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                 {templates.length > 0 && (
                   <div className="mt-1.5 max-h-40 overflow-y-auto space-y-1">
-                    {templates.map((tpl) => (
-                      <div
-                        key={tpl.id}
-                        className="flex items-center justify-between px-2.5 py-1.5 sq-sm hover:bg-[#F3E6D5]/55"
-                      >
-                        <button
-                          onClick={() => {
-                            setMenuOpen(false);
-                            applyTemplateBlocks(tpl, 'insert');
-                          }}
-                          className="flex-1 text-left min-w-0"
+                    {templates.map((tpl) => {
+                      const tplPresetInfo = resolveBodyTypographyPreset(tpl.paragraphFontSize);
+                      const isCurrentTpl = doc.metadata.appliedTemplateId === tpl.id;
+                      return (
+                        <div
+                          key={tpl.id}
+                          className={`flex items-center justify-between px-2.5 py-1.5 sq-sm transition-colors ${
+                            isCurrentTpl ? 'bg-[#F3E6D5]/80' : 'hover:bg-[#F3E6D5]/55'
+                          }`}
                         >
-                          <div className="text-[14px] font-medium text-[#1D1D1F] truncate">
-                            {tpl.name}
-                          </div>
-                          <div className="text-[13px] font-mono text-[#D45060]">
-                            #{tpl.keyword}
-                          </div>
-                        </button>
-                        <button
-                          onClick={() => onDeleteTemplate(tpl.id)}
-                          title="Delete saved template"
-                          className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060]"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))}
+                          <button
+                            onClick={() => {
+                              setMenuOpen(false);
+                              applyTemplateBlocks(tpl, 'insert');
+                            }}
+                            className="flex-1 text-left min-w-0 pr-2"
+                          >
+                            <div className="text-[14px] font-medium text-[#1D1D1F] truncate">
+                              {tpl.name}
+                            </div>
+                            <div className="text-[14px] text-[#6E6E73] flex items-center gap-2 truncate">
+                              <span className="font-mono text-[#D45060]">#{tpl.keyword}</span>
+                              <span>· {tplPresetInfo.label}</span>
+                            </div>
+                          </button>
+                          <button
+                            onClick={() => onDeleteTemplate(tpl.id)}
+                            title="Delete saved template"
+                            className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060]"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1816,7 +1852,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         className="inline-flex items-center shrink-0"
                         style={{
                           height:
-                            'calc(var(--script-body-font-size, 14px) * var(--script-body-line-height, 1.65))',
+                            'calc(var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65))',
                         }}
                         aria-hidden="true"
                       >
@@ -1832,7 +1868,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         placeholder="List item..."
                         style={{
                           color: block.textColor || '#1D1D1F',
-                          fontSize: 'var(--script-body-font-size, 14px)',
+                          fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
                       />
@@ -1843,7 +1879,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div className="flex items-start gap-2.5 pl-1">
                       <span
                         style={{
-                          fontSize: 'var(--script-body-font-size, 14px)',
+                          fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
                         className="font-semibold text-[#800020] tabular-nums shrink-0 select-none"
@@ -1860,7 +1896,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         placeholder="List item..."
                         style={{
                           color: block.textColor || '#1D1D1F',
-                          fontSize: 'var(--script-body-font-size, 14px)',
+                          fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
                       />
@@ -1928,7 +1964,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         className="inline-flex items-center shrink-0"
                         style={{
                           height:
-                            'calc(var(--script-body-font-size, 14px) * var(--script-body-line-height, 1.65))',
+                            'calc(var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65))',
                         }}
                         aria-hidden="true"
                       >
@@ -1943,7 +1979,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         placeholder="Quotation or memorable line..."
                         style={{
                           color: block.textColor || '#3A3A3C',
-                          fontSize: 'var(--script-body-font-size, 14px)',
+                          fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
                         className="italic"
@@ -2016,14 +2052,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     key={cIdx}
                                     style={{
                                       padding:
-                                        'var(--script-cell-pad-y, 0.625rem) var(--script-cell-pad-x, 0.75rem)',
+                                        'var(--script-cell-pad-y, 0.75rem) var(--script-cell-pad-x, 0.875rem)',
                                     }}
                                     className="border-t border-r last:border-r-0 border-black/[0.06] align-middle"
                                   >
                                     <div
                                       className="flex items-center w-full"
                                       style={{
-                                        minHeight: 'var(--script-cell-min-height, 46px)',
+                                        minHeight: 'var(--script-cell-min-height, 52px)',
                                       }}
                                     >
                                       <input
@@ -2046,7 +2082,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                         }}
                                         style={{
                                           fontFamily: 'inherit',
-                                          fontSize: 'var(--script-body-font-size, 14px)',
+                                          fontSize: 'var(--script-body-font-size, 17px)',
                                           lineHeight: 'var(--script-body-line-height, 1.65)',
                                         }}
                                         className="w-full bg-transparent outline-none"
@@ -2104,7 +2140,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       }
                       style={{
                         color: block.textColor || '#1D1D1F',
-                        fontSize: 'var(--script-body-font-size, 14px)',
+                        fontSize: 'var(--script-body-font-size, 17px)',
                         lineHeight: 'var(--script-body-line-height, 1.65)',
                       }}
                       className="placeholder:text-[#8E8A84]"
@@ -2245,6 +2281,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   />
                 </div>
               </div>
+              <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-[#800020]/10 text-[14px] text-[#3A3A3C]">
+                Saves active Paragraph Font Size:{' '}
+                <strong className="text-[#800020]">
+                  {activeBodyPresetCfg.label} ({activeBodyPresetCfg.sizeLabel})
+                </strong>
+              </div>
             </div>
             <div className="mt-6 flex justify-end gap-2.5">
               <button
@@ -2259,7 +2301,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 onClick={() => {
                   const kw = normalizeTemplateKeyword(tplKeyword || tplName);
                   if (!kw) return;
-                  onSaveTemplate(tplName.trim() || kw, kw, doc.blocks);
+                  onSaveTemplate(tplName.trim() || kw, kw, doc.blocks, activeBodyPreset);
                   setTplModalOpen(false);
                   showToast(`Saved template #${kw}`);
                 }}

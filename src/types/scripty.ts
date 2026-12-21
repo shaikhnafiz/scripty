@@ -77,6 +77,8 @@ export interface ScriptMetadata {
   posterMediaId?: string;
   firstInlineImageId?: string; // Smart fallback when neither thumbnail nor poster is set
   displayModeOverride?: CardDisplayMode;
+  appliedTemplateId?: string;
+  templateBodyFontSizePreset?: BodyFontSizePreset;
   bodyFontSizePreset?: BodyFontSizePreset;
   infoTable?: InfoTableData;
   wordCount: number;
@@ -111,6 +113,8 @@ export interface ScriptTemplate {
   name: string;
   keyword: string; // saved with #keyword shortcut (without leading #)
   blocks: TemplateBlockDraft[];
+  paragraphFontSize?: BodyFontSizePreset;
+  paragraphLineHeight?: string;
   createdAt: string;
   updatedAt: string;
 }

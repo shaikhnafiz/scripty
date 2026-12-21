@@ -215,6 +215,8 @@ export const SEED_TEMPLATES: ScriptTemplate[] = [
     id: 'tpl_movie_recap',
     name: 'Movie Recap',
     keyword: 'movie-recap',
+    paragraphFontSize: 'default',
+    paragraphLineHeight: '1.65',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     blocks: [
@@ -257,6 +259,8 @@ export const SEED_TEMPLATES: ScriptTemplate[] = [
     id: 'tpl_bangla_recap',
     name: 'Bangla Mystery Recap',
     keyword: 'bangla-recap',
+    paragraphFontSize: 'default',
+    paragraphLineHeight: '1.65',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     blocks: [
