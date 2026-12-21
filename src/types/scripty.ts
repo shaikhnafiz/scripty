@@ -66,6 +66,8 @@ export interface Space {
   createdAt: string;
 }
 
+export type BodyFontSizePreset = 'compact' | 'default' | 'comfortable' | 'large';
+
 export interface ScriptMetadata {
   id: string;
   spaceId: string;
@@ -75,6 +77,7 @@ export interface ScriptMetadata {
   posterMediaId?: string;
   firstInlineImageId?: string; // Smart fallback when neither thumbnail nor poster is set
   displayModeOverride?: CardDisplayMode;
+  bodyFontSizePreset?: BodyFontSizePreset;
   infoTable?: InfoTableData;
   wordCount: number;
   pageCount: number;

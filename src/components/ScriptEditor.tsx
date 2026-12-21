@@ -45,11 +45,16 @@ import { buildDualFontStack } from '../services/fonts/fontLoader';
 import { storageService } from '../services/storage/StorageService';
 import type {
   BlockType,
+  BodyFontSizePreset,
   CardDisplayMode,
   ScriptBlock,
   ScriptDocument,
   ScriptTemplate,
 } from '../types/scripty';
+import {
+  BODY_TYPOGRAPHY_PRESETS,
+  buildBodyTypographyStyle,
+} from '../utils/bodyTypography';
 import {
   computeScriptMetrics,
   createId,
@@ -1047,6 +1052,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const effectiveDisplayMode = normalizeDisplayMode(
     doc.metadata.displayModeOverride || defaultDisplayMode
   );
+  const activeBodyPreset: BodyFontSizePreset =
+    doc.metadata.bodyFontSizePreset || 'default';
+  const bodyTypographyStyle = useMemo(
+    () => buildBodyTypographyStyle(activeBodyPreset),
+    [activeBodyPreset]
+  );
   const hasAssignedVisuals = Boolean(doc.metadata.thumbnailMediaId || doc.metadata.posterMediaId);
 
   return (
@@ -1170,6 +1181,60 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <span>{label}</span>
                     </button>
                   ))}
+                </div>
+              </div>
+
+              <hr className="border-black/[0.06]" />
+
+              {/* Scoped Paragraph Font Size Presets + Reset */}
+              <div>
+                <div className="px-1 pb-2 flex items-center justify-between gap-2">
+                  <span className="text-[14px] font-semibold text-[#1D1D1F]">
+                    Paragraph Font Size
+                  </span>
+                  <button
+                    type="button"
+                    disabled={activeBodyPreset === 'default'}
+                    onClick={() => updateMetadata({ bodyFontSizePreset: undefined })}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 sq-xs text-[14px] font-medium text-[#800020] hover:bg-[#F3E6D5]/70 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset</span>
+                  </button>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="Paragraph Font Size"
+                  className="grid grid-cols-2 gap-1.5 p-1.5 sq-sm bg-[#F3E6D5]/80"
+                >
+                  {BODY_TYPOGRAPHY_PRESETS.map((preset) => {
+                    const isActive = activeBodyPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        onClick={() => updateMetadata({ bodyFontSizePreset: preset.id })}
+                        className={`px-3 py-2 sq-xs text-left transition-all ${
+                          isActive
+                            ? 'bg-[#800020] text-white shadow-xs'
+                            : 'bg-[#FFF9F2]/75 text-[#1D1D1F] hover:bg-white'
+                        }`}
+                      >
+                        <div className="text-[14px] font-semibold leading-snug">
+                          {preset.label}
+                        </div>
+                        <div
+                          className={`text-[14px] leading-snug ${
+                            isActive ? 'text-white/85' : 'text-[#6E6E73]'
+                          }`}
+                        >
+                          {preset.sizeLabel}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1451,8 +1516,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               {formatDuration(doc.metadata.durationMinutes)}
             </div>
 
-            {/* Blocks List */}
-            <div className="mt-8 space-y-4">
+            {/* Blocks List (scoped body typography CSS variables) */}
+            <div className="mt-8 space-y-4" style={bodyTypographyStyle}>
               {doc.blocks.map((block, index) => {
                 const isFocused = focusedBlockId === block.id;
                 const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
@@ -1748,26 +1813,41 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   {block.type === 'bullet-list' && (
                     <div className="flex items-start gap-2.5 pl-1">
                       <span
-                        className="mt-2 w-2 h-2 rounded-full bg-[#800020] shrink-0"
+                        className="inline-flex items-center shrink-0"
+                        style={{
+                          height:
+                            'calc(var(--script-body-font-size, 14px) * var(--script-body-line-height, 1.65))',
+                        }}
                         aria-hidden="true"
-                      />
+                      >
+                        <span className="w-2 h-2 rounded-full bg-[#800020]" />
+                      </span>
                       <AutoResizeTextarea
                         textareaRef={registerBlockInput(block.id)}
                         autoFocus={isFocused}
                         value={block.content}
                         onChangeValue={(val) => handleBlockTextChange(block.id, val)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:bullet`}
+                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:bullet`}
                         placeholder="List item..."
-                        style={{ color: block.textColor || '#1D1D1F' }}
-                        className="text-[16.5px] leading-relaxed"
+                        style={{
+                          color: block.textColor || '#1D1D1F',
+                          fontSize: 'var(--script-body-font-size, 14px)',
+                          lineHeight: 'var(--script-body-line-height, 1.65)',
+                        }}
                       />
                     </div>
                   )}
 
                   {block.type === 'numbered-list' && (
                     <div className="flex items-start gap-2.5 pl-1">
-                      <span className="mt-0.5 text-[16px] font-semibold text-[#800020] tabular-nums shrink-0 select-none">
+                      <span
+                        style={{
+                          fontSize: 'var(--script-body-font-size, 14px)',
+                          lineHeight: 'var(--script-body-line-height, 1.65)',
+                        }}
+                        className="font-semibold text-[#800020] tabular-nums shrink-0 select-none"
+                      >
                         {numberedOrder}.
                       </span>
                       <AutoResizeTextarea
@@ -1776,10 +1856,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         value={block.content}
                         onChangeValue={(val) => handleBlockTextChange(block.id, val)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:numbered`}
+                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:numbered`}
                         placeholder="List item..."
-                        style={{ color: block.textColor || '#1D1D1F' }}
-                        className="text-[16.5px] leading-relaxed"
+                        style={{
+                          color: block.textColor || '#1D1D1F',
+                          fontSize: 'var(--script-body-font-size, 14px)',
+                          lineHeight: 'var(--script-body-line-height, 1.65)',
+                        }}
                       />
                     </div>
                   )}
@@ -1841,16 +1924,29 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                   {block.type === 'quote' && (
                     <div className="border-l-4 border-[#800020] pl-4 py-1.5 flex items-start gap-2.5">
-                      <Quote className="w-5 h-5 text-[#800020] shrink-0 mt-1 opacity-65" />
-                      <textarea
-                        ref={registerBlockInput(block.id)}
-                        rows={2}
+                      <span
+                        className="inline-flex items-center shrink-0"
+                        style={{
+                          height:
+                            'calc(var(--script-body-font-size, 14px) * var(--script-body-line-height, 1.65))',
+                        }}
+                        aria-hidden="true"
+                      >
+                        <Quote className="w-5 h-5 text-[#800020] opacity-65" />
+                      </span>
+                      <AutoResizeTextarea
+                        textareaRef={registerBlockInput(block.id)}
                         value={block.content}
-                        onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
+                        onChangeValue={(val) => handleBlockTextChange(block.id, val)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                        resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:quote`}
                         placeholder="Quotation or memorable line..."
-                        style={{ color: block.textColor || '#3A3A3C', fontFamily: 'inherit' }}
-                        className="w-full bg-transparent outline-none resize-none italic text-[16.5px] leading-relaxed placeholder:font-[inherit]"
+                        style={{
+                          color: block.textColor || '#3A3A3C',
+                          fontSize: 'var(--script-body-font-size, 14px)',
+                          lineHeight: 'var(--script-body-line-height, 1.65)',
+                        }}
+                        className="italic"
                       />
                     </div>
                   )}
@@ -1918,28 +2014,44 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 {row.map((cell, cIdx) => (
                                   <td
                                     key={cIdx}
-                                    className="border-t border-r last:border-r-0 border-black/[0.06] p-2.5"
+                                    style={{
+                                      padding:
+                                        'var(--script-cell-pad-y, 0.625rem) var(--script-cell-pad-x, 0.75rem)',
+                                    }}
+                                    className="border-t border-r last:border-r-0 border-black/[0.06] align-middle"
                                   >
-                                    <input
-                                      value={cell}
-                                      onChange={(e) => {
-                                        const nextData = block.tableData!.map((r, ri) =>
-                                          ri === rIdx
-                                            ? r.map((c, ci) =>
-                                                ci === cIdx ? e.target.value : c
-                                              )
-                                            : r
-                                        );
-                                        updateDoc(
-                                          doc.blocks.map((b) =>
-                                            b.id === block.id
-                                              ? { ...b, tableData: nextData }
-                                              : b
-                                          )
-                                        );
+                                    <div
+                                      className="flex items-center w-full"
+                                      style={{
+                                        minHeight: 'var(--script-cell-min-height, 46px)',
                                       }}
-                                      className="w-full bg-transparent outline-none"
-                                    />
+                                    >
+                                      <input
+                                        value={cell}
+                                        onChange={(e) => {
+                                          const nextData = block.tableData!.map((r, ri) =>
+                                            ri === rIdx
+                                              ? r.map((c, ci) =>
+                                                  ci === cIdx ? e.target.value : c
+                                                )
+                                              : r
+                                          );
+                                          updateDoc(
+                                            doc.blocks.map((b) =>
+                                              b.id === block.id
+                                                ? { ...b, tableData: nextData }
+                                                : b
+                                            )
+                                          );
+                                        }}
+                                        style={{
+                                          fontFamily: 'inherit',
+                                          fontSize: 'var(--script-body-font-size, 14px)',
+                                          lineHeight: 'var(--script-body-line-height, 1.65)',
+                                        }}
+                                        className="w-full bg-transparent outline-none"
+                                      />
+                                    </div>
                                   </td>
                                 ))}
                               </tr>
@@ -1977,21 +2089,25 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'paragraph' && (
-                    <textarea
-                      ref={registerBlockInput(block.id)}
+                    <AutoResizeTextarea
+                      textareaRef={registerBlockInput(block.id)}
                       autoFocus={isFocused && index > 0}
-                      rows={Math.max(1, Math.min(10, Math.ceil((block.content.length || 1) / 76)))}
                       value={block.content}
-                      onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
+                      onChangeValue={(val) => handleBlockTextChange(block.id, val)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
+                      resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:${activeBodyPreset}:para`}
                       placeholder={
                         block.content === '' &&
                         (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
                           ? 'Type / for blocks · Shift+Enter to insert section'
                           : ''
                       }
-                      style={{ color: block.textColor || '#1D1D1F', fontFamily: 'inherit' }}
-                      className="w-full bg-transparent outline-none resize-none text-[16px] leading-[1.65] placeholder:font-[inherit] placeholder:text-[14px] placeholder:leading-[1.65] placeholder:text-[#8E8A84]"
+                      style={{
+                        color: block.textColor || '#1D1D1F',
+                        fontSize: 'var(--script-body-font-size, 14px)',
+                        lineHeight: 'var(--script-body-line-height, 1.65)',
+                      }}
+                      className="placeholder:text-[#8E8A84]"
                     />
                   )}
 
