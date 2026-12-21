@@ -302,7 +302,21 @@ export async function generateDocxBlob(
   );
 
   let numberedIndex = 1;
-  for (const block of blocks) {
+  const hasInlineInfoBlock = blocks.some((b) => b.type === 'infotable');
+  const effectiveBlocks =
+    !hasInlineInfoBlock && metadata.infoTable && metadata.infoTable.columns.length > 0
+      ? [
+          {
+            id: 'meta_info_table',
+            type: 'infotable' as const,
+            content: '',
+            infoTable: metadata.infoTable,
+          },
+          ...blocks,
+        ]
+      : blocks;
+
+  for (const block of effectiveBlocks) {
     if (block.type !== 'numbered-list') {
       numberedIndex = 1;
     }

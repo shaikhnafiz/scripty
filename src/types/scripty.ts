@@ -24,7 +24,12 @@ export type BlockType =
   | 'video'
   | 'divider';
 
-export type InfoColumnType = 'normal' | 'dropdown' | 'multi-select' | 'checkbox';
+export type InfoColumnType =
+  | 'normal'
+  | 'number'
+  | 'dropdown'
+  | 'multi-select'
+  | 'checkbox';
 
 export interface InfoColumnDef {
   id: string;
@@ -174,6 +179,7 @@ export interface AppSettings {
   backupFolderName?: string;
   defaultDisplayMode: CardDisplayMode;
   writingEffectsEnabled: boolean;
+  inspectorPinned?: boolean;
   banglaFont: string;
   englishFont: string;
   customFonts: CustomFont[];

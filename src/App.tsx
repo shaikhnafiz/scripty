@@ -7,6 +7,7 @@ import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { SpaceView } from './components/SpaceView';
 import {
+  createDefaultInfoTable,
   createSeedIndex,
   DEFAULT_SETTINGS,
   SEED_SCRIPTS,
@@ -40,6 +41,7 @@ import {
   computeScriptMetrics,
   createId,
   ensureTrailingParagraph,
+  extractInfoTable,
   normalizeTemplateKeyword,
 } from './utils/metrics';
 
@@ -286,12 +288,21 @@ export function App() {
       }
     }
     if (doc) {
-      const normalizedBlocks = ensureTrailingParagraph(doc.blocks);
+      const hadInlineInfo = doc.blocks.some((b) => b.type === 'infotable');
+      const migratedInfo = doc.metadata.infoTable ?? extractInfoTable(doc.blocks);
+      const strippedBlocks = hadInlineInfo
+        ? doc.blocks.filter((b) => b.type !== 'infotable')
+        : doc.blocks;
+      const normalizedBlocks = ensureTrailingParagraph(strippedBlocks);
       const normalizedDoc: ScriptDocument = {
         ...doc,
+        metadata: {
+          ...doc.metadata,
+          infoTable: migratedInfo,
+        },
         blocks: normalizedBlocks,
       };
-      if (normalizedBlocks !== doc.blocks) {
+      if (hadInlineInfo || normalizedBlocks !== doc.blocks) {
         void storageService.saveScript(
           normalizedDoc,
           undefined,
@@ -321,7 +332,13 @@ export function App() {
         spaceId,
         title: '',
         date: dateOverride || now.slice(0, 10),
-        infoTable: undefined,
+        infoTable: createDefaultInfoTable({
+          genre: '',
+          year: String(new Date().getFullYear()),
+          status: 'Idea',
+          uploaded: false,
+          platforms: [],
+        }),
         firstInlineImageId: undefined,
         ...metrics,
         createdAt: now,
@@ -638,11 +655,18 @@ export function App() {
             banglaFont={index.settings.banglaFont}
             englishFont={index.settings.englishFont}
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
+            inspectorPinned={Boolean(index.settings.inspectorPinned)}
             saveStatus={saveStatus}
             onToggleWritingEffects={() =>
               handleUpdateSettings({
                 ...index.settings,
                 writingEffectsEnabled: !index.settings.writingEffectsEnabled,
+              })
+            }
+            onToggleInspectorPin={() =>
+              handleUpdateSettings({
+                ...index.settings,
+                inspectorPinned: !index.settings.inspectorPinned,
               })
             }
             onChange={handleEditorChange}

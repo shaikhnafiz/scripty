@@ -143,7 +143,23 @@ export async function generateAndDownloadPdf(
     </style>`
   );
 
-  for (const block of doc.blocks) {
+  const hasInlineInfoBlock = doc.blocks.some((b) => b.type === 'infotable');
+  const effectiveBlocks =
+    !hasInlineInfoBlock &&
+    doc.metadata.infoTable &&
+    doc.metadata.infoTable.columns.length > 0
+      ? [
+          {
+            id: 'meta_info_table',
+            type: 'infotable' as const,
+            content: '',
+            infoTable: doc.metadata.infoTable,
+          },
+          ...doc.blocks,
+        ]
+      : doc.blocks;
+
+  for (const block of effectiveBlocks) {
     const bgStyle = block.highlightColor
       ? `background-color:${block.highlightColor};padding:10px 14px;border-radius:10px;`
       : '';

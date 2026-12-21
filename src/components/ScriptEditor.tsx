@@ -5,15 +5,18 @@ import {
   ArrowLeft,
   ArrowUp,
   BookmarkPlus,
+  BookOpen,
   Check,
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Clock,
   Code2,
   Columns2,
   Copy,
   Database,
   EyeOff,
+  FileText,
   Film,
   GripVertical,
   Hash,
@@ -24,6 +27,7 @@ import {
   Heading5,
   Heading6,
   Image as ImageIcon,
+  Info,
   List,
   ListCollapse,
   ListOrdered,
@@ -89,7 +93,7 @@ import {
   RichInlineField,
   type RichSelectionInfo,
 } from './editor/RichInlineField';
-import { InfoTableBlock } from './InfoTableBlock';
+import { ScriptPropertiesInspector } from './editor/ScriptPropertiesInspector';
 import { MediaImage } from './MediaImage';
 
 interface ScriptEditorProps {
@@ -99,8 +103,10 @@ interface ScriptEditorProps {
   banglaFont: string;
   englishFont: string;
   writingEffectsEnabled: boolean;
+  inspectorPinned?: boolean;
   saveStatus?: 'idle' | 'saving' | 'saved';
   onToggleWritingEffects: () => void;
+  onToggleInspectorPin?: () => void;
   onChange: (doc: ScriptDocument) => void;
   onBack: () => void;
   onSaveTemplate: (
@@ -267,8 +273,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   banglaFont,
   englishFont,
   writingEffectsEnabled,
+  inspectorPinned = false,
   saveStatus = 'saved',
   onToggleWritingEffects,
+  onToggleInspectorPin,
   onChange,
   onBack,
   onSaveTemplate,
@@ -277,6 +285,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     doc.blocks[0]?.id ?? null
   );
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(inspectorPinned);
   const [colorPaletteBlockId, setColorPaletteBlockId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -422,11 +431,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     [englishFont, banglaFont]
   );
 
-  const hasInfoTable = useMemo(
-    () => doc.blocks.some((b) => b.type === 'infotable'),
-    [doc.blocks]
-  );
-
   const isBodyCompletelyBlank = useMemo(
     () =>
       doc.blocks.length === 1 &&
@@ -508,7 +512,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           ...doc.metadata,
           ...metaPatch,
           ...metrics,
-          infoTable: extractInfoTable(normalizedBlocks),
+          infoTable:
+            metaPatch?.infoTable ??
+            extractInfoTable(normalizedBlocks) ??
+            doc.metadata.infoTable,
           firstInlineImageId: extractFirstInlineImageId(normalizedBlocks),
           updatedAt: new Date().toISOString(),
         },
@@ -579,27 +586,28 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         : undefined,
     }));
 
+    const tplInfoTable = extractInfoTable(instantiated);
+    const bodyOnlyBlocks = instantiated.filter((b) => b.type !== 'infotable');
+
     const tplPreset = resolveBodyTypographyPreset(template.paragraphFontSize).id;
     const templateMetaPatch: Partial<ScriptDocument['metadata']> = {
       appliedTemplateId: template.id,
       templateBodyFontSizePreset: tplPreset,
       bodyFontSizePreset: undefined,
+      ...(tplInfoTable && !doc.metadata.infoTable ? { infoTable: tplInfoTable } : {}),
     };
 
     if (mode === 'replace') {
-      updateDoc(instantiated, templateMetaPatch);
-      setFocusedBlockId(instantiated[0]?.id ?? null);
+      updateDoc(bodyOnlyBlocks, templateMetaPatch);
+      setFocusedBlockId(bodyOnlyBlocks[0]?.id ?? null);
     } else {
-      const filtered = hasInfoTable
-        ? instantiated.filter((b) => b.type !== 'infotable')
-        : instantiated;
       const idx = targetBlockId
         ? doc.blocks.findIndex((b) => b.id === targetBlockId)
         : doc.blocks.length - 1;
       const next = [...doc.blocks];
-      next.splice(idx + 1, 0, ...filtered);
+      next.splice(idx + 1, 0, ...bodyOnlyBlocks);
       updateDoc(next, templateMetaPatch);
-      setFocusedBlockId(filtered[0]?.id ?? null);
+      setFocusedBlockId(bodyOnlyBlocks[0]?.id ?? null);
     }
     showToast(`Applied #${template.keyword}`);
   };
@@ -652,27 +660,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     return [
       {
         id: 'infotable',
-        label: hasInfoTable ? 'InfoTable (Added)' : 'InfoTable',
+        label: 'Script Properties',
         category: 'Database',
         icon: <Database className="w-5 h-5" />,
-        keywords: 'infotable metadata database properties',
+        keywords: 'infotable metadata database properties inspector',
         action: (blockId) => {
           const cleaned = stripTrigger(blockId, '/');
           setSlashState(null);
-          if (hasInfoTable) {
+          if (!doc.metadata.infoTable) {
+            updateDoc(cleaned, { infoTable: createDefaultInfoTable() }, { immediateHistory: true });
+          } else {
             updateDoc(cleaned, undefined, { immediateHistory: true });
-            showToast('Only 1 /infotable allowed per script');
-            return;
           }
-          const idx = cleaned.findIndex((b) => b.id === blockId);
-          const next = [...cleaned];
-          next.splice(idx === -1 ? 0 : idx, 0, {
-            id: createId('blk'),
-            type: 'infotable',
-            content: '',
-            infoTable: createDefaultInfoTable(),
-          });
-          updateDoc(next, undefined, { immediateHistory: true });
+          setInspectorOpen(true);
         },
       },
       ...headingIcons.map((IconComp, i) => {
@@ -808,7 +808,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           convertBlockType(blockId, 'video', { videoUrl: '', videoCaption: '' }),
       },
     ];
-  }, [hasInfoTable, stripTrigger, updateDoc, showToast, convertBlockType]);
+  }, [doc.metadata.infoTable, stripTrigger, updateDoc, convertBlockType]);
 
   const filteredSlashItems = useMemo(() => {
     if (!slashState) return [];
@@ -1595,13 +1595,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <span>Back</span>
           </button>
 
-          <input
-            type="date"
-            value={doc.metadata.date}
-            onChange={(e) => updateMetadata({ date: e.target.value })}
-            className="px-3 py-1.5 sq-sm bg-white/90 border border-black/[0.08] text-[14px] text-[#3A3A3C] outline-none"
-          />
-
           <span
             aria-live="polite"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
@@ -1661,6 +1654,28 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             }`}
           >
             <Search className="w-[18px] h-[18px]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (inspectorOpen && inspectorPinned) {
+                onToggleInspectorPin?.();
+                setInspectorOpen(false);
+              } else {
+                setInspectorOpen((v) => !v);
+              }
+            }}
+            title="Script Properties Inspector"
+            aria-label="Toggle Script Properties Inspector"
+            aria-expanded={inspectorOpen}
+            className={`p-2 sq-sm transition-colors ${
+              inspectorOpen
+                ? 'bg-[#800020] text-white'
+                : 'hover:bg-black/[0.06] text-[#1D1D1F]'
+            }`}
+          >
+            <Info className="w-[18px] h-[18px]" />
           </button>
 
           <div ref={menuRef} className="relative">
@@ -1974,13 +1989,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         </div>
       )}
 
-      {/* Main Writing Canvas + Optional Left Docked 9:16 Poster Panel */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-8">
-        <div
-          className={`mx-auto flex flex-col lg:flex-row items-start justify-center gap-7 ${
-            effectiveDisplayMode === 'poster' ? 'max-w-7xl' : 'max-w-4xl'
-          }`}
-        >
+      {/* Main Workspace Row: Editor Canvas (shifts left on desktop) + Right Inspector Drawer */}
+      <div className="flex-1 flex overflow-hidden relative">
+        <div className="flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-8 py-8 transition-all duration-300 ease-out">
+          <div
+            className={`mx-auto flex flex-col lg:flex-row items-start justify-center gap-7 ${
+              effectiveDisplayMode === 'poster' ? 'max-w-7xl' : 'max-w-4xl'
+            }`}
+          >
           {/* Left Docked 9:16 Poster Column (Outside White Paper, explicit non-collapsing size) */}
           {effectiveDisplayMode === 'poster' && (
             <div className="relative group shrink-0 w-[260px] md:w-[300px] min-h-[420px] aspect-[9/16] lg:sticky lg:top-0 sq-lg overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
@@ -2069,19 +2085,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               className="text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight text-[#1D1D1F] placeholder:text-[#C7C7CC]"
             />
 
-            <div className="mt-1.5 mb-6 pb-4 border-b border-black/[0.06] text-[14px] text-[#AEAEB2] tabular-nums">
-              {doc.metadata.wordCount} words · {doc.metadata.pageCount} pages ·{' '}
-              {formatDuration(doc.metadata.durationMinutes)}
+            <div className="mt-2 mb-6 pb-4 border-b border-black/[0.06] flex flex-wrap items-center gap-4 text-[14px] text-[#8E8A84] tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-[#800020]/70 shrink-0" />
+                <span>{doc.metadata.wordCount} words</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#800020]/70 shrink-0" />
+                <span>
+                  {doc.metadata.pageCount} {doc.metadata.pageCount === 1 ? 'page' : 'pages'}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-[#800020]/70 shrink-0" />
+                <span>{formatDuration(doc.metadata.durationMinutes)}</span>
+              </span>
             </div>
 
             {/* Blocks List (scoped body typography CSS variables) */}
             <div className="mt-8 space-y-4" style={bodyTypographyStyle}>
               {doc.blocks.map((block, index) => {
+                if (block.type === 'infotable') return null;
                 const isFocused = focusedBlockId === block.id;
                 const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
                 const showFloatingColorBar =
                   colorPaletteBlockId === block.id &&
-                  block.type !== 'infotable' &&
                   !(slashState?.blockId === block.id) &&
                   !(hashState?.blockId === block.id);
 
@@ -2136,12 +2164,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     }}
                     className={`script-block-row relative group/block transition-shadow ${
                       hasHighlight
-                        ? `-mx-2.5 rounded-[14px] pl-5 ${
-                            block.type !== 'infotable' ? 'pr-12' : 'pr-5'
-                          } py-3.5`
-                        : `sq-md pl-2.5 ${
-                            block.type !== 'infotable' ? 'pr-11' : 'pr-2.5'
-                          } py-1.5`
+                        ? '-mx-2.5 rounded-[14px] pl-5 pr-12 py-3.5'
+                        : 'sq-md pl-2.5 pr-11 py-1.5'
                     } ${
                       block.type === 'paragraph' &&
                       block.content === '' &&
@@ -2172,32 +2196,30 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       </div>
                     )}
                     {/* Top-Right Hover-Only Color Trigger Button (Hidden at rest even on active block; matches left grip) */}
-                    {block.type !== 'infotable' && (
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setTurnIntoMenu(null);
-                          setCustomColorPopover(null);
-                          setColorPaletteBlockId((cur) =>
-                            cur === block.id ? null : block.id
-                          );
-                        }}
-                        title="Text & Highlight Colors"
-                        aria-label="Toggle block color palette"
-                        aria-expanded={showFloatingColorBar}
-                        className={`absolute ${
-                          hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
-                        } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                          showFloatingColorBar
-                            ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                            : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
-                        }`}
-                      >
-                        <Palette className="w-[18px] h-[18px]" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setTurnIntoMenu(null);
+                        setCustomColorPopover(null);
+                        setColorPaletteBlockId((cur) =>
+                          cur === block.id ? null : block.id
+                        );
+                      }}
+                      title="Text & Highlight Colors"
+                      aria-label="Toggle block color palette"
+                      aria-expanded={showFloatingColorBar}
+                      className={`absolute ${
+                        hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
+                      } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                        showFloatingColorBar
+                          ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                          : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                      }`}
+                    >
+                      <Palette className="w-[18px] h-[18px]" />
+                    </button>
 
                     {/* Top-Right Thicker Floating Color Palette Popover (Trigger-Controlled) */}
                     {showFloatingColorBar && (
@@ -2327,68 +2349,52 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     )}
 
                     {/* Left Gutter: Subtle Grip Handle (⋮⋮) Only on Hover/Focus (No + button) */}
-                    {block.type !== 'infotable' && (
-                      <div
-                        className={`absolute -left-8 sm:-left-9 select-none ${
-                          hasHighlight ? 'top-3.5' : 'top-2'
+                    <div
+                      className={`absolute -left-8 sm:-left-9 select-none ${
+                        hasHighlight ? 'top-3.5' : 'top-2'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        draggable
+                        onDragStart={(e) => {
+                          setDragBlockId(block.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDragBlockId(null);
+                          setDragOverTarget(null);
+                        }}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setCustomColorPopover(null);
+                          setTurnIntoMenu((cur) =>
+                            cur?.blockId === block.id
+                              ? null
+                              : {
+                                  blockId: block.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                }
+                          );
+                        }}
+                        title="Turn Into or drag to reorder"
+                        aria-label="Block Turn Into and actions"
+                        className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
+                          turnIntoMenu?.blockId === block.id
+                            ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                            : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
                         }`}
                       >
-                        <button
-                          type="button"
-                          draggable
-                          onDragStart={(e) => {
-                            setDragBlockId(block.id);
-                            e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          onDragEnd={() => {
-                            setDragBlockId(null);
-                            setDragOverTarget(null);
-                          }}
-                          onMouseDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setCustomColorPopover(null);
-                            setTurnIntoMenu((cur) =>
-                              cur?.blockId === block.id
-                                ? null
-                                : {
-                                    blockId: block.id,
-                                    anchor: {
-                                      top: rect.top,
-                                      left: rect.left,
-                                      bottom: rect.bottom,
-                                      right: rect.right,
-                                    },
-                                  }
-                            );
-                          }}
-                          title="Turn Into or drag to reorder"
-                          aria-label="Block Turn Into and actions"
-                          className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
-                            turnIntoMenu?.blockId === block.id
-                              ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                              : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
-                          }`}
-                        >
-                          <GripVertical className="w-[18px] h-[18px]" />
-                        </button>
-                      </div>
-                    )}
-
-                  {block.type === 'infotable' && block.infoTable && (
-                    <InfoTableBlock
-                      data={block.infoTable}
-                      onChange={(nextInfo) =>
-                        updateDoc(
-                          doc.blocks.map((b) =>
-                            b.id === block.id ? { ...b, infoTable: nextInfo } : b
-                          )
-                        )
-                      }
-                      onRemoveTable={() => removeBlock(block.id)}
-                    />
-                  )}
+                        <GripVertical className="w-[18px] h-[18px]" />
+                      </button>
+                    </div>
 
                   {block.type === 'divider' && (
                     <div className="py-3 flex items-center gap-2">
@@ -3054,6 +3060,51 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
           </div>
         </div>
+        </div>
+
+        {/* Narrow-Screen Scrim Fallback */}
+        {inspectorOpen && (
+          <div
+            onClick={() => {
+              if (inspectorPinned) onToggleInspectorPin?.();
+              setInspectorOpen(false);
+            }}
+            className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-30 lg:hidden"
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Right Inspector Drawer: Desktop pushes editor left; mobile overlays */}
+        {inspectorOpen && (
+          <div className="fixed right-0 top-[61px] bottom-0 w-[335px] max-w-[92vw] z-40 shadow-2xl lg:static lg:top-auto lg:bottom-auto lg:w-[350px] xl:w-[370px] lg:shrink-0 lg:shadow-none lg:z-20 animate-apple-popover">
+            <ScriptPropertiesInspector
+              createdAt={doc.metadata.createdAt}
+              updatedAt={doc.metadata.updatedAt}
+              fallbackDate={doc.metadata.date}
+              infoTable={doc.metadata.infoTable}
+              pinned={inspectorPinned}
+              onTogglePin={() => onToggleInspectorPin?.()}
+              onClose={() => {
+                if (inspectorPinned) onToggleInspectorPin?.();
+                setInspectorOpen(false);
+              }}
+              onChangeInfoTable={(nextInfo) => {
+                updateMetadata({ infoTable: nextInfo });
+              }}
+              onInitializeDefaults={() => {
+                updateMetadata({
+                  infoTable: createDefaultInfoTable({
+                    genre: '',
+                    year: String(new Date().getFullYear()),
+                    status: 'Idea',
+                    uploaded: false,
+                    platforms: [],
+                  }),
+                });
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Make it a Template Modal */}

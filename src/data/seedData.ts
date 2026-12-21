@@ -90,6 +90,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backupFolderName: undefined,
   defaultDisplayMode: 'both',
   writingEffectsEnabled: true,
+  inspectorPinned: false,
   banglaFont: 'Noto Sans Bengali',
   englishFont: 'Inter',
   customFonts: [],
@@ -298,7 +299,9 @@ function buildSeedScript(
   date: string,
   blocks: ScriptBlock[]
 ): ScriptDocument {
-  const normalizedBlocks = ensureTrailingParagraph(blocks);
+  const infoTable = extractInfoTable(blocks);
+  const bodyOnly = blocks.filter((b) => b.type !== 'infotable');
+  const normalizedBlocks = ensureTrailingParagraph(bodyOnly);
   const metrics = computeScriptMetrics(normalizedBlocks);
   const now = new Date().toISOString();
   return {
@@ -307,7 +310,7 @@ function buildSeedScript(
       spaceId,
       title,
       date,
-      infoTable: extractInfoTable(normalizedBlocks),
+      infoTable,
       firstInlineImageId: extractFirstInlineImageId(normalizedBlocks),
       ...metrics,
       createdAt: now,
