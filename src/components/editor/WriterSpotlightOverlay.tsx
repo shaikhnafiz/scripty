@@ -7,46 +7,51 @@ interface WriterSpotlightOverlayProps {
   focusedBlockId: string | null;
   intensity: SpotlightIntensity;
   carriageRail: boolean;
+  suppressShadow?: boolean;
 }
 
 const NIGHT_INTENSITY_CONFIG: Record<
   SpotlightIntensity,
   {
+    lampRadiusX: number;
+    lampRadiusY: number;
     fanWidth: number;
     fanHeight: number;
     ambientWidth: number;
     ambientHeight: number;
     fanAlpha: number;
     ambientAlpha: number;
-    tileOpacity: number;
   }
 > = {
   subtle: {
+    lampRadiusX: 430,
+    lampRadiusY: 280,
     fanWidth: 620,
     fanHeight: 290,
     ambientWidth: 440,
     ambientHeight: 155,
     fanAlpha: 0.22,
     ambientAlpha: 0.1,
-    tileOpacity: 0.42,
   },
   focused: {
+    lampRadiusX: 580,
+    lampRadiusY: 360,
     fanWidth: 820,
     fanHeight: 360,
     ambientWidth: 580,
     ambientHeight: 195,
     fanAlpha: 0.3,
     ambientAlpha: 0.14,
-    tileOpacity: 0.52,
   },
   wide: {
+    lampRadiusX: 780,
+    lampRadiusY: 460,
     fanWidth: 1060,
     fanHeight: 450,
     ambientWidth: 760,
     ambientHeight: 250,
     fanAlpha: 0.36,
     ambientAlpha: 0.18,
-    tileOpacity: 0.6,
   },
 };
 
@@ -171,13 +176,16 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   focusedBlockId,
   intensity,
   carriageRail,
+  suppressShadow = false,
 }) => {
-  const active = mode !== 'off';
+  // Active whenever Night/Day mode is on OR when Typewriter Slider is enabled in Standard mode
+  const active = mode !== 'off' || carriageRail;
   const isNight = mode === 'night';
 
   const fanBeamRef = useRef<HTMLDivElement>(null);
   const ambientBeamRef = useRef<HTMLDivElement>(null);
   const contactGlowRef = useRef<HTMLDivElement>(null);
+  const nightShadowMaskRef = useRef<HTMLDivElement>(null);
   const railBarRef = useRef<HTMLDivElement>(null);
   const carriagePuckRef = useRef<HTMLDivElement>(null);
   const strikePinRef = useRef<HTMLDivElement>(null);
@@ -267,17 +275,25 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const fan = fanBeamRef.current;
       const ambient = ambientBeamRef.current;
       const contact = contactGlowRef.current;
+      const nightMask = nightShadowMaskRef.current;
       const rail = railBarRef.current;
       const puck = carriagePuckRef.current;
       const pin = strikePinRef.current;
 
       const snappedX = Math.round(x * 2) / 2;
       const knobTopY = railY - PUCK_HALF_HEIGHT;
+      // Lamp origin sits near top edge of the 3D knob (or near caret baseline when slider is off)
+      const lampOriginY = carriageRail ? knobTopY + 10 : caretBaselineY + 8;
       // Span full height of the active line from 3D knob top up to active line's top cap edge
       const deltaY = Math.max(
         MIN_PIN_HEIGHT,
         Math.min(MAX_PIN_HEIGHT, knobTopY - caretTopY)
       );
+
+      if (nightMask) {
+        nightMask.style.setProperty('--lamp-x', `${snappedX}px`);
+        nightMask.style.setProperty('--lamp-y', `${lampOriginY}px`);
+      }
 
       const paper = paperRef.current;
       if (paper) {
@@ -699,60 +715,79 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   if (!active) return null;
 
+  const nightLampCutoutMask = [
+    `radial-gradient(ellipse ${cfg.lampRadiusX}px ${cfg.lampRadiusY}px at var(--lamp-x, 50%) var(--lamp-y, 45%), rgba(0,0,0,0) 0%, rgba(0,0,0,0.06) 28%, rgba(0,0,0,0.52) 60%, rgba(0,0,0,0.92) 84%, rgba(0,0,0,1) 100%)`,
+    `conic-gradient(from 276deg at var(--lamp-x, 50%) var(--lamp-y, 45%), rgba(0,0,0,1) 0deg, rgba(0,0,0,0.48) 24deg, rgba(0,0,0,0.08) 52deg, rgba(0,0,0,0) 72deg, rgba(0,0,0,0) 96deg, rgba(0,0,0,0.08) 116deg, rgba(0,0,0,0.48) 144deg, rgba(0,0,0,1) 168deg, rgba(0,0,0,1) 360deg)`,
+  ].join(', ');
+
   return (
     <>
-      {/* 1. Uniform Edge-to-Edge Soft-Cream Paper Backdrop (No Vignette) + Optional Night Highlight (z-0, pointer-events: none) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
-      >
-        {/* Night Mode: Subtle Warm Highlight Beam Keeping Unified #F5EEDB Sheet Tone Identical */}
-        {isNight && (
-          <>
-            <div
-              ref={fanBeamRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-soft-light blur-[18px] transition-opacity duration-300"
-              style={{
-                width: `${cfg.fanWidth}px`,
-                height: `${cfg.fanHeight}px`,
-                opacity: hasFocus ? 0.65 : 0.2,
-                background: `conic-gradient(from 298deg at 50% 98%, rgba(255, 253, 250, 0) 0deg, rgba(255, 253, 250, ${
-                  cfg.fanAlpha * 0.45
-                }) 32deg, rgba(255, 255, 255, ${cfg.fanAlpha * 0.85}) 62deg, rgba(255, 253, 250, ${
-                  cfg.fanAlpha * 0.45
-                }) 92deg, rgba(255, 253, 250, 0) 124deg, rgba(255, 253, 250, 0) 360deg)`,
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
-                maskImage:
-                  'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
-              }}
-            />
-            <div
-              ref={ambientBeamRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-soft-light blur-[22px] transition-opacity duration-300"
-              style={{
-                width: `${cfg.ambientWidth}px`,
-                height: `${cfg.ambientHeight}px`,
-                opacity: hasFocus ? 0.55 : 0.15,
-                background: `radial-gradient(ellipse 54% 48% at 50% 56%, rgba(255, 253, 250, ${
-                  cfg.ambientAlpha * 1.4
-                }) 0%, rgba(255, 253, 250, 0) 82%)`,
-              }}
-            />
-            <div
-              ref={contactGlowRef}
-              className="absolute top-0 left-0 will-change-transform mix-blend-soft-light blur-[4px] transition-opacity duration-200"
-              style={{
-                width: '48px',
-                height: '16px',
-                opacity: hasFocus ? 0.5 : 0,
-                background:
-                  'radial-gradient(ellipse at center, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 100%)',
-              }}
-            />
-          </>
-        )}
-      </div>
+      {/* 1. Soft Warm Tungsten Glow Inside Night Lamp Cone (z-0, pointer-events: none) */}
+      {isNight && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg"
+        >
+          <div
+            ref={fanBeamRef}
+            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-300"
+            style={{
+              width: `${cfg.fanWidth}px`,
+              height: `${cfg.fanHeight}px`,
+              opacity: hasFocus ? 0.72 : 0.25,
+              background: `conic-gradient(from 282deg at 50% 98%, rgba(255, 252, 240, 0) 0deg, rgba(255, 249, 230, ${
+                cfg.fanAlpha * 0.45
+              }) 40deg, rgba(255, 253, 246, ${cfg.fanAlpha * 0.9}) 78deg, rgba(255, 249, 230, ${
+                cfg.fanAlpha * 0.45
+              }) 116deg, rgba(255, 252, 240, 0) 156deg, rgba(255, 252, 240, 0) 360deg)`,
+              WebkitMaskImage:
+                'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
+              maskImage:
+                'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
+            }}
+          />
+          <div
+            ref={ambientBeamRef}
+            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-300"
+            style={{
+              width: `${cfg.ambientWidth}px`,
+              height: `${cfg.ambientHeight}px`,
+              opacity: hasFocus ? 0.6 : 0.2,
+              background: `radial-gradient(ellipse 54% 48% at 50% 56%, rgba(255, 252, 242, ${
+                cfg.ambientAlpha * 1.4
+              }) 0%, rgba(255, 252, 242, 0) 82%)`,
+            }}
+          />
+          <div
+            ref={contactGlowRef}
+            className="absolute top-0 left-0 will-change-transform mix-blend-soft-light transition-opacity duration-200"
+            style={{
+              width: '48px',
+              height: '16px',
+              opacity: hasFocus ? 0.55 : 0,
+              background:
+                'radial-gradient(ellipse at center, rgba(255, 255, 250, 0.5) 0%, rgba(255, 255, 250, 0) 100%)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* 1b. Night Writer Mode: Warm-Dark Shadow Overlay With Upward Knob-Projected Lamp Cutout (z-[18], pointer-events: none) */}
+      {isNight && (
+        <div
+          ref={nightShadowMaskRef}
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
+          style={{
+            opacity: suppressShadow ? 0.22 : hasFocus ? 1 : 0.85,
+            backgroundColor: 'rgba(24, 19, 17, 0.82)',
+            WebkitMaskImage: nightLampCutoutMask,
+            maskImage: nightLampCutoutMask,
+            WebkitMaskComposite: 'source-over',
+            maskComposite: 'add',
+          }}
+        />
+      )}
 
       {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Stem (z-20, pointer-events: none) */}
       {carriageRail && (

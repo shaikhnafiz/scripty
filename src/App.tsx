@@ -600,6 +600,10 @@ export function App() {
     lineFocusDimming: true,
     carriageRail: true,
     dayCarriageSlider: true,
+    typewriterSliderEnabled:
+      index.settings.writerModePrefs?.typewriterSliderEnabled ??
+      index.settings.writerModePrefs?.carriageRail ??
+      true,
     ...index.settings.writerModePrefs,
   };
 

@@ -98,6 +98,7 @@ export interface WriterModePrefs {
   lineFocusDimming: boolean;
   carriageRail: boolean;
   dayCarriageSlider?: boolean;
+  typewriterSliderEnabled?: boolean;
 }
 
 export interface ScriptMetadata {

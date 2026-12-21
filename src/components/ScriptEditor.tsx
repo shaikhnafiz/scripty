@@ -291,6 +291,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     lineFocusDimming: true,
     carriageRail: true,
     dayCarriageSlider: true,
+    typewriterSliderEnabled: true,
   },
   saveStatus = 'saved',
   onToggleWritingEffects,
@@ -305,9 +306,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const isNightWriter = writerMode === 'night';
   const isDayWriter = writerMode === 'day';
   const isWriterAny = writerMode !== 'off';
-  const dayCarriageEnabled = writerModePrefs.dayCarriageSlider ?? true;
-  const typewriterSliderActive =
-    (isNightWriter && writerModePrefs.carriageRail) || (isDayWriter && dayCarriageEnabled);
+  const typewriterSliderEnabled =
+    writerModePrefs.typewriterSliderEnabled ??
+    (isDayWriter ? writerModePrefs.dayCarriageSlider : writerModePrefs.carriageRail) ??
+    true;
+  const typewriterSliderActive = typewriterSliderEnabled;
+  const toggleTypewriterSlider = () => {
+    const next = !typewriterSliderEnabled;
+    onUpdateWriterModePrefs?.({
+      ...writerModePrefs,
+      typewriterSliderEnabled: next,
+      carriageRail: next,
+      dayCarriageSlider: next,
+    });
+  };
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     doc.blocks[0]?.id ?? null
   );
@@ -1632,15 +1644,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     // dist=1 -> ~0.28, dist=2 -> ~0.24, dist=3+ -> ~0.22
     const belowStepOpacity = dist === 1 ? 1 : dist === 2 ? 0.86 : 0.78;
 
+    if (!isWriterAny) {
+      if (!typewriterSliderActive) return 1;
+      if (isBelowActive) return belowStepOpacity;
+      return Math.max(0.55, 0.86 - (dist - 1) * 0.08);
+    }
+
     if (isDayWriter) {
-      if (!dayCarriageEnabled) return 1;
+      if (!typewriterSliderActive) return 1;
       if (isBelowActive) return belowStepOpacity;
       return Math.max(0.45, 0.72 - (dist - 1) * 0.09);
     }
 
-    if (!isNightWriter) return 1;
     if (!writerModePrefs.lineFocusDimming) {
-      return writerModePrefs.carriageRail && isBelowActive ? belowStepOpacity : 1;
+      return typewriterSliderActive && isBelowActive ? belowStepOpacity : 1;
     }
     if (isBelowActive) return belowStepOpacity;
     if (writerModePrefs.spotlightIntensity === 'subtle') {
@@ -1772,51 +1789,86 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           )}
 
           {onChangeWriterMode && (
-            <div
-              role="group"
-              aria-label="Writing Mode"
-              className={`inline-flex items-center gap-0.5 p-1 sq-sm border mr-1 ${
-                isNightWriter
-                  ? 'bg-white/[0.06] border-white/[0.08]'
-                  : 'bg-[#F3E6D5]/80 border-black/[0.06]'
-              }`}
-            >
-              {(
-                [
-                  { id: 'off', label: 'Standard', title: 'Standard Editorial Sheet', icon: Pilcrow },
-                  { id: 'day', label: 'Day', title: 'Day Writer Mode (Vintage Paper)', icon: Sun },
-                  {
-                    id: 'night',
-                    label: 'Night',
-                    title: 'Night Writer Mode (Fan-Beam Spotlight)',
-                    icon: MoonStar,
-                  },
-                ] as const
-              ).map((opt) => {
-                const Icon = opt.icon;
-                const active = writerMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onChangeWriterMode(active && opt.id !== 'off' ? 'off' : opt.id)
-                    }
-                    title={opt.title}
-                    aria-pressed={active}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                      active
-                        ? 'bg-[#800020] text-white shadow-xs'
+            <div className="flex items-center gap-1.5 mr-1">
+              <div
+                role="group"
+                aria-label="Writing Mode"
+                className={`inline-flex items-center gap-0.5 p-1 sq-sm border ${
+                  isNightWriter
+                    ? 'bg-white/[0.06] border-white/[0.08]'
+                    : 'bg-[#F3E6D5]/80 border-black/[0.06]'
+                }`}
+              >
+                {(
+                  [
+                    { id: 'off', label: 'Standard', title: 'Standard Editorial Sheet', icon: Pilcrow },
+                    { id: 'day', label: 'Day', title: 'Day Writer Mode (Soft-Cream Paper)', icon: Sun },
+                    {
+                      id: 'night',
+                      label: 'Night',
+                      title: 'Night Writer Mode (Knob-Lamp Spotlight)',
+                      icon: MoonStar,
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const Icon = opt.icon;
+                  const active = writerMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        onChangeWriterMode(active && opt.id !== 'off' ? 'off' : opt.id)
+                      }
+                      title={opt.title}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                        active
+                          ? 'bg-[#800020] text-white shadow-xs'
+                          : isNightWriter
+                            ? 'text-[#D8CEC0] hover:bg-white/[0.08]'
+                            : 'text-[#5A4D41] hover:bg-white/60'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {onUpdateWriterModePrefs && (
+                <button
+                  type="button"
+                  onClick={toggleTypewriterSlider}
+                  aria-pressed={typewriterSliderEnabled}
+                  title="Toggle Typewriter Slider across Standard, Day & Night modes"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sq-sm border text-[14px] font-medium transition-colors ${
+                    isNightWriter
+                      ? typewriterSliderEnabled
+                        ? 'bg-[#800020]/85 border-[#D45060]/40 text-white'
+                        : 'bg-white/[0.06] border-white/[0.08] text-[#A8A29A] hover:text-white'
+                      : typewriterSliderEnabled
+                        ? 'bg-[#F3E6D5] border-[#800020]/25 text-[#800020]'
+                        : 'bg-[#FFF9F2] border-black/[0.08] text-[#6E6E73] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  <span className="hidden sm:inline">Slider</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-[6px] text-[14px] font-semibold leading-none ${
+                      typewriterSliderEnabled
+                        ? isNightWriter
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#800020] text-white'
                         : isNightWriter
-                          ? 'text-[#D8CEC0] hover:bg-white/[0.08]'
-                          : 'text-[#5A4D41] hover:bg-white/60'
+                          ? 'bg-white/[0.1] text-[#A8A29A]'
+                          : 'bg-black/[0.08] text-[#6E6E73]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">{opt.label}</span>
-                  </button>
-                );
-              })}
+                    {typewriterSliderEnabled ? 'On' : 'Off'}
+                  </span>
+                </button>
+              )}
             </div>
           )}
 
@@ -2243,31 +2295,28 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             } ${
               isNightWriter
                 ? `writer-mode-paper writer-mode-night writer-typewriter-paper ${
-                    writerModePrefs.lineFocusDimming || writerModePrefs.carriageRail
+                    writerModePrefs.lineFocusDimming || typewriterSliderActive
                       ? 'writer-line-dimming'
                       : ''
                   } border border-black/[0.12] shadow-[0_30px_90px_rgba(0,0,0,0.78)]`
                 : isDayWriter
                   ? `writer-mode-paper writer-mode-day writer-typewriter-paper ${
-                      dayCarriageEnabled ? 'writer-line-dimming' : ''
+                      typewriterSliderActive ? 'writer-line-dimming' : ''
                     } border border-black/[0.08] shadow-[0_12px_36px_rgba(62,52,34,0.08)]`
-                  : 'bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)]'
+                  : `bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)] ${
+                      typewriterSliderActive ? 'writer-mode-paper writer-line-dimming' : ''
+                    }`
             }`}
             style={{ fontFamily: fontStack }}
           >
-            {/* Non-interactive Paper Texture, Fan-Beam Spotlight (Night) & Typewriter Carriage Slider */}
+            {/* Non-interactive Paper Texture, Night Knob-Projected Lamp Shadow & Universal Typewriter Slider */}
             <WriterSpotlightOverlay
               mode={writerMode}
               paperRef={paperRef}
               focusedBlockId={focusedBlockId}
               intensity={writerModePrefs.spotlightIntensity}
-              carriageRail={
-                isNightWriter
-                  ? writerModePrefs.carriageRail
-                  : isDayWriter
-                    ? dayCarriageEnabled
-                    : false
-              }
+              carriageRail={typewriterSliderActive}
+              suppressShadow={Boolean(slashState || hashState)}
             />
 
             <div
@@ -3519,21 +3568,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   </span>
                 </button>
 
-                {/* Carriage Rail Toggle */}
+                {/* Typewriter Slider Toggle */}
                 <button
                   type="button"
-                  onClick={() =>
-                    onUpdateWriterModePrefs?.({
-                      ...writerModePrefs,
-                      carriageRail: !writerModePrefs.carriageRail,
-                    })
-                  }
+                  onClick={toggleTypewriterSlider}
                   className="w-full flex items-center justify-between px-1 py-1 sq-xs text-[14px] font-medium text-[#F5EFE6]"
                 >
-                  <span>Carriage Slider</span>
+                  <span>Typewriter Slider</span>
                   <span
                     className={`w-11 h-6 sq-toggle-track p-0.5 transition-colors flex items-center ${
-                      writerModePrefs.carriageRail
+                      typewriterSliderEnabled
                         ? 'bg-[#800020] justify-end'
                         : 'bg-white/[0.14] justify-start'
                     }`}
@@ -3589,16 +3633,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           <div className="fixed bottom-6 right-6 z-40 flex items-center gap-1.5 p-1.5 sq-md bg-[#FFF9F2]/95 backdrop-blur-xl border border-black/[0.08] shadow-[0_12px_34px_rgba(36,27,22,0.12)]">
             <button
               type="button"
-              onClick={() =>
-                onUpdateWriterModePrefs?.({
-                  ...writerModePrefs,
-                  dayCarriageSlider: !dayCarriageEnabled,
-                })
-              }
-              aria-pressed={dayCarriageEnabled}
-              title="Toggle Typewriter Slider in Day Writer Mode"
+              onClick={toggleTypewriterSlider}
+              aria-pressed={typewriterSliderEnabled}
+              title="Toggle Typewriter Slider"
               className={`inline-flex items-center gap-2 px-3 py-1.5 sq-sm text-[14px] font-medium transition-colors ${
-                dayCarriageEnabled
+                typewriterSliderEnabled
                   ? 'bg-[#F3E6D5] text-[#800020]'
                   : 'text-[#5A4D41] hover:bg-[#F3E6D5]/60'
               }`}
@@ -3606,12 +3645,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <span>Typewriter Slider</span>
               <span
                 className={`px-2 py-0.5 sq-xs text-[13px] font-semibold ${
-                  dayCarriageEnabled
+                  typewriterSliderEnabled
                     ? 'bg-[#800020] text-white'
                     : 'bg-black/[0.08] text-[#5A4D41]'
                 }`}
               >
-                {dayCarriageEnabled ? 'On' : 'Off'}
+                {typewriterSliderEnabled ? 'On' : 'Off'}
               </span>
             </button>
             <button

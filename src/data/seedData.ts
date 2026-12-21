@@ -96,6 +96,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     lineFocusDimming: true,
     carriageRail: true,
     dayCarriageSlider: true,
+    typewriterSliderEnabled: true,
   },
   banglaFont: 'Noto Sans Bengali',
   englishFont: 'Inter',
