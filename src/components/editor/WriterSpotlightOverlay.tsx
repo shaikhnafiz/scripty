@@ -337,7 +337,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   useEffect(() => {
     if (!active) {
       if (paperRef.current) {
-        paperRef.current.style.removeProperty('--writer-rail-y');
+        paperRef.current.style.removeProperty('--writer-active-bottom-y');
       }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
@@ -385,13 +385,16 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (paper) {
         if (carriageRail && hasFocus) {
           const contentEl = paper.querySelector<HTMLElement>('[data-writer-content="true"]');
-          const contentOffset = contentEl ? contentEl.offsetTop : 0;
+          const contentOffset = contentEl
+            ? contentEl.getBoundingClientRect().top - paper.getBoundingClientRect().top
+            : 0;
+          // Fade right below the active line bottom so any line touched/overlapped by the rail or 3D knob dims completely
           paper.style.setProperty(
-            '--writer-rail-y',
-            `${Math.max(0, railY - contentOffset)}px`
+            '--writer-active-bottom-y',
+            `${Math.max(0, caretBaselineY - contentOffset)}px`
           );
         } else {
-          paper.style.removeProperty('--writer-rail-y');
+          paper.style.removeProperty('--writer-active-bottom-y');
         }
       }
 
@@ -792,7 +795,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   useEffect(() => {
     if (!active || !carriageRail || !hasFocus) {
-      paperRef.current?.style.removeProperty('--writer-rail-y');
+      paperRef.current?.style.removeProperty('--writer-active-bottom-y');
     }
   }, [active, carriageRail, hasFocus, paperRef]);
 

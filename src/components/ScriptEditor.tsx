@@ -1628,9 +1628,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
 
-    // Combined with the 0.30 rail mask below railY:
-    // dist=1 -> ~0.30, dist=2 -> ~0.25, dist=3+ -> ~0.20 (no double-darkening)
-    const belowStepOpacity = dist === 1 ? 1 : dist === 2 ? 0.84 : 0.7;
+    // Combined with the 0.28 rail-below mask below active line bottom:
+    // dist=1 -> ~0.28, dist=2 -> ~0.24, dist=3+ -> ~0.22
+    const belowStepOpacity = dist === 1 ? 1 : dist === 2 ? 0.86 : 0.78;
 
     if (isDayWriter) {
       if (!dayCarriageEnabled) return 1;

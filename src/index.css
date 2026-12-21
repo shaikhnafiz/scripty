@@ -256,16 +256,16 @@
   -webkit-mask-image: linear-gradient(
     180deg,
     rgba(0, 0, 0, 1) 0px,
-    rgba(0, 0, 0, 1) calc(var(--writer-rail-y, 9999px) - 5px),
-    rgba(0, 0, 0, 0.3) calc(var(--writer-rail-y, 9999px) + 2px),
-    rgba(0, 0, 0, 0.3) 100%
+    rgba(0, 0, 0, 1) calc(var(--writer-active-bottom-y, 9999px) + 1px),
+    rgba(0, 0, 0, 0.28) calc(var(--writer-active-bottom-y, 9999px) + 7px),
+    rgba(0, 0, 0, 0.26) 100%
   );
   mask-image: linear-gradient(
     180deg,
     rgba(0, 0, 0, 1) 0px,
-    rgba(0, 0, 0, 1) calc(var(--writer-rail-y, 9999px) - 5px),
-    rgba(0, 0, 0, 0.3) calc(var(--writer-rail-y, 9999px) + 2px),
-    rgba(0, 0, 0, 0.3) 100%
+    rgba(0, 0, 0, 1) calc(var(--writer-active-bottom-y, 9999px) + 1px),
+    rgba(0, 0, 0, 0.28) calc(var(--writer-active-bottom-y, 9999px) + 7px),
+    rgba(0, 0, 0, 0.26) 100%
   );
 }
 
