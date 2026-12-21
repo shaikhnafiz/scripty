@@ -255,8 +255,14 @@
 .writer-mode-paper.writer-line-dimming
   .writer-toggle-card:has(.writer-toggle-heading:focus)
   .writer-toggle-body {
-  opacity: 0.52;
+  opacity: 0.28;
   transition: opacity 220ms ease;
+}
+
+.writer-hide-native-caret [contenteditable='true'],
+.writer-hide-native-caret input,
+.writer-hide-native-caret textarea {
+  caret-color: transparent !important;
 }
 
 .writer-mode-night .rich-inline-content code {

@@ -306,6 +306,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const isDayWriter = writerMode === 'day';
   const isWriterAny = writerMode !== 'off';
   const dayCarriageEnabled = writerModePrefs.dayCarriageSlider ?? true;
+  const typewriterSliderActive =
+    (isNightWriter && writerModePrefs.carriageRail) || (isDayWriter && dayCarriageEnabled);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     doc.blocks[0]?.id ?? null
   );
@@ -1626,35 +1628,28 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
 
-    // Natural text opacity falloff below active line (no blur panel)
+    // Progressive text opacity falloff below active line (0.28 -> 0.16 -> 0.10 -> 0.08)
+    const belowStepOpacity =
+      dist === 1 ? 0.28 : dist === 2 ? 0.16 : dist === 3 ? 0.1 : 0.08;
+
     if (isDayWriter) {
       if (!dayCarriageEnabled) return 1;
-      if (isBelowActive) {
-        if (dist === 1) return 0.55;
-        return Math.max(0.25, 0.42 - (dist - 2) * 0.07);
-      }
-      return Math.max(0.58, 0.88 - (dist - 1) * 0.08);
+      if (isBelowActive) return belowStepOpacity;
+      return Math.max(0.45, 0.72 - (dist - 1) * 0.09);
     }
 
     if (!isNightWriter) return 1;
     if (!writerModePrefs.lineFocusDimming) {
-      return writerModePrefs.carriageRail && isBelowActive
-        ? dist === 1
-          ? 0.55
-          : Math.max(0.28, 0.44 - (dist - 2) * 0.07)
-        : 1;
+      return writerModePrefs.carriageRail && isBelowActive ? belowStepOpacity : 1;
     }
-    if (isBelowActive) {
-      if (dist === 1) return 0.55;
-      return Math.max(0.25, 0.42 - (dist - 2) * 0.07);
-    }
+    if (isBelowActive) return belowStepOpacity;
     if (writerModePrefs.spotlightIntensity === 'subtle') {
-      return Math.max(0.5, 0.78 - (dist - 1) * 0.08);
+      return Math.max(0.42, 0.7 - (dist - 1) * 0.09);
     }
     if (writerModePrefs.spotlightIntensity === 'wide') {
-      return Math.max(0.55, 0.82 - (dist - 1) * 0.07);
+      return Math.max(0.48, 0.76 - (dist - 1) * 0.08);
     }
-    return Math.max(0.42, 0.7 - (dist - 1) * 0.09);
+    return Math.max(0.36, 0.64 - (dist - 1) * 0.09);
   };
 
   const resolveBlockTextColor = (
@@ -2248,6 +2243,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           <div
             ref={paperRef}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
+              typewriterSliderActive && !selectionInfo ? 'writer-hide-native-caret' : ''
+            } ${
               isNightWriter
                 ? `writer-mode-paper writer-mode-night ${
                     writerModePrefs.lineFocusDimming || writerModePrefs.carriageRail

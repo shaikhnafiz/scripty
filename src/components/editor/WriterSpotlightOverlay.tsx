@@ -51,12 +51,12 @@ const NIGHT_INTENSITY_CONFIG: Record<
 };
 
 const DEFAULT_RAIL_INSET = 30;
-const PUCK_WIDTH = 68;
+const PUCK_WIDTH = 76;
 const PUCK_HALF_WIDTH = PUCK_WIDTH / 2;
-const PUCK_HEIGHT = 26;
+const PUCK_HEIGHT = 34;
 const PUCK_HALF_HEIGHT = PUCK_HEIGHT / 2;
 const BAR_HEIGHT = 5; // Crisp cylindrical mechanical rod
-const MIN_PIN_HEIGHT = 4;
+const MIN_PIN_HEIGHT = 7;
 const MAX_PIN_HEIGHT = 72;
 
 const cachedPaperTiles = new Map<'day' | 'night', string>();
@@ -411,10 +411,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         : 0.016;
       s.lastTime = now;
 
-      const stiffness = 270;
-      const damping = 28;
-      const railStiffness = 210;
-      const railDamping = 25;
+      const stiffness = 340;
+      const damping = 30;
+      const railStiffness = 240;
+      const railDamping = 26;
 
       const ax = (s.tx - s.x) * stiffness - s.vx * damping;
       const ayCaret = (s.tCaretY - s.caretY) * stiffness - s.vyCaret * damping;
@@ -637,18 +637,18 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         }
       }
 
-      const clampedCaretY = Math.max(24, Math.min(paperRect.height - 58, relBaselineY));
-      const fallbackMidpointY = clampedCaretY + PUCK_HALF_HEIGHT + 7;
+      const clampedCaretY = Math.max(24, Math.min(paperRect.height - 64, relBaselineY));
+      const fallbackMidpointY = clampedCaretY + PUCK_HALF_HEIGHT + 9;
       const rawMidpointY =
         nextLineTopRelY !== null && nextLineTopRelY > relActiveBottomY
           ? (relActiveBottomY + nextLineTopRelY) / 2
           : fallbackMidpointY;
 
-      // Keep rail strictly in gutter below active line and above next line when present
-      const minRailY = clampedCaretY + PUCK_HALF_HEIGHT + 5;
+      // Keep rail cleanly below active line with room for visible strike-pin above 34px 3D knob
+      const minRailY = clampedCaretY + PUCK_HALF_HEIGHT + 8;
       const maxRailY =
         nextLineTopRelY !== null && nextLineTopRelY > minRailY + PUCK_HALF_HEIGHT
-          ? Math.max(minRailY, nextLineTopRelY - PUCK_HALF_HEIGHT + 4)
+          ? Math.max(minRailY, nextLineTopRelY - PUCK_HALF_HEIGHT + 6)
           : minRailY + 12;
 
       const targetRailY = Math.min(
@@ -881,7 +881,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               height: '0px',
             }}
           >
-            {/* Dynamic Vertical I-Beam Strike-Pin Stretching Full deltaY to Caret Baseline */}
+            {/* Dynamic Vertical I-Beam Strike-Pin (Sole Active Cursor Pointer) */}
             <div
               ref={strikePinRef}
               className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
@@ -893,40 +893,40 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               <span
                 className={`w-[11px] h-[2.5px] rounded-full shrink-0 ${
                   isNight
-                    ? 'bg-[#EFE6D8] shadow-[0_1px_3px_rgba(0,0,0,0.45)]'
+                    ? 'bg-[#FFFDF7] shadow-[0_0_6px_rgba(255,253,247,0.45)]'
                     : 'bg-[#241B16] shadow-[0_1px_2px_rgba(24,18,14,0.28)]'
                 }`}
               />
               <span
-                className={`w-[2px] flex-1 ${
+                className={`w-[2.5px] flex-1 ${
                   isNight
-                    ? 'bg-gradient-to-b from-[#EFE6D8] via-[#B8ACA0] to-[#4A403B]'
+                    ? 'bg-gradient-to-b from-[#FFFDF7] via-[#D8CEC0] to-[#4A403B]'
                     : 'bg-gradient-to-b from-[#241B16] via-[#4A3B31] to-[#261E19]'
                 }`}
               />
-              <span className="w-[7px] h-[2.5px] rounded-t-[2px] bg-[#3A302B] shrink-0" />
+              <span className="w-[8px] h-[3px] rounded-t-[2px] bg-[#3A302B] shrink-0" />
             </div>
 
-            {/* Larger 3D Hardware Carriage Puck Centered on Thin Rod (translateY(-50%)) */}
+            {/* Thicker & Fuller 3D Hardware Carriage Knob Centered on Rail (translateY(-50%)) */}
             <div
-              className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[5.5px]"
+              className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[6px]"
               style={{
                 top: '0px',
                 height: `${PUCK_HEIGHT}px`,
                 transform: 'translateY(-50%)',
-                borderRadius: '13px',
+                borderRadius: '16px',
                 background:
-                  'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 22%, #EFE4D2 68%, #DFCEB2 94%, #D2BE9E 100%)',
+                  'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 20%, #EFE4D2 66%, #DFCEB2 92%, #D0BA98 100%)',
                 border: isNight
-                  ? '1px solid rgba(255, 249, 242, 0.35)'
-                  : '1px solid rgba(132, 102, 66, 0.3)',
+                  ? '1px solid rgba(255, 249, 242, 0.38)'
+                  : '1px solid rgba(132, 102, 66, 0.32)',
                 boxShadow:
-                  '0 6px 12px rgba(24, 18, 14, 0.24), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -2px 3px rgba(138, 108, 72, 0.24), inset 2px 0 3px rgba(255, 255, 255, 0.42), inset -2px 0 3px rgba(138, 108, 72, 0.14)',
+                  '0 7px 14px rgba(24, 18, 14, 0.26), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.28), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.18)',
               }}
             >
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.6)]" />
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#8A8076] to-[#A89E94] shadow-[inset_0_1px_1px_rgba(0,0,0,0.22),0_0.5px_0_rgba(255,255,255,0.6)]" />
+              <span className="w-[6px] h-[6px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
+              <span className="w-[6px] h-[6px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.6)]" />
+              <span className="w-[6px] h-[6px] rounded-full bg-gradient-to-b from-[#8A8076] to-[#A89E94] shadow-[inset_0_1px_1px_rgba(0,0,0,0.22),0_0.5px_0_rgba(255,255,255,0.6)]" />
             </div>
           </div>
         </div>
