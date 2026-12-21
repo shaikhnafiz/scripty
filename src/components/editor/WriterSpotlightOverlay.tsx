@@ -226,8 +226,10 @@ function measureViaHiddenMirror(
   mirror.style.fontSize = cs.fontSize;
   mirror.style.fontWeight = cs.fontWeight;
   mirror.style.fontStyle = cs.fontStyle;
+  mirror.style.fontVariant = cs.fontVariant;
   mirror.style.lineHeight = cs.lineHeight;
   mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.wordSpacing = cs.wordSpacing;
   mirror.style.textTransform = cs.textTransform;
 
   mirror.textContent = offsetText;
@@ -334,6 +336,9 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   useEffect(() => {
     if (!active) {
+      if (paperRef.current) {
+        paperRef.current.style.removeProperty('--writer-rail-y');
+      }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -368,6 +373,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const puck = carriagePuckRef.current;
       const pin = strikePinRef.current;
 
+      const snappedX = Math.round(x * 2) / 2;
       const knobTopY = railY - PUCK_HALF_HEIGHT;
       // Span full height of the active line from 3D knob top up to active line's top cap edge
       const deltaY = Math.max(
@@ -375,14 +381,28 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         Math.min(MAX_PIN_HEIGHT, knobTopY - caretTopY)
       );
 
+      const paper = paperRef.current;
+      if (paper) {
+        if (carriageRail && hasFocus) {
+          const contentEl = paper.querySelector<HTMLElement>('[data-writer-content="true"]');
+          const contentOffset = contentEl ? contentEl.offsetTop : 0;
+          paper.style.setProperty(
+            '--writer-rail-y',
+            `${Math.max(0, railY - contentOffset)}px`
+          );
+        } else {
+          paper.style.removeProperty('--writer-rail-y');
+        }
+      }
+
       if (fan) {
-        fan.style.transform = `translate3d(${x - halfFanW}px, ${knobTopY - cfg.fanHeight + 8}px, 0)`;
+        fan.style.transform = `translate3d(${snappedX - halfFanW}px, ${knobTopY - cfg.fanHeight + 8}px, 0)`;
       }
       if (ambient) {
-        ambient.style.transform = `translate3d(${x - halfAmbientW}px, ${caretBaselineY - halfAmbientH * 0.72}px, 0)`;
+        ambient.style.transform = `translate3d(${snappedX - halfAmbientW}px, ${caretBaselineY - halfAmbientH * 0.72}px, 0)`;
       }
       if (contact) {
-        contact.style.transform = `translate3d(${x - 24}px, ${caretBaselineY - 8}px, 0)`;
+        contact.style.transform = `translate3d(${snappedX - 24}px, ${caretBaselineY - 8}px, 0)`;
       }
       if (rail) {
         rail.style.left = `${railLeft}px`;
@@ -390,7 +410,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         rail.style.transform = `translate3d(0px, ${railY}px, 0)`;
       }
       if (puck) {
-        puck.style.transform = `translate3d(${x - PUCK_HALF_WIDTH}px, ${railY}px, 0)`;
+        puck.style.transform = `translate3d(${snappedX - PUCK_HALF_WIDTH}px, ${railY}px, 0)`;
       }
       if (pin) {
         pin.style.height = `${deltaY}px`;
@@ -613,14 +633,20 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         if (sRect.width > PUCK_WIDTH + 24) {
           const padAllowance = scopedBox ? 8 : 4;
           railLeft = Math.max(
-            12,
+            8,
             Math.min(
               sRect.left - paperRect.left + padAllowance,
-              hostLeft - paperRect.left - PUCK_HALF_WIDTH + 4
+              hostLeft - paperRect.left - PUCK_HALF_WIDTH + 2
             )
           );
           if (scopedBox) {
-            railLeft = Math.max(sRect.left - paperRect.left + 4, railLeft);
+            railLeft = Math.max(
+              8,
+              Math.min(
+                sRect.left - paperRect.left + 4,
+                hostLeft - paperRect.left - PUCK_HALF_WIDTH + 2
+              )
+            );
           }
           railRight = Math.max(16, paperRect.right - sRect.right + padAllowance);
         }
@@ -754,13 +780,21 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     };
   }, [
     active,
+    carriageRail,
     cfg.fanHeight,
     focusedBlockId,
     halfAmbientH,
     halfAmbientW,
     halfFanW,
+    hasFocus,
     paperRef,
   ]);
+
+  useEffect(() => {
+    if (!active || !carriageRail || !hasFocus) {
+      paperRef.current?.style.removeProperty('--writer-rail-y');
+    }
+  }, [active, carriageRail, hasFocus, paperRef]);
 
   if (!active) return null;
 
@@ -908,7 +942,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               height: '0px',
             }}
           >
-            {/* Continuous Inline Vertical Caret Bar (1.75px wide, full caretTop->caretBottom + clean knob bridge) */}
+            {/* Continuous Between-Character Vertical Caret Stem (2px wide, caretTop -> caretBottom -> knob collar) */}
             <div
               ref={strikePinRef}
               className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
@@ -917,23 +951,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                 height: `${MIN_PIN_HEIGHT}px`,
               }}
             >
-              {/* Subtle Micro Cap at Caret Top (never cuts into adjacent glyphs) */}
+              {/* Crisp 2px Vertical Text Caret Stem With Rounded Top Cap */}
               <span
-                className={`w-[4px] h-[1.5px] rounded-full shrink-0 ${
-                  isNight
-                    ? 'bg-[#FFFDF7] shadow-[0_0_5px_rgba(255,253,247,0.45)]'
-                    : 'bg-[#800020]'
-                }`}
-              />
-              {/* 1.75px Continuous Inline Caret Stem */}
-              <span
-                className={`w-[1.75px] flex-1 ${
+                className={`w-[2px] flex-1 rounded-t-full ${
                   isNight
                     ? 'bg-gradient-to-b from-[#FFFDF7] via-[#EFE6D8] to-[#524640]'
                     : 'bg-gradient-to-b from-[#800020] via-[#241B16] to-[#3A2D25]'
                 }`}
               />
-              {/* Subtle Stepped Socket Collar Where Bar Meets 3D Knob */}
+              {/* Subtle Stepped Socket Collar Where Caret Meets 3D Knob */}
               <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#3A302B] shrink-0" />
               <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#261E19] shrink-0" />
             </div>

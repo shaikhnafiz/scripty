@@ -252,11 +252,21 @@
   opacity: 1 !important;
 }
 
-.writer-mode-paper.writer-line-dimming
-  .writer-toggle-card:has(.writer-toggle-heading:focus)
-  .writer-toggle-body {
-  opacity: 0.46;
-  transition: opacity 220ms ease;
+.writer-rail-content-mask {
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 1) 0px,
+    rgba(0, 0, 0, 1) calc(var(--writer-rail-y, 9999px) - 5px),
+    rgba(0, 0, 0, 0.3) calc(var(--writer-rail-y, 9999px) + 2px),
+    rgba(0, 0, 0, 0.3) 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 1) 0px,
+    rgba(0, 0, 0, 1) calc(var(--writer-rail-y, 9999px) - 5px),
+    rgba(0, 0, 0, 0.3) calc(var(--writer-rail-y, 9999px) + 2px),
+    rgba(0, 0, 0, 0.3) 100%
+  );
 }
 
 .writer-hide-native-caret [contenteditable='true'],

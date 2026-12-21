@@ -1628,9 +1628,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
 
-    // Smooth stepped opacity falloff below active line (~0.46 -> 0.36 -> 0.30 -> 0.26)
-    const belowStepOpacity =
-      dist === 1 ? 0.46 : dist === 2 ? 0.36 : dist === 3 ? 0.3 : 0.26;
+    // Combined with the 0.30 rail mask below railY:
+    // dist=1 -> ~0.30, dist=2 -> ~0.25, dist=3+ -> ~0.20 (no double-darkening)
+    const belowStepOpacity = dist === 1 ? 1 : dist === 2 ? 0.84 : 0.7;
 
     if (isDayWriter) {
       if (!dayCarriageEnabled) return 1;
@@ -2274,7 +2274,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               }
             />
 
-            <div className="relative z-10">
+            <div
+              data-writer-content="true"
+              className={`relative z-10 ${
+                typewriterSliderActive && !slashState && !hashState
+                  ? 'writer-rail-content-mask'
+                  : ''
+              }`}
+            >
             {/* Top Visuals for Thumbnail-Only & Both Modes */}
             {effectiveDisplayMode === 'thumbnail' && hasAssignedVisuals && doc.metadata.thumbnailMediaId && (
               <div className="mb-7 w-full">
