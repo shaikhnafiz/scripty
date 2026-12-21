@@ -283,10 +283,18 @@ export function App() {
       }
     }
     if (doc) {
+      const normalizedBlocks = ensureTrailingParagraph(doc.blocks);
       const normalizedDoc: ScriptDocument = {
         ...doc,
-        blocks: ensureTrailingParagraph(doc.blocks),
+        blocks: normalizedBlocks,
       };
+      if (normalizedBlocks !== doc.blocks) {
+        void storageService.saveScript(
+          normalizedDoc,
+          undefined,
+          index?.settings.backupDebounceMs
+        );
+      }
       setActiveScript(normalizedDoc);
       setActiveSpaceId(normalizedDoc.metadata.spaceId);
       setActiveView('editor');
@@ -443,13 +451,19 @@ export function App() {
   };
 
   const handleEditorChange = (updatedDoc: ScriptDocument) => {
-    setActiveScript(updatedDoc);
+    const normalizedBlocks = ensureTrailingParagraph(updatedDoc.blocks);
+    const docToSave: ScriptDocument =
+      normalizedBlocks === updatedDoc.blocks
+        ? updatedDoc
+        : { ...updatedDoc, blocks: normalizedBlocks };
+
+    setActiveScript(docToSave);
     if (!index) return;
 
     const nextIndex: WorkspaceIndex = {
       ...index,
       scripts: index.scripts.map((s) =>
-        s.id === updatedDoc.metadata.id ? updatedDoc.metadata : s
+        s.id === docToSave.metadata.id ? docToSave.metadata : s
       ),
       updatedAt: new Date().toISOString(),
     };
@@ -458,16 +472,16 @@ export function App() {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(async () => {
       const spaceMode =
-        nextIndex.spaces.find((sp) => sp.id === updatedDoc.metadata.spaceId)?.displayMode ||
+        nextIndex.spaces.find((sp) => sp.id === docToSave.metadata.spaceId)?.displayMode ||
         nextIndex.settings.defaultDisplayMode;
       const docxBlob = await generateDocxBlob(
-        updatedDoc,
+        docToSave,
         index.settings.englishFont,
         spaceMode
       );
       await storageService.saveIndex(nextIndex, nextIndex.settings.backupDebounceMs);
       await storageService.saveScript(
-        updatedDoc,
+        docToSave,
         docxBlob,
         nextIndex.settings.backupDebounceMs
       );

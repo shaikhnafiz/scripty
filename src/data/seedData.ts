@@ -10,6 +10,7 @@ import type {
 } from '../types/scripty';
 import {
   computeScriptMetrics,
+  ensureTrailingParagraph,
   extractFirstInlineImageId,
   extractInfoTable,
 } from '../utils/metrics';
@@ -293,7 +294,8 @@ function buildSeedScript(
   date: string,
   blocks: ScriptBlock[]
 ): ScriptDocument {
-  const metrics = computeScriptMetrics(blocks);
+  const normalizedBlocks = ensureTrailingParagraph(blocks);
+  const metrics = computeScriptMetrics(normalizedBlocks);
   const now = new Date().toISOString();
   return {
     metadata: {
@@ -301,14 +303,14 @@ function buildSeedScript(
       spaceId,
       title,
       date,
-      infoTable: extractInfoTable(blocks),
-      firstInlineImageId: extractFirstInlineImageId(blocks),
+      infoTable: extractInfoTable(normalizedBlocks),
+      firstInlineImageId: extractFirstInlineImageId(normalizedBlocks),
       ...metrics,
       createdAt: now,
       updatedAt: now,
       docxFileName: `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || id}.docx`,
     },
-    blocks,
+    blocks: normalizedBlocks,
   };
 }
 

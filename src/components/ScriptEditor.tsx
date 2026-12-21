@@ -161,8 +161,8 @@ const AutoResizeTextarea: React.FC<AutoResizeTextareaProps> = ({
       rows={1}
       value={value}
       onChange={(e) => onChangeValue(e.target.value)}
-      style={{ ...style }}
-      className={`w-full resize-none break-words whitespace-normal overflow-visible bg-transparent outline-none pb-0.5 ${className}`}
+      style={{ fontFamily: 'inherit', ...style }}
+      className={`w-full resize-none break-words whitespace-normal overflow-visible bg-transparent outline-none pb-0.5 placeholder:font-[inherit] ${className}`}
       {...rest}
     />
   );
@@ -661,6 +661,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   const addBlockAfter = (index: number, type: BlockType = 'paragraph') => {
+    if (
+      type === 'paragraph' &&
+      index === doc.blocks.length - 1 &&
+      doc.blocks[index]?.type === 'paragraph' &&
+      doc.blocks[index]?.content === ''
+    ) {
+      focusBlockAtEnd(doc.blocks[index].id, 0);
+      return;
+    }
+
     const existingNext = doc.blocks[index + 1];
     if (
       type === 'paragraph' &&
@@ -1015,6 +1025,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       document.removeEventListener('keydown', handleEscape);
     };
   }, [turnIntoMenu, customColorPopover, colorPaletteBlockId]);
+
+  useEffect(() => {
+    const last = doc.blocks[doc.blocks.length - 1];
+    if (!last || last.type !== 'paragraph' || last.content.trim() !== '') {
+      updateDoc(doc.blocks);
+    }
+  }, [doc.metadata.id, doc.blocks, updateDoc]);
 
   useEffect(() => {
     return () => {
@@ -1803,7 +1820,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             }
                           }}
                           placeholder="Section heading..."
-                          className="flex-1 text-[16px] font-semibold text-[#800020] bg-transparent outline-none"
+                          style={{ fontFamily: 'inherit' }}
+                          className="flex-1 text-[16px] font-semibold text-[#800020] bg-transparent outline-none placeholder:font-[inherit]"
                         />
                       </div>
                       {!block.collapsed && (
@@ -1814,8 +1832,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                           placeholder="Write inside this collapsible section..."
-                          style={{ color: block.textColor || '#1D1D1F' }}
-                          className="w-full pl-7 bg-transparent outline-none resize-y text-[16px] leading-relaxed"
+                          style={{ color: block.textColor || '#1D1D1F', fontFamily: 'inherit' }}
+                          className="w-full pl-7 bg-transparent outline-none resize-y text-[16px] leading-relaxed placeholder:font-[inherit]"
                         />
                       )}
                     </div>
@@ -1831,8 +1849,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onChange={(e) => handleBlockTextChange(block.id, e.target.value)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         placeholder="Quotation or memorable line..."
-                        style={{ color: block.textColor || '#3A3A3C' }}
-                        className="w-full bg-transparent outline-none resize-none italic text-[16.5px] leading-relaxed"
+                        style={{ color: block.textColor || '#3A3A3C', fontFamily: 'inherit' }}
+                        className="w-full bg-transparent outline-none resize-none italic text-[16.5px] leading-relaxed placeholder:font-[inherit]"
                       />
                     </div>
                   )}
@@ -1969,11 +1987,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       placeholder={
                         block.content === '' &&
                         (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
-                          ? 'press / to add section'
+                          ? 'Type / for blocks · Shift+Enter to insert section'
                           : ''
                       }
-                      style={{ color: block.textColor || '#1D1D1F' }}
-                      className="w-full bg-transparent outline-none resize-none text-[16.5px] leading-relaxed placeholder:text-[14px] placeholder:text-[#800020]/45"
+                      style={{ color: block.textColor || '#1D1D1F', fontFamily: 'inherit' }}
+                      className="w-full bg-transparent outline-none resize-none text-[16px] leading-[1.65] placeholder:font-[inherit] placeholder:text-[14px] placeholder:leading-[1.65] placeholder:text-[#8E8A84]"
                     />
                   )}
 
