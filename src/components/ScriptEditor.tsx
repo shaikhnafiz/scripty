@@ -2298,7 +2298,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     writerModePrefs.lineFocusDimming || typewriterSliderActive
                       ? 'writer-line-dimming'
                       : ''
-                  } border border-black/[0.12] shadow-[0_30px_90px_rgba(0,0,0,0.78)]`
+                  } border-0 shadow-none`
                 : isDayWriter
                   ? `writer-mode-paper writer-mode-day writer-typewriter-paper ${
                       typewriterSliderActive ? 'writer-line-dimming' : ''

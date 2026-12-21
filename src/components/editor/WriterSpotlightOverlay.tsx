@@ -15,6 +15,9 @@ const NIGHT_INTENSITY_CONFIG: Record<
   {
     lampRadiusX: number;
     lampRadiusY: number;
+    coneFromDeg: number;
+    coneSweepDeg: number;
+    coreHalfDeg: number;
     fanWidth: number;
     fanHeight: number;
     ambientWidth: number;
@@ -24,36 +27,75 @@ const NIGHT_INTENSITY_CONFIG: Record<
   }
 > = {
   subtle: {
-    lampRadiusX: 430,
-    lampRadiusY: 280,
-    fanWidth: 620,
-    fanHeight: 290,
-    ambientWidth: 440,
-    ambientHeight: 155,
-    fanAlpha: 0.22,
-    ambientAlpha: 0.1,
+    lampRadiusX: 400,
+    lampRadiusY: 260,
+    coneFromDeg: 306,
+    coneSweepDeg: 108, // +-54deg upward cone
+    coreHalfDeg: 14,
+    fanWidth: 580,
+    fanHeight: 280,
+    ambientWidth: 420,
+    ambientHeight: 150,
+    fanAlpha: 0.16,
+    ambientAlpha: 0.08,
   },
   focused: {
-    lampRadiusX: 580,
+    lampRadiusX: 560,
     lampRadiusY: 360,
-    fanWidth: 820,
-    fanHeight: 360,
+    coneFromDeg: 288,
+    coneSweepDeg: 144, // +-72deg upward cone
+    coreHalfDeg: 20,
+    fanWidth: 800,
+    fanHeight: 370,
     ambientWidth: 580,
-    ambientHeight: 195,
-    fanAlpha: 0.3,
-    ambientAlpha: 0.14,
+    ambientHeight: 200,
+    fanAlpha: 0.22,
+    ambientAlpha: 0.12,
   },
   wide: {
     lampRadiusX: 780,
-    lampRadiusY: 460,
-    fanWidth: 1060,
-    fanHeight: 450,
-    ambientWidth: 760,
-    ambientHeight: 250,
-    fanAlpha: 0.36,
-    ambientAlpha: 0.18,
+    lampRadiusY: 480,
+    coneFromDeg: 270,
+    coneSweepDeg: 180, // +-90deg upward fan
+    coreHalfDeg: 28,
+    fanWidth: 1080,
+    fanHeight: 470,
+    ambientWidth: 780,
+    ambientHeight: 260,
+    fanAlpha: 0.26,
+    ambientAlpha: 0.15,
   },
 };
+
+function buildSmoothConicCutout(
+  fromDeg: number,
+  sweepDeg: number,
+  coreHalfDeg: number
+): string {
+  const center = sweepDeg / 2;
+  const wing = Math.max(8, center - coreHalfDeg);
+  // Smooth S-curve stops eliminate angular banding or sharp ray seams
+  const stops: [number, number][] = [
+    [0, 1],
+    [wing * 0.16, 0.94],
+    [wing * 0.34, 0.78],
+    [wing * 0.54, 0.52],
+    [wing * 0.74, 0.26],
+    [wing * 0.9, 0.08],
+    [center - coreHalfDeg, 0],
+    [center + coreHalfDeg, 0],
+    [center + coreHalfDeg + wing * 0.1, 0.08],
+    [center + coreHalfDeg + wing * 0.26, 0.26],
+    [center + coreHalfDeg + wing * 0.46, 0.52],
+    [center + coreHalfDeg + wing * 0.66, 0.78],
+    [center + coreHalfDeg + wing * 0.84, 0.94],
+    [sweepDeg, 1],
+  ];
+  const stopStrings = stops.map(
+    ([deg, alpha]) => `rgba(0,0,0,${alpha}) ${deg.toFixed(1)}deg`
+  );
+  return `conic-gradient(from ${fromDeg}deg at var(--lamp-x, 50%) var(--lamp-y, 45%), ${stopStrings.join(', ')}, rgba(0,0,0,1) 360deg)`;
+}
 
 const DEFAULT_RAIL_INSET = 30;
 const PUCK_WIDTH = 72;
@@ -716,13 +758,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   if (!active) return null;
 
   const nightLampCutoutMask = [
-    `radial-gradient(ellipse ${cfg.lampRadiusX}px ${cfg.lampRadiusY}px at var(--lamp-x, 50%) var(--lamp-y, 45%), rgba(0,0,0,0) 0%, rgba(0,0,0,0.06) 28%, rgba(0,0,0,0.52) 60%, rgba(0,0,0,0.92) 84%, rgba(0,0,0,1) 100%)`,
-    `conic-gradient(from 276deg at var(--lamp-x, 50%) var(--lamp-y, 45%), rgba(0,0,0,1) 0deg, rgba(0,0,0,0.48) 24deg, rgba(0,0,0,0.08) 52deg, rgba(0,0,0,0) 72deg, rgba(0,0,0,0) 96deg, rgba(0,0,0,0.08) 116deg, rgba(0,0,0,0.48) 144deg, rgba(0,0,0,1) 168deg, rgba(0,0,0,1) 360deg)`,
+    // Smooth 7-stop elliptical falloff (no circular rings)
+    `radial-gradient(ellipse ${cfg.lampRadiusX}px ${cfg.lampRadiusY}px at var(--lamp-x, 50%) var(--lamp-y, 45%), rgba(0,0,0,0) 0%, rgba(0,0,0,0.03) 22%, rgba(0,0,0,0.14) 40%, rgba(0,0,0,0.36) 56%, rgba(0,0,0,0.64) 72%, rgba(0,0,0,0.88) 86%, rgba(0,0,0,1) 100%)`,
+    // Smooth S-curve upward angular cone anchored to the 3D knob
+    buildSmoothConicCutout(cfg.coneFromDeg, cfg.coneSweepDeg, cfg.coreHalfDeg),
   ].join(', ');
 
   return (
     <>
-      {/* 1. Soft Warm Tungsten Glow Inside Night Lamp Cone (z-0, pointer-events: none) */}
+      {/* 1. Seamless Warm Tungsten Glow Inside Night Lamp Cone (z-0, pointer-events: none) */}
       {isNight && (
         <div
           aria-hidden="true"
@@ -734,16 +778,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             style={{
               width: `${cfg.fanWidth}px`,
               height: `${cfg.fanHeight}px`,
-              opacity: hasFocus ? 0.72 : 0.25,
-              background: `conic-gradient(from 282deg at 50% 98%, rgba(255, 252, 240, 0) 0deg, rgba(255, 249, 230, ${
-                cfg.fanAlpha * 0.45
-              }) 40deg, rgba(255, 253, 246, ${cfg.fanAlpha * 0.9}) 78deg, rgba(255, 249, 230, ${
-                cfg.fanAlpha * 0.45
-              }) 116deg, rgba(255, 252, 240, 0) 156deg, rgba(255, 252, 240, 0) 360deg)`,
-              WebkitMaskImage:
-                'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
-              maskImage:
-                'radial-gradient(ellipse 68% 92% at 50% 98%, rgba(0,0,0,1) 6%, rgba(0,0,0,0.7) 40%, rgba(0,0,0,0) 92%)',
+              opacity: hasFocus ? 0.65 : 0.2,
+              background: `radial-gradient(ellipse 52% 76% at 50% 82%, rgba(255, 253, 246, ${
+                cfg.fanAlpha
+              }) 0%, rgba(255, 250, 236, ${cfg.fanAlpha * 0.52}) 32%, rgba(255, 248, 228, ${
+                cfg.fanAlpha * 0.16
+              }) 62%, rgba(255, 248, 228, 0) 92%)`,
             }}
           />
           <div
@@ -752,10 +792,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             style={{
               width: `${cfg.ambientWidth}px`,
               height: `${cfg.ambientHeight}px`,
-              opacity: hasFocus ? 0.6 : 0.2,
-              background: `radial-gradient(ellipse 54% 48% at 50% 56%, rgba(255, 252, 242, ${
-                cfg.ambientAlpha * 1.4
-              }) 0%, rgba(255, 252, 242, 0) 82%)`,
+              opacity: hasFocus ? 0.55 : 0.15,
+              background: `radial-gradient(ellipse 54% 52% at 50% 56%, rgba(255, 252, 242, ${
+                cfg.ambientAlpha
+              }) 0%, rgba(255, 250, 238, ${cfg.ambientAlpha * 0.38}) 48%, rgba(255, 250, 238, 0) 88%)`,
             }}
           />
           <div
@@ -764,29 +804,39 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
             style={{
               width: '48px',
               height: '16px',
-              opacity: hasFocus ? 0.55 : 0,
+              opacity: hasFocus ? 0.45 : 0,
               background:
-                'radial-gradient(ellipse at center, rgba(255, 255, 250, 0.5) 0%, rgba(255, 255, 250, 0) 100%)',
+                'radial-gradient(ellipse at center, rgba(255, 255, 250, 0.45) 0%, rgba(255, 255, 250, 0) 100%)',
             }}
           />
         </div>
       )}
 
-      {/* 1b. Night Writer Mode: Warm-Dark Shadow Overlay With Upward Knob-Projected Lamp Cutout (z-[18], pointer-events: none) */}
+      {/* 1b. Night Writer Mode: Warm-Dark Shadow Overlay Melting Into #0E0C0C Surround + Knob Lamp Cutout (z-[18]) */}
       {isNight && (
-        <div
-          ref={nightShadowMaskRef}
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
-          style={{
-            opacity: suppressShadow ? 0.22 : hasFocus ? 1 : 0.85,
-            backgroundColor: 'rgba(24, 19, 17, 0.82)',
-            WebkitMaskImage: nightLampCutoutMask,
-            maskImage: nightLampCutoutMask,
-            WebkitMaskComposite: 'source-over',
-            maskComposite: 'add',
-          }}
-        />
+        <>
+          <div
+            ref={nightShadowMaskRef}
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
+            style={{
+              opacity: suppressShadow ? 0.22 : hasFocus ? 1 : 0.9,
+              backgroundColor: 'rgba(14, 12, 12, 0.96)',
+              WebkitMaskImage: nightLampCutoutMask,
+              maskImage: nightLampCutoutMask,
+              WebkitMaskComposite: 'source-over',
+              maskComposite: 'add',
+            }}
+          />
+          {/* Soft Outer Margin Fade Dissolving Paper Perimeter Into Surrounding #0E0C0C Darkness */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 z-[19] overflow-hidden sq-lg"
+            style={{
+              boxShadow: 'inset 0 0 38px 10px #0E0C0C',
+            }}
+          />
+        </>
       )}
 
       {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Stem (z-20, pointer-events: none) */}
@@ -871,9 +921,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
                   '0 7px 14px rgba(24, 18, 14, 0.24), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.26), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.16)',
               }}
             >
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]" />
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.6)]" />
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#8A8076] to-[#A89E94] shadow-[inset_0_1px_1px_rgba(0,0,0,0.22),0_0.5px_0_rgba(255,255,255,0.6)]" />
+              <span
+                className={`w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] ${
+                  isNight
+                    ? 'writer-knob-led-blink'
+                    : 'shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]'
+                }`}
+              />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] opacity-75 shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.55)]" />
+              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#827870] to-[#9E948A] opacity-65 shadow-[inset_0_1px_1px_rgba(0,0,0,0.25),0_0.5px_0_rgba(255,255,255,0.55)]" />
             </div>
           </div>
         </div>
