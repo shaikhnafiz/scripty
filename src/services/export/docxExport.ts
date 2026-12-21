@@ -16,6 +16,7 @@ import {
   WidthType,
 } from 'docx';
 import type {
+  BlockTextAlign,
   CardDisplayMode,
   InfoCellValue,
   InfoColumnDef,
@@ -42,6 +43,19 @@ function mapHeading(type: ScriptBlock['type']) {
       return HeadingLevel.HEADING_6;
     default:
       return undefined;
+  }
+}
+
+function mapDocxAlignment(align?: BlockTextAlign) {
+  switch (align) {
+    case 'center':
+      return AlignmentType.CENTER;
+    case 'right':
+      return AlignmentType.RIGHT;
+    case 'justify':
+      return AlignmentType.JUSTIFIED;
+    default:
+      return AlignmentType.LEFT;
   }
 }
 
@@ -439,6 +453,7 @@ export async function generateDocxBlob(
       children.push(
         new Paragraph({
           heading: headingLevel,
+          alignment: mapDocxAlignment(block.textAlign),
           spacing: { before: 200, after: 100 },
           shading: block.highlightColor
             ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
@@ -472,6 +487,7 @@ export async function generateDocxBlob(
       }
       children.push(
         new Paragraph({
+          alignment: mapDocxAlignment(block.textAlign),
           spacing: { after: 140 },
           shading: {
             type: ShadingType.CLEAR,
@@ -490,6 +506,7 @@ export async function generateDocxBlob(
       const iconPrefix = block.calloutIcon ? `${block.calloutIcon}  ` : '';
       children.push(
         new Paragraph({
+          alignment: mapDocxAlignment(block.textAlign),
           spacing: { before: 120, after: 140 },
           indent: { left: 180, right: 180 },
           border: {
@@ -548,7 +565,7 @@ export async function generateDocxBlob(
     if (block.type === 'quote') {
       children.push(
         new Paragraph({
-          alignment: AlignmentType.LEFT,
+          alignment: mapDocxAlignment(block.textAlign),
           indent: { left: 420 },
           border: {
             left: { style: BorderStyle.SINGLE, size: 16, color: '800020' },
@@ -570,6 +587,7 @@ export async function generateDocxBlob(
     if (block.type === 'todo') {
       children.push(
         new Paragraph({
+          alignment: mapDocxAlignment(block.textAlign),
           indent: { left: 260 },
           spacing: { after: 80 },
           shading: block.highlightColor
@@ -606,6 +624,7 @@ export async function generateDocxBlob(
     if (block.type === 'bullet-list') {
       children.push(
         new Paragraph({
+          alignment: mapDocxAlignment(block.textAlign),
           bullet: { level: 0 },
           spacing: { after: 80 },
           shading: block.highlightColor
@@ -623,6 +642,7 @@ export async function generateDocxBlob(
     if (block.type === 'numbered-list') {
       children.push(
         new Paragraph({
+          alignment: mapDocxAlignment(block.textAlign),
           indent: { left: 360 },
           spacing: { after: 80 },
           shading: block.highlightColor
@@ -726,6 +746,7 @@ export async function generateDocxBlob(
 
     children.push(
       new Paragraph({
+        alignment: mapDocxAlignment(block.textAlign),
         spacing: { after: 120 },
         shading: block.highlightColor
           ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }

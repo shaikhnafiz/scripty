@@ -53,11 +53,14 @@ export interface InfoTableData {
   };
 }
 
+export type BlockTextAlign = 'left' | 'center' | 'right' | 'justify';
+
 export interface ScriptBlock {
   id: string;
   type: BlockType;
   content: string;
   htmlContent?: string;
+  textAlign?: BlockTextAlign;
   label?: string;
   checked?: boolean;
   calloutIcon?: string;
@@ -135,6 +138,7 @@ export interface TemplateBlockDraft {
   type: BlockType;
   content: string;
   htmlContent?: string;
+  textAlign?: BlockTextAlign;
   label?: string;
   checked?: boolean;
   calloutIcon?: string;

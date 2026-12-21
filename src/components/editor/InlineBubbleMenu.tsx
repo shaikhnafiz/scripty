@@ -1,6 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
   Bold,
   Code,
   ExternalLink,
@@ -14,14 +18,17 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
+import type { BlockTextAlign } from '../../types/scripty';
 import { isSafeUrl, toggleTagAroundSelection } from '../../utils/richText';
 import { type RichSelectionInfo } from './RichInlineField';
 
 interface InlineBubbleMenuProps {
   selection: RichSelectionInfo;
   blockElement: HTMLElement | null;
+  textAlign?: BlockTextAlign;
   initialSubPanel?: 'none' | 'link';
   portalRef?: React.RefObject<HTMLDivElement | null>;
+  onChangeTextAlign?: (align: BlockTextAlign) => void;
   onCommitHtml: () => void;
   onRefreshSelection: () => void;
   onClose: () => void;
@@ -48,8 +55,10 @@ const INLINE_HIGHLIGHTS = [
 export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
   selection,
   blockElement,
+  textAlign = 'left',
   initialSubPanel = 'none',
   portalRef,
+  onChangeTextAlign,
   onCommitHtml,
   onRefreshSelection,
   onClose,
@@ -198,7 +207,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
   };
 
   // Compute auto-flipping viewport coordinates
-  const estWidth = 490;
+  const estWidth = onChangeTextAlign ? 635 : 490;
   const estHeight = subPanel === 'none' ? 54 : 124;
   const pad = 12;
   let left = selection.rect.left + selection.rect.width / 2 - estWidth / 2;
@@ -369,6 +378,40 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
         >
           <RemoveFormatting className="w-4 h-4" />
         </button>
+
+        {onChangeTextAlign && (
+          <>
+            <span className="w-px h-5 bg-[#800020]/[0.12] mx-0.5" />
+            {(
+              [
+                { id: 'left', label: 'Align Left', Icon: AlignLeft },
+                { id: 'center', label: 'Align Center', Icon: AlignCenter },
+                { id: 'right', label: 'Align Right', Icon: AlignRight },
+                { id: 'justify', label: 'Justify', Icon: AlignJustify },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = (textAlign || 'left') === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onChangeTextAlign(id)}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={active}
+                  className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
+                    active
+                      ? 'bg-[#800020] text-white'
+                      : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </button>
+              );
+            })}
+          </>
+        )}
 
         <span className="w-px h-5 bg-[#800020]/[0.12] mx-0.5" />
 

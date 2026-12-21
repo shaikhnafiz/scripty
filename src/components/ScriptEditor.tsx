@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -59,6 +63,7 @@ import { generateAndDownloadPdf } from '../services/export/pdfExport';
 import { buildDualFontStack } from '../services/fonts/fontLoader';
 import { storageService } from '../services/storage/StorageService';
 import type {
+  BlockTextAlign,
   BlockType,
   BodyFontSizePreset,
   CardDisplayMode,
@@ -1126,7 +1131,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       }
     }
 
-    if (e.key === 'Enter' && e.shiftKey) {
+    if (e.key === 'Enter' && e.altKey) {
       e.preventDefault();
       insertBlankSectionAfter(index);
       return;
@@ -1135,6 +1140,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
+      !e.altKey &&
       (block.type === 'bullet-list' ||
         block.type === 'numbered-list' ||
         block.type === 'todo')
@@ -1151,6 +1157,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     if (
       e.key === 'Enter' &&
       !e.shiftKey &&
+      !e.altKey &&
       (block.type.startsWith('heading') || block.type === 'paragraph')
     ) {
       e.preventDefault();
@@ -1313,6 +1320,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   ) => {
     updateDoc(
       doc.blocks.map((b) => (b.id === blockId ? { ...b, ...patch } : b))
+    );
+  };
+
+  const updateBlockAlign = (blockId: string, textAlign: BlockTextAlign) => {
+    updateDoc(
+      doc.blocks.map((b) =>
+        b.id === blockId ? { ...b, textAlign: textAlign === 'left' ? undefined : textAlign } : b
+      ),
+      undefined,
+      { immediateHistory: true }
     );
   };
 
@@ -2753,6 +2770,46 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           </button>
                         </div>
 
+                        {block.type !== 'divider' &&
+                          block.type !== 'image' &&
+                          block.type !== 'audio' &&
+                          block.type !== 'video' &&
+                          block.type !== 'table' &&
+                          block.type !== 'code' && (
+                            <>
+                              <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
+                              <div className="flex items-center gap-1" role="group" aria-label="Text alignment">
+                                {(
+                                  [
+                                    { id: 'left', label: 'Align Left', Icon: AlignLeft },
+                                    { id: 'center', label: 'Align Center', Icon: AlignCenter },
+                                    { id: 'right', label: 'Align Right', Icon: AlignRight },
+                                    { id: 'justify', label: 'Justify', Icon: AlignJustify },
+                                  ] as const
+                                ).map(({ id, label, Icon }) => {
+                                  const active = (block.textAlign || 'left') === id;
+                                  return (
+                                    <button
+                                      key={id}
+                                      type="button"
+                                      title={label}
+                                      aria-label={label}
+                                      aria-pressed={active}
+                                      onClick={() => updateBlockAlign(block.id, id)}
+                                      className={`w-7 h-7 sq-xs flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                        active
+                                          ? 'bg-[#800020] text-white shadow-xs'
+                                          : 'text-[#5A4D41] hover:text-[#800020] hover:bg-[#F3E6D5]/80'
+                                      }`}
+                                    >
+                                      <Icon className="w-4 h-4" />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          )}
+
                         <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
 
                         <button
@@ -2836,9 +2893,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       autoFocus={isFocused}
                       content={block.content}
                       htmlContent={block.htmlContent}
+                      textAlign={block.textAlign}
                       onChangeRich={(val, html) =>
                         handleBlockTextChange(block.id, val.replace(/\r?\n/g, ' '), html)
                       }
+                      onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                       onSelectionActive={setSelectionInfo}
                       onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -2881,7 +2940,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         autoFocus={isFocused}
                         content={block.content}
                         htmlContent={block.htmlContent}
+                        textAlign={block.textAlign}
                         onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
                         onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -2915,7 +2976,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         autoFocus={isFocused}
                         content={block.content}
                         htmlContent={block.htmlContent}
+                        textAlign={block.textAlign}
                         onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
                         onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -2966,7 +3029,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         autoFocus={isFocused}
                         content={block.content}
                         htmlContent={block.htmlContent}
+                        textAlign={block.textAlign}
                         onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
                         onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -3027,7 +3092,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             )
                           }
                           onKeyDown={(e) => {
-                            if (e.key === 'Enter' && e.shiftKey) {
+                            if (e.key === 'Enter' && e.altKey) {
                               e.preventDefault();
                               insertBlankSectionAfter(index);
                             }
@@ -3046,9 +3111,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             blockId={block.id}
                             content={block.content}
                             htmlContent={block.htmlContent}
+                            textAlign={block.textAlign}
                             onChangeRich={(val, html) =>
                               handleBlockTextChange(block.id, val, html)
                             }
+                            onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                             onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                             onSelectionActive={setSelectionInfo}
                             onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -3117,9 +3184,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           autoFocus={isFocused}
                           content={block.content}
                           htmlContent={block.htmlContent}
+                          textAlign={block.textAlign}
                           onChangeRich={(val, html) =>
                             handleBlockTextChange(block.id, val, html)
                           }
+                          onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                           onSelectionActive={setSelectionInfo}
                           onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -3228,7 +3297,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         autoFocus={isFocused}
                         content={block.content}
                         htmlContent={block.htmlContent}
+                        textAlign={block.textAlign}
                         onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
                         onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -3464,7 +3535,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       autoFocus={isFocused && index > 0}
                       content={block.content}
                       htmlContent={block.htmlContent}
+                      textAlign={block.textAlign}
                       onChangeRich={(val, html) => handleBlockTextChange(block.id, val, html)}
+                      onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                       onSelectionActive={setSelectionInfo}
                       onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
@@ -3473,7 +3546,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       placeholder={
                         block.content === '' &&
                         (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
-                          ? 'Type / to add a block  ·  Press Shift + Enter to insert a new section below'
+                          ? 'Type / to add a block  ·  Press Alt + Enter to insert a new section below'
                           : ''
                       }
                       placeholderClassName={
@@ -3884,8 +3957,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           key={`${selectionInfo.blockId}:${selectionInfo.href || ''}:${bubbleLinkTrigger}`}
           selection={selectionInfo}
           blockElement={selectionInfo.blockElement}
+          textAlign={doc.blocks.find((b) => b.id === selectionInfo.blockId)?.textAlign}
           initialSubPanel={bubbleLinkTrigger > 0 ? 'link' : 'none'}
           portalRef={bubblePortalRef}
+          onChangeTextAlign={(align) => updateBlockAlign(selectionInfo.blockId, align)}
           onCommitHtml={() => {
             richFieldRefs.current.get(selectionInfo.blockId)?.syncNow();
           }}

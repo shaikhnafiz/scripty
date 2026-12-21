@@ -164,6 +164,7 @@ export async function generateAndDownloadPdf(
       ? `background-color:${block.highlightColor};padding:10px 14px;border-radius:10px;`
       : '';
     const colorStyle = block.textColor ? `color:${block.textColor};` : 'color:#1d1d1f;';
+    const alignStyle = block.textAlign ? `text-align:${block.textAlign};` : '';
     const inlineHtml = getBlockHtml(block.content, block.htmlContent);
 
     if (block.type === 'divider') {
@@ -257,7 +258,7 @@ export async function generateAndDownloadPdf(
       parts.push(
         `<div class="pdf-inline" style="font-size:${
           sizeMap[block.type] || '17px'
-        };font-weight:700;margin:16px 0 8px;${colorStyle}${bgStyle}">${inlineHtml}</div>`
+        };font-weight:700;margin:16px 0 8px;${colorStyle}${bgStyle}${alignStyle}">${inlineHtml}</div>`
       );
       continue;
     }
@@ -270,7 +271,7 @@ export async function generateAndDownloadPdf(
           <div style="font-size:14.5px;font-weight:700;color:#800020;margin-bottom:4px;">${escapeHtml(
             block.label || 'Section'
           )}</div>
-          <div class="pdf-inline" style="font-size:15px;white-space:pre-wrap;${colorStyle}">${inlineHtml}</div>
+          <div class="pdf-inline" style="font-size:15px;white-space:pre-wrap;${colorStyle}${alignStyle}">${inlineHtml}</div>
         </div>`
       );
       continue;
@@ -284,7 +285,7 @@ export async function generateAndDownloadPdf(
           <span style="font-size:17px;line-height:1.4;">${escapeHtml(
             block.calloutIcon || '💡'
           )}</span>
-          <div class="pdf-inline" style="font-size:15px;flex:1;white-space:pre-wrap;${colorStyle}">${inlineHtml}</div>
+          <div class="pdf-inline" style="font-size:15px;flex:1;white-space:pre-wrap;${colorStyle}${alignStyle}">${inlineHtml}</div>
         </div>`
       );
       continue;
@@ -303,7 +304,7 @@ export async function generateAndDownloadPdf(
 
     if (block.type === 'quote') {
       parts.push(
-        `<blockquote class="pdf-inline" style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #800020;font-style:italic;font-size:15px;color:#3a3a3c;${bgStyle}">${inlineHtml}</blockquote>`
+        `<blockquote class="pdf-inline" style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #800020;font-style:italic;font-size:15px;color:#3a3a3c;${bgStyle}${alignStyle}">${inlineHtml}</blockquote>`
       );
       continue;
     }
@@ -314,14 +315,14 @@ export async function generateAndDownloadPdf(
         : `<span style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid #8e8a84;flex-shrink:0;margin-top:3px;"></span>`;
       const doneStyle = block.checked ? 'text-decoration:line-through;opacity:0.55;' : '';
       parts.push(
-        `<div style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="white-space:pre-wrap;${doneStyle}">${inlineHtml}</span></div>`
+        `<div style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="flex:1;white-space:pre-wrap;${doneStyle}${alignStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
 
     if (block.type === 'bullet-list') {
       parts.push(
-        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="white-space:pre-wrap;">${inlineHtml}</span></div>`
+        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
@@ -334,7 +335,7 @@ export async function generateAndDownloadPdf(
         else break;
       }
       parts.push(
-        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${itemOrder}.</strong><span class="pdf-inline" style="white-space:pre-wrap;">${inlineHtml}</span></div>`
+        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${itemOrder}.</strong><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
@@ -377,7 +378,7 @@ export async function generateAndDownloadPdf(
     }
 
     parts.push(
-      `<p class="pdf-inline" style="margin:8px 0;font-size:15px;white-space:pre-wrap;${colorStyle}${bgStyle}">${inlineHtml}</p>`
+      `<p class="pdf-inline" style="margin:8px 0;font-size:15px;white-space:pre-wrap;${colorStyle}${bgStyle}${alignStyle}">${inlineHtml}</p>`
     );
   }
 

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import type { BlockTextAlign } from '../../types/scripty';
 import {
+  extractTextAlignFromHtml,
   findAncestorTag,
   getBlockHtml,
   htmlToPlainText,
@@ -36,6 +38,7 @@ interface RichInlineFieldProps {
   blockId: string;
   content: string;
   htmlContent?: string;
+  textAlign?: BlockTextAlign;
   singleLine?: boolean;
   autoFocus?: boolean;
   placeholder?: string;
@@ -44,6 +47,7 @@ interface RichInlineFieldProps {
   style?: React.CSSProperties;
   ariaLabel?: string;
   onChangeRich: (nextContent: string, nextHtml: string) => void;
+  onDetectPasteAlign?: (align: BlockTextAlign) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   onFocus?: () => void;
   onSelectionActive?: (info: RichSelectionInfo | null) => void;
@@ -74,7 +78,7 @@ function getCaretCharacterOffsetWithin(element: HTMLElement): number {
   const preRange = range.cloneRange();
   preRange.selectNodeContents(element);
   preRange.setEnd(range.startContainer, range.startOffset);
-  return preRange.toString().length;
+  return getTextLengthInNode(preRange.cloneContents());
 }
 
 function setCaretCharacterOffsetWithin(element: HTMLElement, targetOffset: number): void {
@@ -91,26 +95,42 @@ function setCaretCharacterOffsetWithin(element: HTMLElement, targetOffset: numbe
   }
 
   let remaining = targetOffset;
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
   let node: Node | null;
-  let lastText: Text | null = null;
+  let lastLeaf: Node | null = null;
 
   while ((node = walker.nextNode())) {
-    const t = node as Text;
-    lastText = t;
-    const len = (t.nodeValue || '').length;
-    if (remaining <= len) {
-      range.setStart(t, remaining);
-      range.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const t = node as Text;
+      lastLeaf = t;
+      const len = (t.nodeValue || '').length;
+      if (remaining <= len) {
+        range.setStart(t, remaining);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+      remaining -= len;
+    } else if ((node as HTMLElement).tagName === 'BR') {
+      lastLeaf = node;
+      if (remaining <= 1) {
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+      remaining -= 1;
     }
-    remaining -= len;
   }
 
-  if (lastText) {
-    range.setStart(lastText, (lastText.nodeValue || '').length);
+  if (lastLeaf) {
+    if (lastLeaf.nodeType === Node.TEXT_NODE) {
+      range.setStart(lastLeaf, (lastLeaf.nodeValue || '').length);
+    } else {
+      range.setStartAfter(lastLeaf);
+    }
   } else {
     range.selectNodeContents(element);
   }
@@ -125,6 +145,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       blockId,
       content,
       htmlContent,
+      textAlign,
       singleLine = false,
       autoFocus = false,
       placeholder = '',
@@ -133,6 +154,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       style,
       ariaLabel,
       onChangeRich,
+      onDetectPasteAlign,
       onKeyDown,
       onFocus,
       onSelectionActive,
@@ -319,11 +341,57 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         }
       }
 
-      if (singleLine && e.key === 'Enter' && !e.shiftKey) {
+      // Shift + Enter inserts a soft inline line break (<br>) inside the same block
+      if (e.key === 'Enter' && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        if (singleLine) return;
+
+        const inserted = document.execCommand('insertLineBreak');
+        if (!inserted) {
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            const br = document.createElement('br');
+            range.insertNode(br);
+            range.setStartAfter(br);
+            range.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+        emitNormalizedChange();
+        onSelectionActive?.(null);
+        return;
+      }
+
+      if (singleLine && e.key === 'Enter' && !e.shiftKey && !e.altKey) {
         // Parent block handler manages block creation on Enter
       }
 
       onKeyDown?.(e);
+    };
+
+    const handleCopy = (e: React.ClipboardEvent<HTMLDivElement>) => {
+      const el = elRef.current;
+      const sel = window.getSelection();
+      if (!el || !sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+      const range = sel.getRangeAt(0);
+      if (!el.contains(range.commonAncestorContainer)) return;
+
+      const wrapper = document.createElement('div');
+      wrapper.appendChild(range.cloneContents());
+      const cleanedHtml = sanitizeInlineHtml(wrapper.innerHTML);
+      const plainText = htmlToPlainText(cleanedHtml) || sel.toString();
+      const effectiveAlign = textAlign || 'left';
+      const alignedHtml =
+        effectiveAlign !== 'left'
+          ? `<div data-scripty-align="${effectiveAlign}" style="text-align:${effectiveAlign}">${cleanedHtml}</div>`
+          : cleanedHtml;
+
+      e.preventDefault();
+      e.clipboardData.setData('text/html', alignedHtml);
+      e.clipboardData.setData('text/plain', plainText);
     };
 
     const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
@@ -331,9 +399,15 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       const textData = e.clipboardData.getData('text/plain');
       if (htmlData && htmlData.trim()) {
         e.preventDefault();
-        const cleaned = sanitizeInlineHtml(htmlData);
+        const pastedAlign = extractTextAlignFromHtml(htmlData);
+        const cleaned = singleLine
+          ? sanitizeInlineHtml(htmlData).replace(/<br\s*\/?>/gi, ' ')
+          : sanitizeInlineHtml(htmlData);
         document.execCommand('insertHTML', false, cleaned);
         emitNormalizedChange();
+        if (pastedAlign && (content.trim() === '' || pastedAlign !== 'left')) {
+          onDetectPasteAlign?.(pastedAlign);
+        }
       } else if (textData) {
         e.preventDefault();
         const cleaned = singleLine
@@ -358,7 +432,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
     };
 
     return (
-      <div className="relative w-full">
+      <div className="relative flex-1 min-w-0 w-full">
         {content === '' && placeholder && (
           <div
             aria-hidden="true"
@@ -366,6 +440,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
               fontFamily: 'inherit',
               fontSize: style?.fontSize,
               lineHeight: style?.lineHeight,
+              textAlign: textAlign || style?.textAlign,
             }}
             className={`pointer-events-none select-none absolute inset-x-0 top-0 whitespace-normal ${placeholderClassName}`}
           >
@@ -403,8 +478,9 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
             emitNormalizedChange();
           }}
           onKeyDown={handleKeyDownInternal}
+          onCopy={handleCopy}
           onPaste={handlePaste}
-          style={{ fontFamily: 'inherit', ...style }}
+          style={{ fontFamily: 'inherit', ...style, textAlign: textAlign || style?.textAlign }}
           className={`rich-inline-content w-full bg-transparent outline-none pb-0.5 ${className}`}
         />
       </div>

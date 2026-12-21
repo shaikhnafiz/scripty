@@ -223,6 +223,7 @@ function measureViaHiddenMirror(
   mirror.style.letterSpacing = cs.letterSpacing;
   mirror.style.wordSpacing = cs.wordSpacing;
   mirror.style.textTransform = cs.textTransform;
+  mirror.style.textAlign = cs.textAlign;
 
   mirror.textContent = offsetText;
   const probe = document.createElement('span');

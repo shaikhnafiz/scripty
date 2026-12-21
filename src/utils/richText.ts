@@ -178,8 +178,8 @@ export function sanitizeInlineHtml(html: string): string {
     if (clean) out.appendChild(clean);
   }
 
-  // Strip trailing single <br> inserted by browser contentEditable
-  while (
+  // Strip at most one trailing phantom <br> inserted by browser contentEditable at block end
+  if (
     out.lastChild &&
     out.lastChild.nodeType === Node.ELEMENT_NODE &&
     (out.lastChild as HTMLElement).tagName === 'BR'
@@ -188,6 +188,30 @@ export function sanitizeInlineHtml(html: string): string {
   }
 
   return out.innerHTML;
+}
+
+export function extractTextAlignFromHtml(
+  html: string
+): 'left' | 'center' | 'right' | 'justify' | undefined {
+  if (!html || typeof document === 'undefined') return undefined;
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = html;
+  const valid = new Set(['left', 'center', 'right', 'justify']);
+
+  const explicit = wrapper.querySelector<HTMLElement>('[data-scripty-align]');
+  const explicitVal = explicit?.getAttribute('data-scripty-align')?.toLowerCase();
+  if (explicitVal && valid.has(explicitVal)) {
+    return explicitVal as 'left' | 'center' | 'right' | 'justify';
+  }
+
+  const styled = wrapper.querySelector<HTMLElement>('[style*="text-align"], [align]');
+  if (styled) {
+    const styleVal = (styled.style.textAlign || styled.getAttribute('align') || '').toLowerCase();
+    if (valid.has(styleVal)) {
+      return styleVal as 'left' | 'center' | 'right' | 'justify';
+    }
+  }
+  return undefined;
 }
 
 export function getBlockHtml(content: string, htmlContent?: string): string {
