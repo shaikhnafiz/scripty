@@ -95,54 +95,22 @@ function renderCellBadge(
     const prog = normalizeProgressRatingValue(val, 10);
     if (!prog) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
     const ringColor = col.ringColor || col.accentColor;
-    const chipPreset = col.chipColor ? resolveOptionColor(col.chipColor, 'blue') : null;
     if (isCard) {
       return (
-        <span
-          className="inline-flex items-center justify-center px-2 py-1 sq-sm border"
-          style={
-            chipPreset
-              ? {
-                  backgroundColor: chipPreset.bg,
-                  borderColor: `${chipPreset.dot}38`,
-                  color: chipPreset.text,
-                }
-              : {
-                  backgroundColor: 'rgba(0, 0, 0, 0.04)',
-                  borderColor: 'rgba(0, 0, 0, 0.06)',
-                  color: '#1D1D1F',
-                }
-          }
-        >
+        <span className="inline-flex items-center justify-center align-middle">
           <ProgressRing
             value={prog.value}
             max={prog.max}
             size={32}
             color={ringColor}
-            textColor={chipPreset ? chipPreset.text : '#1D1D1F'}
             showValue
           />
         </span>
       );
     }
     return (
-      <span
-        className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs border text-[13.5px] font-medium tabular-nums"
-        style={
-          chipPreset
-            ? {
-                backgroundColor: chipPreset.bg,
-                borderColor: `${chipPreset.dot}38`,
-                color: chipPreset.text,
-              }
-            : {
-                backgroundColor: 'rgba(0, 0, 0, 0.045)',
-                borderColor: 'transparent',
-                color: '#3A3A3C',
-              }
-        }
-      >
-        <ProgressRing value={prog.value} max={prog.max} size={15} color={ringColor} />
+      <span className="inline-flex items-center gap-1.5 text-[13.5px] font-medium tabular-nums text-[#3A3A3C]">
+        <ProgressRing value={prog.value} max={prog.max} size={16} color={ringColor} />
         <span>
           {prog.value}/{prog.max}
         </span>

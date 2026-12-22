@@ -534,10 +534,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       iconName: newPropIcon,
       options: parsedOptions,
       optionColors,
-      chipColor:
-        newPropType === 'progress' || newPropType === 'rating'
-          ? newPropChipColor
-          : undefined,
+      chipColor: newPropType === 'rating' ? newPropChipColor : undefined,
       ringColor: newPropType === 'progress' ? newPropRingColor : undefined,
       starColor: newPropType === 'rating' ? newPropStarColor : undefined,
       width: 150,
@@ -1260,31 +1257,49 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
               ))}
             </div>
 
-            {(newPropType === 'progress' || newPropType === 'rating') && (
+            {newPropType === 'progress' && (
               <div className="space-y-2.5">
-                {newPropType === 'progress' && (
-                  <div className="flex items-center justify-between gap-2 px-1">
-                    <span className={`text-[13.5px] font-medium ${labelTextClass}`}>
-                      Target / Max value
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={newPropMaxRaw}
-                      onChange={(e) => {
-                        if (/^\d*\.?\d*$/.test(e.target.value)) {
-                          setNewPropMaxRaw(e.target.value);
-                        }
-                      }}
-                      className={`w-24 px-3 py-1.5 sq-sm border text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
-                        darkMode
-                          ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
-                          : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
-                      }`}
-                    />
-                  </div>
-                )}
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className={`text-[13.5px] font-medium ${labelTextClass}`}>
+                    Target / Max value
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={newPropMaxRaw}
+                    onChange={(e) => {
+                      if (/^\d*\.?\d*$/.test(e.target.value)) {
+                        setNewPropMaxRaw(e.target.value);
+                      }
+                    }}
+                    className={`w-24 px-3 py-1.5 sq-sm border text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                      darkMode
+                        ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
+                        : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
+                    }`}
+                  />
+                </div>
 
+                <ColorSwatchStrip
+                  label="Ring Color"
+                  value={newPropRingColor}
+                  defaultSwatchColor="#800020"
+                  defaultTooltip="Default burgundy"
+                  darkMode={darkMode}
+                  onChange={setNewPropRingColor}
+                  onOpenCustom={(anchor, currentHex) =>
+                    setCustomColorModal({
+                      kind: 'new-prop-ring',
+                      currentHex,
+                      anchor,
+                    })
+                  }
+                />
+              </div>
+            )}
+
+            {newPropType === 'rating' && (
+              <div className="space-y-2.5">
                 <ColorSwatchStrip
                   label="Chip Body Color"
                   value={newPropChipColor}
@@ -1301,39 +1316,21 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   }
                 />
 
-                {newPropType === 'progress' ? (
-                  <ColorSwatchStrip
-                    label="Ring Stroke Color"
-                    value={newPropRingColor}
-                    defaultSwatchColor="#800020"
-                    defaultTooltip="Default burgundy"
-                    darkMode={darkMode}
-                    onChange={setNewPropRingColor}
-                    onOpenCustom={(anchor, currentHex) =>
-                      setCustomColorModal({
-                        kind: 'new-prop-ring',
-                        currentHex,
-                        anchor,
-                      })
-                    }
-                  />
-                ) : (
-                  <ColorSwatchStrip
-                    label="Star Icon Color"
-                    value={newPropStarColor}
-                    defaultSwatchColor="#FACC15"
-                    defaultTooltip="Default yellow"
-                    darkMode={darkMode}
-                    onChange={setNewPropStarColor}
-                    onOpenCustom={(anchor, currentHex) =>
-                      setCustomColorModal({
-                        kind: 'new-prop-star',
-                        currentHex,
-                        anchor,
-                      })
-                    }
-                  />
-                )}
+                <ColorSwatchStrip
+                  label="Star Icon Color"
+                  value={newPropStarColor}
+                  defaultSwatchColor="#FACC15"
+                  defaultTooltip="Default yellow"
+                  darkMode={darkMode}
+                  onChange={setNewPropStarColor}
+                  onOpenCustom={(anchor, currentHex) =>
+                    setCustomColorModal({
+                      kind: 'new-prop-star',
+                      currentHex,
+                      anchor,
+                    })
+                  }
+                />
               </div>
             )}
 
@@ -1509,8 +1506,30 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 </div>
               </div>
 
-              {(activeColForProp.type === 'progress' ||
-                activeColForProp.type === 'rating') && (
+              {activeColForProp.type === 'progress' && (
+                <ColorSwatchStrip
+                  label="Ring Color"
+                  value={activeColForProp.ringColor || activeColForProp.accentColor}
+                  defaultSwatchColor="#800020"
+                  defaultTooltip="Default burgundy"
+                  onChange={(nextColor) =>
+                    updateColumn(activeColForProp.id, {
+                      ringColor: nextColor,
+                      accentColor: undefined,
+                    })
+                  }
+                  onOpenCustom={(anchor, currentHex) =>
+                    setCustomColorModal({
+                      kind: 'column-ring',
+                      colId: activeColForProp.id,
+                      currentHex,
+                      anchor,
+                    })
+                  }
+                />
+              )}
+
+              {activeColForProp.type === 'rating' && (
                 <div className="space-y-2.5">
                   <ColorSwatchStrip
                     label="Chip Body Color"
@@ -1530,49 +1549,26 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     }
                   />
 
-                  {activeColForProp.type === 'progress' ? (
-                    <ColorSwatchStrip
-                      label="Ring Stroke Color"
-                      value={activeColForProp.ringColor || activeColForProp.accentColor}
-                      defaultSwatchColor="#800020"
-                      defaultTooltip="Default burgundy"
-                      onChange={(nextColor) =>
-                        updateColumn(activeColForProp.id, {
-                          ringColor: nextColor,
-                          accentColor: undefined,
-                        })
-                      }
-                      onOpenCustom={(anchor, currentHex) =>
-                        setCustomColorModal({
-                          kind: 'column-ring',
-                          colId: activeColForProp.id,
-                          currentHex,
-                          anchor,
-                        })
-                      }
-                    />
-                  ) : (
-                    <ColorSwatchStrip
-                      label="Star Icon Color"
-                      value={activeColForProp.starColor || activeColForProp.accentColor}
-                      defaultSwatchColor="#FACC15"
-                      defaultTooltip="Default yellow"
-                      onChange={(nextColor) =>
-                        updateColumn(activeColForProp.id, {
-                          starColor: nextColor,
-                          accentColor: undefined,
-                        })
-                      }
-                      onOpenCustom={(anchor, currentHex) =>
-                        setCustomColorModal({
-                          kind: 'column-star',
-                          colId: activeColForProp.id,
-                          currentHex,
-                          anchor,
-                        })
-                      }
-                    />
-                  )}
+                  <ColorSwatchStrip
+                    label="Star Icon Color"
+                    value={activeColForProp.starColor || activeColForProp.accentColor}
+                    defaultSwatchColor="#FACC15"
+                    defaultTooltip="Default yellow"
+                    onChange={(nextColor) =>
+                      updateColumn(activeColForProp.id, {
+                        starColor: nextColor,
+                        accentColor: undefined,
+                      })
+                    }
+                    onOpenCustom={(anchor, currentHex) =>
+                      setCustomColorModal({
+                        kind: 'column-star',
+                        colId: activeColForProp.id,
+                        currentHex,
+                        anchor,
+                      })
+                    }
+                  />
                 </div>
               )}
 
