@@ -545,12 +545,6 @@ export async function generateAndDownloadPdf(
     }
 
     const scale = 2;
-    const canvas = await html2canvas(container, {
-      scale,
-      useCORS: true,
-      backgroundColor: '#ffffff',
-    });
-
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'pt',
@@ -560,51 +554,72 @@ export async function generateAndDownloadPdf(
     const pageWidthPt = pdf.internal.pageSize.getWidth();
     const pageHeightPt = pdf.internal.pageSize.getHeight();
     const sliceCssHeight = usablePageHeightCss;
-    const sliceCanvasHeight = Math.round(sliceCssHeight * scale);
+    const totalCssHeight = Math.max(container.scrollHeight, container.getBoundingClientRect().height);
     const fullPageCanvasHeight = Math.round(pageHeightCss * scale);
     const topPadCanvas = Math.round(topMarginCss * scale);
 
-    let offsetCanvasY = 0;
+    // Chunk html2canvas captures into bounded 4-page bands so large scripts never exceed Chromium's max canvas height
+    const PAGES_PER_BATCH = 4;
+    const batchCssHeight = sliceCssHeight * PAGES_PER_BATCH;
+
+    let batchStartCss = 0;
     let pageIndex = 0;
 
-    while (offsetCanvasY < canvas.height - 4) {
-      const remaining = canvas.height - offsetCanvasY;
-      const drawHeight = Math.min(sliceCanvasHeight, remaining);
+    while (batchStartCss < totalCssHeight - 2) {
+      const remainingCss = totalCssHeight - batchStartCss;
+      const captureCssHeight = Math.min(batchCssHeight, remainingCss);
+      const canvas = await html2canvas(container, {
+        scale,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        y: batchStartCss,
+        height: captureCssHeight,
+        windowHeight: captureCssHeight,
+      });
 
-      const pageCanvas = document.createElement('canvas');
-      pageCanvas.width = canvas.width;
-      pageCanvas.height = fullPageCanvasHeight;
-      const ctx = pageCanvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-        ctx.drawImage(
-          canvas,
+      const sliceCanvasHeight = Math.round(sliceCssHeight * scale);
+      let offsetCanvasY = 0;
+      while (offsetCanvasY < canvas.height - 4) {
+        const remainingCanvas = canvas.height - offsetCanvasY;
+        const drawHeight = Math.min(sliceCanvasHeight, remainingCanvas);
+
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = fullPageCanvasHeight;
+        const ctx = pageCanvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+          ctx.drawImage(
+            canvas,
+            0,
+            offsetCanvasY,
+            canvas.width,
+            drawHeight,
+            0,
+            topPadCanvas,
+            canvas.width,
+            drawHeight
+          );
+        }
+
+        if (pageIndex > 0) {
+          pdf.addPage();
+        }
+        pdf.addImage(
+          pageCanvas.toDataURL('image/png'),
+          'PNG',
           0,
-          offsetCanvasY,
-          canvas.width,
-          drawHeight,
           0,
-          topPadCanvas,
-          canvas.width,
-          drawHeight
+          pageWidthPt,
+          pageHeightPt
         );
+
+        offsetCanvasY += sliceCanvasHeight;
+        pageIndex += 1;
       }
 
-      if (pageIndex > 0) {
-        pdf.addPage();
-      }
-      pdf.addImage(
-        pageCanvas.toDataURL('image/png'),
-        'PNG',
-        0,
-        0,
-        pageWidthPt,
-        pageHeightPt
-      );
-
-      offsetCanvasY += sliceCanvasHeight;
-      pageIndex += 1;
+      batchStartCss += captureCssHeight;
     }
 
     const fileName = `${

@@ -22,6 +22,56 @@ export interface AppUpdateStatus {
   canAutoDownload?: boolean;
 }
 
+export interface DesktopFolderStatus {
+  mode: 'electron-fs' | 'indexeddb' | 'fs-access' | 'tauri';
+  fsSupported: boolean;
+  mainFolderConnected: boolean;
+  mainFolderPath?: string;
+  mainFolderName?: string;
+  mainFolderUnavailable?: boolean;
+  missingMainFolderPath?: string | null;
+  backupFolderConnected: boolean;
+  backupFolderPath?: string | null;
+  backupFolderName?: string;
+  lastBackupAt?: string | null;
+  idbImported?: boolean;
+  lockConflict?: boolean;
+  downgradeLock?: {
+    detectedSchemaVersion: number;
+    writtenByAppVersion: string;
+    currentSchemaVersion: number;
+  } | null;
+}
+
+export interface DesktopReadResult<T> {
+  status: 'ok' | 'recovered' | 'corrupt' | 'missing' | 'unavailable';
+  data: T | null;
+  recoveredFrom?: string;
+  quarantinePath?: string | null;
+  error?: string;
+}
+
+export interface MainFolderInspection {
+  sameFolder: boolean;
+  hasExistingWorkspace: boolean;
+  targetPath?: string;
+  targetName?: string;
+  currentScriptCount?: number;
+  currentUpdatedAt?: string | null;
+  targetScriptCount?: number;
+  targetUpdatedAt?: string | null;
+  targetSchemaVersion?: number;
+}
+
+export interface WorkspaceSnapshotEntry {
+  name: string;
+  path: string;
+  label?: string;
+  createdAt?: string;
+  appVersion?: string;
+  schemaVersion?: number;
+}
+
 declare global {
   const __APP_VERSION__: string;
 
@@ -36,6 +86,53 @@ declare global {
       openExternal?: (url: string) => Promise<boolean>;
       setTitleBarTheme?: (isDark: boolean) => Promise<boolean>;
       onUpdateStatus?: (callback: (status: AppUpdateStatus) => void) => () => void;
+      onRequestFinalFlush?: (callback: () => void) => () => void;
+      notifyFinalFlushDone?: () => void;
+      storage?: {
+        init: () => Promise<DesktopFolderStatus>;
+        getStatus: () => Promise<DesktopFolderStatus>;
+        loadIndex: () => Promise<DesktopReadResult<unknown>>;
+        saveIndex: (index: unknown) => Promise<boolean>;
+        loadScript: (scriptId: string) => Promise<DesktopReadResult<unknown>>;
+        saveScript: (
+          doc: unknown,
+          docxBytes?: Uint8Array | null,
+          docxFileName?: string
+        ) => Promise<boolean>;
+        deleteScript: (scriptId: string, docxFileName?: string) => Promise<boolean>;
+        loadTemplates: () => Promise<DesktopReadResult<unknown>>;
+        saveTemplates: (templates: unknown) => Promise<boolean>;
+        saveMedia: (
+          mediaId: string,
+          bytes: Uint8Array,
+          relativePath: string
+        ) => Promise<boolean>;
+        loadMedia: (mediaId: string) => Promise<Uint8Array | null>;
+        deleteMedia: (mediaId: string) => Promise<boolean>;
+        saveThumb: (mediaId: string, bytes: Uint8Array) => Promise<boolean>;
+        saveFont: (fontId: string, bytes: Uint8Array, fileName: string) => Promise<boolean>;
+        loadFont: (fontId: string, fileName?: string) => Promise<Uint8Array | null>;
+        deleteFont: (fontId: string, fileName?: string) => Promise<boolean>;
+        runBackupNow: () => Promise<string | null>;
+        pickBackupFolder: () => Promise<DesktopFolderStatus | null>;
+        pickFolderDialog: (titleText?: string) => Promise<string | null>;
+        inspectMainFolder: (folderPath: string) => Promise<MainFolderInspection>;
+        switchMainFolder: (
+          folderPath: string,
+          strategy?: 'merge-newer' | 'use-target' | 'replace-target' | 'copy-if-empty'
+        ) => Promise<DesktopFolderStatus>;
+        useDefaultFallback: () => Promise<DesktopFolderStatus>;
+        importLegacyIdb: (bundle: unknown) => Promise<boolean>;
+        createSnapshot: (label: string) => Promise<string | null>;
+        listSnapshots: () => Promise<WorkspaceSnapshotEntry[]>;
+        restoreScriptFromSnapshot: (
+          scriptId: string,
+          snapshotName: string
+        ) => Promise<unknown>;
+        unlockDowngrade: () => Promise<DesktopFolderStatus>;
+        consumeNotices: () => Promise<string[]>;
+        drain: () => Promise<boolean>;
+      };
     };
     queryLocalFonts?: () => Promise<Array<{ family: string; fullName?: string; style?: string }>>;
   }

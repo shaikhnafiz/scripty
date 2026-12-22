@@ -141,33 +141,52 @@ function formatInfoValue(val: InfoCellValue | undefined): string {
   return formatPropertyValueText(val);
 }
 
+export interface PreloadedDocxMediaItem {
+  buffer: ArrayBuffer;
+  mimeType: string;
+  width: number;
+  height: number;
+}
+
 async function loadImageRunFromMedia(
   mediaId: string | undefined,
   maxWidth: number,
-  fixedHeight?: number
+  fixedHeight?: number,
+  preloadedMedia?: Record<string, PreloadedDocxMediaItem>
 ): Promise<ImageRun | null> {
   if (!mediaId) return null;
   try {
-    const blob = await storageService.getMediaBlob(mediaId);
-    if (!blob) return null;
-    const buffer = await blob.arrayBuffer();
-    const mime = blob.type.toLowerCase();
+    let buffer: ArrayBuffer;
+    let mime = '';
+    let natW = 800;
+    let natH = 450;
+
+    const preloaded = preloadedMedia?.[mediaId];
+    if (preloaded) {
+      buffer = preloaded.buffer;
+      mime = preloaded.mimeType.toLowerCase();
+      natW = preloaded.width || 800;
+      natH = preloaded.height || 450;
+    } else {
+      const blob = await storageService.getMediaBlob(mediaId);
+      if (!blob) return null;
+      buffer = await blob.arrayBuffer();
+      mime = blob.type.toLowerCase();
+      try {
+        const bitmap = await createImageBitmap(blob);
+        natW = bitmap.width || 800;
+        natH = bitmap.height || 450;
+        bitmap.close();
+      } catch {
+        // keep default aspect
+      }
+    }
+
     const imgType = mime.includes('png')
       ? 'png'
       : mime.includes('gif')
         ? 'gif'
         : 'jpg';
-
-    let natW = 800;
-    let natH = 450;
-    try {
-      const bitmap = await createImageBitmap(blob);
-      natW = bitmap.width || 800;
-      natH = bitmap.height || 450;
-      bitmap.close();
-    } catch {
-      // keep default aspect
-    }
 
     let width = maxWidth;
     let height = Math.round((natH / natW) * width);
@@ -244,7 +263,8 @@ export async function generateDocxBlob(
   doc: ScriptDocument,
   primaryFontName = 'Inter',
   defaultDisplayMode: CardDisplayMode = 'both',
-  banglaFontName = 'Noto Sans Bengali'
+  banglaFontName = 'Noto Sans Bengali',
+  preloadedMedia?: Record<string, PreloadedDocxMediaItem>
 ): Promise<Blob> {
   const { metadata, blocks } = doc;
   const fontSpec = buildDocxFontSpec(primaryFontName, banglaFontName);
@@ -254,8 +274,18 @@ export async function generateDocxBlob(
   // Embed Thumbnail & Poster at top of DOCX matching visual display mode
   if (displayMode !== 'hidden') {
     if (displayMode === 'both' && (metadata.thumbnailMediaId || metadata.posterMediaId)) {
-      const thumbRun = await loadImageRunFromMedia(metadata.thumbnailMediaId, 380, 210);
-      const posterRun = await loadImageRunFromMedia(metadata.posterMediaId, 160, 210);
+      const thumbRun = await loadImageRunFromMedia(
+        metadata.thumbnailMediaId,
+        380,
+        210,
+        preloadedMedia
+      );
+      const posterRun = await loadImageRunFromMedia(
+        metadata.posterMediaId,
+        160,
+        210,
+        preloadedMedia
+      );
 
       if (thumbRun && posterRun) {
         const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -299,12 +329,22 @@ export async function generateDocxBlob(
         );
       }
     } else if (displayMode === 'thumbnail' && metadata.thumbnailMediaId) {
-      const run = await loadImageRunFromMedia(metadata.thumbnailMediaId, 560);
+      const run = await loadImageRunFromMedia(
+        metadata.thumbnailMediaId,
+        560,
+        undefined,
+        preloadedMedia
+      );
       if (run) {
         children.push(new Paragraph({ spacing: { after: 160 }, children: [run] }));
       }
     } else if (displayMode === 'poster' && metadata.posterMediaId) {
-      const run = await loadImageRunFromMedia(metadata.posterMediaId, 260);
+      const run = await loadImageRunFromMedia(
+        metadata.posterMediaId,
+        260,
+        undefined,
+        preloadedMedia
+      );
       if (run) {
         children.push(
           new Paragraph({
@@ -751,7 +791,12 @@ export async function generateDocxBlob(
     }
 
     if (block.type === 'image') {
-      const imgRun = await loadImageRunFromMedia(block.imageId, 520);
+      const imgRun = await loadImageRunFromMedia(
+        block.imageId,
+        520,
+        undefined,
+        preloadedMedia
+      );
       if (imgRun) {
         children.push(
           new Paragraph({

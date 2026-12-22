@@ -15,7 +15,7 @@ import {
   SEED_SCRIPTS,
   SEED_TEMPLATES,
 } from './data/seedData';
-import { generateDocxBlob } from './services/export/docxExport';
+import { generateDocxBlobInBackground } from './services/export/docxWorkerClient';
 import {
   applyDualFontCSS,
   getSystemFontFamilies,
@@ -25,6 +25,7 @@ import {
 import { parseDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
+import type { MainFolderInspection, WorkspaceSnapshotEntry } from './vite-env';
 import type {
   AppSettings,
   BodyFontSizePreset,
@@ -32,6 +33,7 @@ import type {
   CustomFont,
   DashboardSectionId,
   DashboardWidget,
+  InfoTableData,
   NavView,
   ScriptBlock,
   ScriptDocument,
@@ -49,11 +51,13 @@ import {
   clampRetentionDays,
   computePurgeTimestamp,
   findOrphanedMediaIdsForPurgedScripts,
+  findOrphanedSpaceMediaIds,
   isScriptArchived,
   isScriptExpired,
 } from './utils/archive';
 import { resolveBodyTypographyPreset } from './utils/bodyTypography';
 import {
+  collectScriptMediaRefs,
   computeScriptMetrics,
   createId,
   ensureTrailingParagraph,
@@ -173,10 +177,24 @@ export function App() {
   const [folderStatus, setFolderStatus] = useState<FolderConnectionStatus>(
     storageService.getStatus()
   );
+  const [corruptRecovery, setCorruptRecovery] = useState<{
+    scriptId: string;
+    title: string;
+    status: 'corrupt' | 'missing';
+    error?: string;
+    quarantinePath?: string | null;
+    snapshots: WorkspaceSnapshotEntry[];
+  } | null>(null);
+  const [pendingFolderConflict, setPendingFolderConflict] = useState<MainFolderInspection | null>(
+    null
+  );
+  const [switchingFolder, setSwitchingFolder] = useState(false);
 
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveMaxWaitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const indexPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const docxSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDocxArgsRef = useRef<{ doc: ScriptDocument; index: WorkspaceIndex } | null>(null);
   const pendingDocRef = useRef<ScriptDocument | null>(null);
   const pendingIndexRef = useRef<WorkspaceIndex | null>(null);
   const saveInFlightRef = useRef<Promise<void> | null>(null);
@@ -209,11 +227,19 @@ export function App() {
       );
 
       const remainingScripts = currentIndex.scripts.filter((s) => !targetSet.has(s.id));
+      const legacyRemainingDocs = (
+        await Promise.all(
+          remainingScripts
+            .filter((s) => !Array.isArray(s.mediaRefs))
+            .map((s) => storageService.loadScript(s.id))
+        )
+      ).filter((d): d is ScriptDocument => d !== null);
       const orphanedMediaIds = findOrphanedMediaIdsForPurgedScripts(
         purgedDocs,
         remainingScripts,
         currentIndex.spaces,
-        templatesRef.current
+        templatesRef.current,
+        legacyRemainingDocs
       );
 
       for (const mediaId of orphanedMediaIds) {
@@ -266,9 +292,19 @@ export function App() {
       await storageService.init();
       let loadedIndex = await storageService.loadIndex();
       let loadedTemplates = await storageService.loadTemplates();
+      const initialFolderStatus = storageService.getStatus();
 
-      // Seed fresh workspace or upgrade v1 prototype schema cleanly
-      if (!loadedIndex || (loadedIndex.version ?? 1) < 2) {
+      if (initialFolderStatus.mainFolderUnavailable) {
+        storageService.setOnRecoveryNotice((message) => setRecoveryNotice(message));
+        if (mounted) {
+          setFolderStatus(initialFolderStatus);
+          setLoading(false);
+        }
+        return;
+      }
+
+      // Seed fresh workspace only when genuinely absent (never overwrite corrupt/downgrade-locked workspaces)
+      if (!loadedIndex && !initialFolderStatus.downgradeLock) {
         loadedIndex = createSeedIndex();
         await storageService.saveIndex(loadedIndex);
         for (const seedDoc of SEED_SCRIPTS) {
@@ -276,11 +312,19 @@ export function App() {
         }
         loadedTemplates = SEED_TEMPLATES;
         await storageService.saveTemplates(loadedTemplates);
+      } else if (loadedIndex && (loadedIndex.version ?? 1) < 2) {
+        loadedIndex = { ...loadedIndex, version: 2 };
+      }
+
+      if (!loadedIndex) {
+        loadedIndex = createSeedIndex();
       }
 
       if (!loadedTemplates) {
         loadedTemplates = SEED_TEMPLATES;
-        await storageService.saveTemplates(loadedTemplates);
+        if (!initialFolderStatus.downgradeLock) {
+          await storageService.saveTemplates(loadedTemplates);
+        }
       }
 
       // Ensure settings defaults & migrate removed/legacy dashboard widgets cleanly
@@ -473,12 +517,14 @@ export function App() {
   };
 
   const handleEditSpaceFromSidebar = async (spaceId: string, payload: CreateSpacePayload) => {
-    if (!index) return;
-    const existing = index.spaces.find((sp) => sp.id === spaceId);
+    const initialIndex = indexRef.current;
+    if (!initialIndex) return;
+    const existing = initialIndex.spaces.find((sp) => sp.id === spaceId);
     if (!existing) return;
 
     let nextDpMediaId = existing.dpMediaId;
     let nextImageDataUrl = existing.imageDataUrl;
+    let retiredDpMediaId: string | undefined;
 
     if (payload.iconType === 'image') {
       if (payload.imageBlob) {
@@ -489,24 +535,22 @@ export function App() {
           payload.imageBlob,
           `media/${newMediaId}.${ext}`
         );
-        if (existing.dpMediaId) {
-          void storageService.deleteMedia(existing.dpMediaId);
-        }
+        retiredDpMediaId = existing.dpMediaId;
         nextDpMediaId = newMediaId;
         nextImageDataUrl = payload.imageDataUrl;
       } else {
         nextImageDataUrl = payload.imageDataUrl ?? existing.imageDataUrl;
       }
     } else {
-      if (existing.dpMediaId) {
-        void storageService.deleteMedia(existing.dpMediaId);
-      }
+      retiredDpMediaId = existing.dpMediaId;
       nextDpMediaId = undefined;
       nextImageDataUrl = undefined;
     }
 
+    const latestIndex = indexRef.current ?? initialIndex;
+    const latestExisting = latestIndex.spaces.find((sp) => sp.id === spaceId) || existing;
     const updatedSpace: Space = {
-      ...existing,
+      ...latestExisting,
       name: payload.name,
       icon: payload.iconName,
       iconType: payload.iconType,
@@ -517,6 +561,20 @@ export function App() {
     };
 
     handleUpdateSpace(updatedSpace);
+
+    if (retiredDpMediaId && retiredDpMediaId !== nextDpMediaId) {
+      const remainingSpaces = latestIndex.spaces.filter((sp) => sp.id !== spaceId);
+      const retiredDummySpace: Space = { ...latestExisting, coverMediaId: undefined, dpMediaId: retiredDpMediaId };
+      const orphaned = findOrphanedSpaceMediaIds(
+        retiredDummySpace,
+        [...remainingSpaces, updatedSpace],
+        latestIndex.scripts,
+        templatesRef.current
+      );
+      for (const mediaId of orphaned) {
+        void storageService.deleteMedia(mediaId);
+      }
+    }
   };
 
   const handleDeleteSpace = async (
@@ -581,18 +639,28 @@ export function App() {
       }
     }
 
-    // Clean up deleted space branding assets if not referenced elsewhere
-    if (targetSpace.coverMediaId) {
-      void storageService.deleteMedia(targetSpace.coverMediaId);
+    // Clean up deleted space branding assets only if not referenced elsewhere
+    const orphanedSpaceMedia = findOrphanedSpaceMediaIds(
+      targetSpace,
+      remainingSpaces,
+      nextScripts,
+      templatesRef.current
+    );
+    for (const mediaId of orphanedSpaceMedia) {
+      void storageService.deleteMedia(mediaId);
     }
-    if (targetSpace.dpMediaId) {
-      void storageService.deleteMedia(targetSpace.dpMediaId);
+
+    const latestAfterSaves = indexRef.current ?? currentIndex;
+    const nextMedia = { ...latestAfterSaves.media };
+    for (const mediaId of orphanedSpaceMedia) {
+      delete nextMedia[mediaId];
     }
 
     const nextIndex: WorkspaceIndex = {
-      ...currentIndex,
+      ...latestAfterSaves,
       spaces: remainingSpaces,
       scripts: nextScripts,
+      media: nextMedia,
       updatedAt: nowIso,
     };
     persistIndex(nextIndex);
@@ -617,45 +685,76 @@ export function App() {
     }
   };
 
+  const reloadWorkspaceFromStorage = useCallback(async () => {
+    const nextStatus = await storageService.refreshDesktopStatus();
+    setFolderStatus(nextStatus);
+    if (nextStatus.mainFolderUnavailable) return;
+
+    const loadedIndex = await storageService.loadIndex();
+    const loadedTemplates = (await storageService.loadTemplates()) || SEED_TEMPLATES;
+    if (loadedIndex) {
+      const mergedSettings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...loadedIndex.settings,
+      };
+      const normalized = { ...loadedIndex, settings: mergedSettings };
+      indexRef.current = normalized;
+      setIndex(normalized);
+      templatesRef.current = loadedTemplates;
+      setTemplates(loadedTemplates);
+      setActiveScript(null);
+      setActiveSpaceId(normalized.spaces[0]?.id ?? null);
+      await restoreCustomFonts(mergedSettings.customFonts);
+      applyDualFontCSS(mergedSettings.englishFont, mergedSettings.banglaFont);
+    }
+  }, []);
+
   const handleOpenScript = async (scriptId: string) => {
     await flushPendingSave();
-    let doc = await storageService.loadScript(scriptId);
-    if (!doc && index) {
-      const meta = index.scripts.find((s) => s.id === scriptId);
-      if (meta) {
-        doc = {
-          metadata: meta,
-          blocks: [{ id: createId('blk'), type: 'paragraph', content: '' }],
-        };
-      }
+    const res = await storageService.loadScriptStatus(scriptId);
+    if (!res.data) {
+      const meta = indexRef.current?.scripts.find((s) => s.id === scriptId);
+      const snapshots = await storageService.listSnapshots();
+      setCorruptRecovery({
+        scriptId,
+        title: meta?.title || 'Untitled Script',
+        status: res.status === 'corrupt' ? 'corrupt' : 'missing',
+        error: res.error,
+        quarantinePath: res.quarantinePath,
+        snapshots,
+      });
+      return;
     }
-    if (doc) {
-      const hadInlineInfo = doc.blocks.some((b) => b.type === 'infotable');
-      const migratedInfo = doc.metadata.infoTable ?? extractInfoTable(doc.blocks);
-      const strippedBlocks = hadInlineInfo
-        ? doc.blocks.filter((b) => b.type !== 'infotable')
-        : doc.blocks;
-      const normalizedBlocks = ensureTrailingParagraph(strippedBlocks);
-      const normalizedDoc: ScriptDocument = {
-        ...doc,
-        metadata: {
-          ...doc.metadata,
-          infoTable: migratedInfo,
-        },
-        blocks: normalizedBlocks,
-      };
-      if (hadInlineInfo || normalizedBlocks !== doc.blocks) {
-        void storageService.saveScript(
-          normalizedDoc,
-          undefined,
-          index?.settings.backupDebounceMs
-        );
-      }
-      setActiveScript(normalizedDoc);
-      setSaveStatus('saved');
-      setActiveSpaceId(normalizedDoc.metadata.spaceId);
-      setActiveView('editor');
+
+    const doc = res.data;
+    const hadInlineInfo = doc.blocks.some((b) => b.type === 'infotable');
+    const migratedInfo = doc.metadata.infoTable ?? extractInfoTable(doc.blocks);
+    const strippedBlocks = hadInlineInfo
+      ? doc.blocks.filter((b) => b.type !== 'infotable')
+      : doc.blocks;
+    const normalizedBlocks = ensureTrailingParagraph(strippedBlocks);
+    const normalizedDoc: ScriptDocument = {
+      ...doc,
+      metadata: {
+        ...doc.metadata,
+        infoTable: migratedInfo,
+      },
+      blocks: normalizedBlocks,
+    };
+    if (
+      (hadInlineInfo || normalizedBlocks !== doc.blocks) &&
+      !folderStatus.downgradeLock
+    ) {
+      void storageService.saveScript(
+        normalizedDoc,
+        undefined,
+        indexRef.current?.settings.backupDebounceMs
+      );
     }
+    setActiveScript(normalizedDoc);
+    setSaveStatus('saved');
+    setActiveSpaceId(normalizedDoc.metadata.spaceId);
+    setActiveView('editor');
   };
 
   const handleCreateScript = async (
@@ -663,13 +762,14 @@ export function App() {
     dateOverride?: string,
     templateId?: string
   ) => {
-    if (!index) return;
-    const spaceId = targetSpaceId || activeSpaceId || index.spaces[0]?.id;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
+    const spaceId = targetSpaceId || activeSpaceId || currentIndex.spaces[0]?.id;
     if (!spaceId) return;
 
     const now = new Date().toISOString();
     const chosenTemplate = templateId
-      ? templates.find((t) => t.id === templateId)
+      ? templatesRef.current.find((t) => t.id === templateId)
       : undefined;
 
     let initialBlocks: ScriptBlock[] = [
@@ -714,29 +814,34 @@ export function App() {
       ? resolveBodyTypographyPreset(chosenTemplate.paragraphFontSize).id
       : undefined;
 
+    const firstInlineImageId = extractFirstInlineImageId(initialBlocks);
+    const baseMeta: ScriptMetadata = {
+      id: createId('scr'),
+      spaceId,
+      title: '',
+      date: dateOverride || now.slice(0, 10),
+      infoTable,
+      firstInlineImageId,
+      appliedTemplateId: chosenTemplate?.id,
+      templateBodyFontSizePreset: presetId,
+      bodyFontSizePreset: presetId,
+      typography: chosenTemplate?.typography ? { ...chosenTemplate.typography } : undefined,
+      ...metrics,
+      createdAt: now,
+      updatedAt: now,
+      docxFileName: `untitled-script-${Date.now().toString().slice(-4)}.docx`,
+    };
+    baseMeta.mediaRefs = collectScriptMediaRefs(baseMeta, initialBlocks);
+
     const newDoc: ScriptDocument = {
-      metadata: {
-        id: createId('scr'),
-        spaceId,
-        title: '',
-        date: dateOverride || now.slice(0, 10),
-        infoTable,
-        firstInlineImageId: extractFirstInlineImageId(initialBlocks),
-        appliedTemplateId: chosenTemplate?.id,
-        templateBodyFontSizePreset: presetId,
-        bodyFontSizePreset: presetId,
-        typography: chosenTemplate?.typography ? { ...chosenTemplate.typography } : undefined,
-        ...metrics,
-        createdAt: now,
-        updatedAt: now,
-        docxFileName: `untitled-script-${Date.now().toString().slice(-4)}.docx`,
-      },
+      metadata: baseMeta,
       blocks: initialBlocks,
     };
 
+    const latestIndex = indexRef.current ?? currentIndex;
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      scripts: [newDoc.metadata, ...index.scripts],
+      ...latestIndex,
+      scripts: [newDoc.metadata, ...latestIndex.scripts],
       updatedAt: now,
     };
     persistIndex(nextIndex);
@@ -751,16 +856,22 @@ export function App() {
   };
 
   const handleImportDocx = async (file: File, targetSpaceId?: string) => {
-    if (!index) return;
-    const spaceId = targetSpaceId || activeSpaceId || index.spaces[0]?.id;
+    const initialIndex = indexRef.current;
+    if (!initialIndex) return;
+    const spaceId = targetSpaceId || activeSpaceId || initialIndex.spaces[0]?.id;
     if (!spaceId) return;
 
     await flushPendingSave();
     try {
       const importedDoc = await parseDocxFileToScript(file, spaceId);
+      importedDoc.metadata.mediaRefs = collectScriptMediaRefs(
+        importedDoc.metadata,
+        importedDoc.blocks
+      );
+      const latestIndex = indexRef.current ?? initialIndex;
       const nextIndex: WorkspaceIndex = {
-        ...index,
-        scripts: [importedDoc.metadata, ...index.scripts],
+        ...latestIndex,
+        scripts: [importedDoc.metadata, ...latestIndex.scripts],
         updatedAt: new Date().toISOString(),
       };
       persistIndex(nextIndex);
@@ -780,16 +891,21 @@ export function App() {
   };
 
   const handleArchiveScript = async (scriptId: string, retentionDays: number) => {
-    if (!index) return;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
     const nowIso = new Date().toISOString();
+    const defaultGlobalDays = clampRetentionDays(
+      currentIndex.settings.defaultArchiveRetentionDays ?? 30
+    );
     const days = clampRetentionDays(retentionDays);
     const purgeAt = computePurgeTimestamp(nowIso, days);
+    const retentionMode: 'default' | 'custom' = days === defaultGlobalDays ? 'default' : 'custom';
 
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      scripts: index.scripts.map((s) =>
+      ...currentIndex,
+      scripts: currentIndex.scripts.map((s) =>
         s.id === scriptId
-          ? { ...s, archivedAt: nowIso, purgeAt, retentionDays: days }
+          ? { ...s, archivedAt: nowIso, purgeAt, retentionDays: days, retentionMode }
           : s
       ),
       updatedAt: nowIso,
@@ -805,6 +921,7 @@ export function App() {
           archivedAt: nowIso,
           purgeAt,
           retentionDays: days,
+          retentionMode,
         },
       };
       await storageService.saveScript(
@@ -822,16 +939,17 @@ export function App() {
   };
 
   const handleRestoreScript = async (scriptId: string) => {
-    if (!index) return;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
     const nowIso = new Date().toISOString();
-    const fallbackSpaceId = index.spaces[0]?.id;
+    const fallbackSpaceId = currentIndex.spaces[0]?.id;
 
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      scripts: index.scripts.map((s) => {
+      ...currentIndex,
+      scripts: currentIndex.scripts.map((s) => {
         if (s.id !== scriptId) return s;
-        const { archivedAt: _a, purgeAt: _p, retentionDays: _r, ...rest } = s;
-        const hasSpace = index.spaces.some((sp) => sp.id === rest.spaceId);
+        const { archivedAt: _a, purgeAt: _p, retentionDays: _r, retentionMode: _rm, ...rest } = s;
+        const hasSpace = currentIndex.spaces.some((sp) => sp.id === rest.spaceId);
         return {
           ...rest,
           spaceId: hasSpace ? rest.spaceId : fallbackSpaceId || rest.spaceId,
@@ -844,8 +962,15 @@ export function App() {
 
     const doc = await storageService.loadScript(scriptId);
     if (doc) {
-      const { archivedAt: _a, purgeAt: _p, retentionDays: _r, ...restMeta } = doc.metadata;
-      const hasSpace = index.spaces.some((sp) => sp.id === restMeta.spaceId);
+      const {
+        archivedAt: _a,
+        purgeAt: _p,
+        retentionDays: _r,
+        retentionMode: _rm,
+        ...restMeta
+      } = doc.metadata;
+      const latestSpaces = indexRef.current?.spaces ?? currentIndex.spaces;
+      const hasSpace = latestSpaces.some((sp) => sp.id === restMeta.spaceId);
       const updatedDoc: ScriptDocument = {
         ...doc,
         metadata: {
@@ -863,15 +988,18 @@ export function App() {
   };
 
   const handleUpdateArchivedRetention = async (scriptId: string, retentionDays: number) => {
-    if (!index) return;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
     const nowIso = new Date().toISOString();
     const days = clampRetentionDays(retentionDays);
     const purgeAt = computePurgeTimestamp(nowIso, days);
 
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      scripts: index.scripts.map((s) =>
-        s.id === scriptId ? { ...s, retentionDays: days, purgeAt } : s
+      ...currentIndex,
+      scripts: currentIndex.scripts.map((s) =>
+        s.id === scriptId
+          ? { ...s, retentionDays: days, purgeAt, retentionMode: 'custom' }
+          : s
       ),
       updatedAt: nowIso,
     };
@@ -882,7 +1010,7 @@ export function App() {
       await storageService.saveScript(
         {
           ...doc,
-          metadata: { ...doc.metadata, retentionDays: days, purgeAt },
+          metadata: { ...doc.metadata, retentionDays: days, purgeAt, retentionMode: 'custom' },
         },
         undefined,
         nextIndex.settings.backupDebounceMs
@@ -890,38 +1018,48 @@ export function App() {
     }
   };
 
-  const scheduleDocxSync = useCallback((docSnapshot: ScriptDocument, idxSnapshot: WorkspaceIndex) => {
-    if (docxSyncTimerRef.current) clearTimeout(docxSyncTimerRef.current);
-    docxSyncTimerRef.current = setTimeout(() => {
-      docxSyncTimerRef.current = null;
-      void (async () => {
-        try {
-          const spaceMode =
-            idxSnapshot.spaces.find((sp) => sp.id === docSnapshot.metadata.spaceId)
-              ?.displayMode || idxSnapshot.settings.defaultDisplayMode;
-          const resolvedFonts = resolveEffectiveScriptFonts({
-            scriptTypography: docSnapshot.metadata.typography,
-            appPrimaryFont: idxSnapshot.settings.englishFont,
-            appSecondaryFont: idxSnapshot.settings.banglaFont,
-            customFonts: idxSnapshot.settings.customFonts,
-          });
-          const docxBlob = await generateDocxBlob(
-            docSnapshot,
-            resolvedFonts.primaryFont,
-            spaceMode,
-            resolvedFonts.secondaryFont
-          );
-          await storageService.saveScript(
-            docSnapshot,
-            docxBlob,
-            idxSnapshot.settings.backupDebounceMs
-          );
-        } catch (err) {
-          console.error('Background DOCX sync warning:', err);
-        }
-      })();
-    }, 1800);
+  const runDocxSyncNow = useCallback(async (docSnapshot: ScriptDocument, idxSnapshot: WorkspaceIndex) => {
+    try {
+      const spaceMode =
+        idxSnapshot.spaces.find((sp) => sp.id === docSnapshot.metadata.spaceId)
+          ?.displayMode || idxSnapshot.settings.defaultDisplayMode;
+      const resolvedFonts = resolveEffectiveScriptFonts({
+        scriptTypography: docSnapshot.metadata.typography,
+        appPrimaryFont: idxSnapshot.settings.englishFont,
+        appSecondaryFont: idxSnapshot.settings.banglaFont,
+        customFonts: idxSnapshot.settings.customFonts,
+      });
+      const docxBlob = await generateDocxBlobInBackground(
+        docSnapshot,
+        resolvedFonts.primaryFont,
+        spaceMode,
+        resolvedFonts.secondaryFont
+      );
+      await storageService.saveScript(
+        docSnapshot,
+        docxBlob,
+        idxSnapshot.settings.backupDebounceMs
+      );
+    } catch (err) {
+      console.error('Background DOCX sync warning:', err);
+    }
   }, []);
+
+  const scheduleDocxSync = useCallback(
+    (docSnapshot: ScriptDocument, idxSnapshot: WorkspaceIndex) => {
+      pendingDocxArgsRef.current = { doc: docSnapshot, index: idxSnapshot };
+      if (docxSyncTimerRef.current) clearTimeout(docxSyncTimerRef.current);
+      docxSyncTimerRef.current = setTimeout(() => {
+        docxSyncTimerRef.current = null;
+        const args = pendingDocxArgsRef.current;
+        pendingDocxArgsRef.current = null;
+        if (args) {
+          void runDocxSyncNow(args.doc, args.index);
+        }
+      }, 3000);
+    },
+    [runDocxSyncNow]
+  );
 
   const flushPendingSave = useCallback(async () => {
     if (saveDebounceRef.current) {
@@ -931,6 +1069,13 @@ export function App() {
     if (saveMaxWaitRef.current) {
       clearTimeout(saveMaxWaitRef.current);
       saveMaxWaitRef.current = null;
+    }
+    if (indexPushTimerRef.current) {
+      clearTimeout(indexPushTimerRef.current);
+      indexPushTimerRef.current = null;
+      if (indexRef.current) {
+        setIndex(indexRef.current);
+      }
     }
 
     if (saveInFlightRef.current) {
@@ -1020,12 +1165,32 @@ export function App() {
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    const unsubFinalFlush = window.scriptyDesktop?.onRequestFinalFlush?.(() => {
+      void (async () => {
+        try {
+          await flushPendingSave();
+          if (docxSyncTimerRef.current) {
+            clearTimeout(docxSyncTimerRef.current);
+            docxSyncTimerRef.current = null;
+          }
+          const pendingDocx = pendingDocxArgsRef.current;
+          pendingDocxArgsRef.current = null;
+          if (pendingDocx) {
+            await runDocxSyncNow(pendingDocx.doc, pendingDocx.index);
+          }
+          await storageService.drainPendingWrites();
+        } finally {
+          window.scriptyDesktop?.notifyFinalFlushDone?.();
+        }
+      })();
+    });
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      unsubFinalFlush?.();
     };
-  }, [flushPendingSave]);
+  }, [flushPendingSave, runDocxSyncNow]);
 
   const handleEditorChange = (updatedDoc: ScriptDocument) => {
     const normalizedBlocks = ensureTrailingParagraph(updatedDoc.blocks);
@@ -1039,19 +1204,11 @@ export function App() {
     const currentIndex = indexRef.current;
     if (!currentIndex) return;
 
+    const mediaRefs = collectScriptMediaRefs(docToSave.metadata, docToSave.blocks);
     const clonedMetadata: ScriptMetadata = {
       ...docToSave.metadata,
-      infoTable: docToSave.metadata.infoTable
-        ? {
-            ...docToSave.metadata.infoTable,
-            columns: docToSave.metadata.infoTable.columns.map((c) => ({
-              ...c,
-              options: c.options ? [...c.options] : undefined,
-              optionColors: c.optionColors ? { ...c.optionColors } : undefined,
-            })),
-            values: { ...docToSave.metadata.infoTable.values },
-          }
-        : undefined,
+      mediaRefs,
+      infoTable: docToSave.metadata.infoTable,
     };
 
     const nextIndex: WorkspaceIndex = {
@@ -1062,10 +1219,18 @@ export function App() {
       updatedAt: new Date().toISOString(),
     };
     indexRef.current = nextIndex;
-    setIndex(nextIndex);
+
+    // Push index updates to root React state only after brief idle (450ms) so character typing doesn't re-render App/Sidebar
+    if (indexPushTimerRef.current) clearTimeout(indexPushTimerRef.current);
+    indexPushTimerRef.current = setTimeout(() => {
+      indexPushTimerRef.current = null;
+      if (indexRef.current) {
+        setIndex(indexRef.current);
+      }
+    }, 450);
 
     saveEpochRef.current += 1;
-    pendingDocRef.current = docToSave;
+    pendingDocRef.current = { ...docToSave, metadata: clonedMetadata };
     pendingIndexRef.current = nextIndex;
 
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
@@ -1082,6 +1247,42 @@ export function App() {
     }
   };
 
+  const patchScriptById = useCallback(
+    (scriptId: string, updater: (latestDoc: ScriptDocument) => ScriptDocument) => {
+      void (async () => {
+        const pending = pendingDocRef.current;
+        if (pending && pending.metadata.id === scriptId) {
+          const updated = updater(pending);
+          handleEditorChange(updated);
+          return;
+        }
+        const loaded = await storageService.loadScript(scriptId);
+        if (!loaded) return;
+        const updated = updater(loaded);
+        const currentIndex = indexRef.current;
+        if (currentIndex) {
+          const nextMeta: ScriptMetadata = {
+            ...updated.metadata,
+            mediaRefs: collectScriptMediaRefs(updated.metadata, updated.blocks),
+          };
+          const nextIndex: WorkspaceIndex = {
+            ...currentIndex,
+            scripts: currentIndex.scripts.map((s) => (s.id === scriptId ? nextMeta : s)),
+            updatedAt: new Date().toISOString(),
+          };
+          persistIndex(nextIndex);
+          await storageService.saveScript(
+            { ...updated, metadata: nextMeta },
+            undefined,
+            nextIndex.settings.backupDebounceMs
+          );
+        }
+      })();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   const handleSaveTemplate = (
     name: string,
     keyword: string,
@@ -1093,14 +1294,16 @@ export function App() {
       posterMediaId?: string;
     },
     overwriteTemplateId?: string,
-    typography?: ScriptTypography
+    typography?: ScriptTypography,
+    infoTable?: InfoTableData
   ) => {
+    const currentTemplates = templatesRef.current;
     const now = new Date().toISOString();
     const cleanKw =
       normalizeTemplateKeyword(keyword || name) || `tpl-${Date.now().toString().slice(-4)}`;
     const existing = overwriteTemplateId
-      ? templates.find((t) => t.id === overwriteTemplateId)
-      : templates.find((t) => t.keyword === cleanKw);
+      ? currentTemplates.find((t) => t.id === overwriteTemplateId)
+      : currentTemplates.find((t) => t.keyword === cleanKw);
     const presetCfg = resolveBodyTypographyPreset(paragraphFontSize);
     const primaryOverride = typography?.primaryFont?.trim() || undefined;
     const secondaryOverride = typography?.secondaryFont?.trim() || undefined;
@@ -1115,7 +1318,7 @@ export function App() {
       id: existing?.id ?? createId('tpl'),
       name: name.trim() || cleanKw,
       keyword: cleanKw,
-      blocks: cloneBlockDraftsFromDoc(blocks),
+      blocks: cloneBlockDraftsFromDoc(blocks, infoTable),
       previewMediaId: previewMedia?.previewMediaId ?? existing?.previewMediaId,
       thumbnailMediaId: previewMedia?.thumbnailMediaId ?? existing?.thumbnailMediaId,
       posterMediaId: previewMedia?.posterMediaId ?? existing?.posterMediaId,
@@ -1126,10 +1329,11 @@ export function App() {
       updatedAt: now,
     };
     const next = overwriteTemplateId
-      ? templates.map((t) => (t.id === overwriteTemplateId ? newTpl : t))
-      : [newTpl, ...templates.filter((t) => t.keyword !== cleanKw)];
+      ? currentTemplates.map((t) => (t.id === overwriteTemplateId ? newTpl : t))
+      : [newTpl, ...currentTemplates.filter((t) => t.keyword !== cleanKw)];
+    templatesRef.current = next;
     setTemplates(next);
-    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+    void storageService.saveTemplates(next, indexRef.current?.settings.backupDebounceMs);
     return newTpl;
   };
 
@@ -1190,11 +1394,13 @@ export function App() {
       typography: savedTypography,
       updatedAt: now,
     };
-    const next = templates.map((t) => (t.id === updatedTpl.id ? updatedTpl : t));
+    const currentTemplates = templatesRef.current;
+    const next = currentTemplates.map((t) => (t.id === updatedTpl.id ? updatedTpl : t));
+    templatesRef.current = next;
     setTemplates(next);
     setEditingTemplate(updatedTpl);
     setTemplateEditDirty(false);
-    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+    void storageService.saveTemplates(next, indexRef.current?.settings.backupDebounceMs);
   };
 
   const handleSaveTemplateAsCopy = (
@@ -1202,11 +1408,12 @@ export function App() {
     keyword: string,
     draftDoc: ScriptDocument
   ) => {
+    const currentTemplates = templatesRef.current;
     const baseKw =
       normalizeTemplateKeyword(keyword || name) || `tpl-${Date.now().toString().slice(-4)}`;
     let uniqueKw = baseKw;
     let suffix = 2;
-    while (templates.some((t) => t.keyword === uniqueKw)) {
+    while (currentTemplates.some((t) => t.keyword === uniqueKw)) {
       uniqueKw = `${baseKw}-${suffix}`;
       suffix += 1;
     }
@@ -1242,25 +1449,28 @@ export function App() {
       createdAt: now,
       updatedAt: now,
     };
-    const next = [copyTpl, ...templates];
+    const next = [copyTpl, ...currentTemplates];
+    templatesRef.current = next;
     setTemplates(next);
     setEditingTemplate(copyTpl);
     setEditingTemplateDraft(
       templateToEditableDocument(copyTpl, draftDoc.metadata.spaceId)
     );
     setTemplateEditDirty(false);
-    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+    void storageService.saveTemplates(next, indexRef.current?.settings.backupDebounceMs);
   };
 
   const handleRenameTemplate = (templateId: string, name: string, keyword: string) => {
+    const currentTemplates = templatesRef.current;
     const now = new Date().toISOString();
     const cleanName = name.trim();
     if (!cleanName) return;
     const cleanKw =
       normalizeTemplateKeyword(keyword || cleanName) || `tpl-${Date.now().toString().slice(-4)}`;
-    const next = templates.map((t) =>
+    const next = currentTemplates.map((t) =>
       t.id === templateId ? { ...t, name: cleanName, keyword: cleanKw, updatedAt: now } : t
     );
+    templatesRef.current = next;
     setTemplates(next);
     if (editingTemplate?.id === templateId) {
       setEditingTemplate((prev) =>
@@ -1270,11 +1480,13 @@ export function App() {
         prev ? { ...prev, metadata: { ...prev.metadata, title: cleanName } } : prev
       );
     }
-    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+    void storageService.saveTemplates(next, indexRef.current?.settings.backupDebounceMs);
   };
 
   const handleDeleteTemplate = (templateId: string) => {
-    const next = templates.filter((t) => t.id !== templateId);
+    const currentTemplates = templatesRef.current;
+    const next = currentTemplates.filter((t) => t.id !== templateId);
+    templatesRef.current = next;
     setTemplates(next);
     if (editingTemplate?.id === templateId) {
       setEditingTemplate(null);
@@ -1283,35 +1495,65 @@ export function App() {
       setWriterMode('off');
       setActiveView('dashboard');
     }
-    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+    void storageService.saveTemplates(next, indexRef.current?.settings.backupDebounceMs);
   };
 
   const handleUpdateSettings = (nextSettings: AppSettings) => {
     const currentIndex = indexRef.current;
     if (!currentIndex) return;
-    const prevDays = clampRetentionDays(currentIndex.settings.defaultArchiveRetentionDays ?? 30);
-    const nextDays = clampRetentionDays(nextSettings.defaultArchiveRetentionDays ?? 30);
-    const nowIso = new Date().toISOString();
-
-    const updatedScripts =
-      prevDays !== nextDays
-        ? currentIndex.scripts.map((s) =>
-            s.archivedAt
-              ? {
-                  ...s,
-                  retentionDays: nextDays,
-                  purgeAt: computePurgeTimestamp(s.archivedAt, nextDays),
-                }
-              : s
-          )
-        : currentIndex.scripts;
-
     persistIndex({
       ...currentIndex,
-      scripts: updatedScripts,
       settings: nextSettings,
-      updatedAt: nowIso,
+      updatedAt: new Date().toISOString(),
     });
+  };
+
+  const handleApplyRetentionToExisting = async (
+    retentionDays: number,
+    basis: 'from-today' | 'from-archived'
+  ) => {
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
+    const days = clampRetentionDays(retentionDays);
+    const nowIso = new Date().toISOString();
+    const affectedIds: string[] = [];
+
+    const updatedScripts = currentIndex.scripts.map((s) => {
+      if (!s.archivedAt || s.retentionMode === 'custom') return s;
+      affectedIds.push(s.id);
+      const baseIso = basis === 'from-today' ? nowIso : s.archivedAt;
+      return {
+        ...s,
+        retentionDays: days,
+        purgeAt: computePurgeTimestamp(baseIso, days),
+      };
+    });
+
+    const nextIndex: WorkspaceIndex = {
+      ...currentIndex,
+      scripts: updatedScripts,
+      updatedAt: nowIso,
+    };
+    persistIndex(nextIndex);
+
+    for (const sid of affectedIds) {
+      const meta = updatedScripts.find((s) => s.id === sid);
+      const doc = await storageService.loadScript(sid);
+      if (doc && meta) {
+        await storageService.saveScript(
+          {
+            ...doc,
+            metadata: {
+              ...doc.metadata,
+              retentionDays: meta.retentionDays,
+              purgeAt: meta.purgeAt,
+            },
+          },
+          undefined,
+          nextIndex.settings.backupDebounceMs
+        );
+      }
+    }
   };
 
   const handleUpdateWidgets = (widgets: DashboardWidget[]) => {
@@ -1342,7 +1584,63 @@ export function App() {
     void window.scriptyDesktop?.setTitleBarTheme?.(isNightWriterShell);
   }, [isNightWriterShell]);
 
-  if (loading || !index) {
+  if (loading) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#6E6E73] text-[15px]">
+        Loading Scripty workspace...
+      </div>
+    );
+  }
+
+  if (folderStatus.mainFolderUnavailable) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#1D1D1F] p-6">
+        <div className="w-full max-w-lg bg-[#F5EEDB] border border-[#800020]/[0.14] sq-lg p-7 space-y-4 shadow-lg">
+          <h1 className="text-[24px] font-bold text-[#1D1D1F]">Main Folder Unavailable</h1>
+          <p className="text-[14.5px] text-[#3A3A3C] leading-relaxed">
+            Scripty could not find your configured workspace folder:
+          </p>
+          <div className="px-3.5 py-2.5 sq-sm bg-[#FFF9F2] border border-black/[0.08] text-[14px] font-medium text-[#800020] break-all">
+            {folderStatus.missingMainFolderPath}
+          </div>
+          <p className="text-[14px] text-[#6E6E73]">
+            Reconnect the drive or choose another folder. Scripty will not overwrite anything
+            until you decide.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  await storageService.useDefaultMainFolderFallback();
+                  await reloadWorkspaceFromStorage();
+                })();
+              }}
+              className="px-4 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.1] hover:bg-white text-[14px] font-medium text-[#1D1D1F]"
+            >
+              Use Default App Storage
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  const inspection = await storageService.inspectMainFolderPick();
+                  if (!inspection || !inspection.targetPath) return;
+                  await storageService.switchMainFolder(inspection.targetPath, 'use-target');
+                  await reloadWorkspaceFromStorage();
+                })();
+              }}
+              className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold"
+            >
+              Locate / Choose Folder
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!index) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#6E6E73] text-[15px]">
         Loading Scripty workspace...
@@ -1433,6 +1731,30 @@ export function App() {
               isNightWriterShell ? 'bg-[#0E0C0C]' : 'bg-[#FFF9F2]'
             }`}
           />
+        )}
+
+        {folderStatus.downgradeLock && (
+          <div className="px-6 py-2.5 bg-[#F5EEDB] border-b border-[#800020]/15 flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#1D1D1F]">
+            <span>
+              <strong className="text-[#800020]">Read-Only Downgrade Protection:</strong> This
+              workspace was saved by a newer schema (v
+              {folderStatus.downgradeLock.detectedSchemaVersion},{' '}
+              {folderStatus.downgradeLock.writtenByAppVersion}). Edits are paused to prevent
+              overwriting newer data.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void (async () => {
+                  const next = await storageService.unlockDowngradeMode();
+                  setFolderStatus(next);
+                })();
+              }}
+              className="px-3.5 py-1.5 sq-xs bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-medium shrink-0"
+            >
+              Create Snapshot &amp; Unlock Editing
+            </button>
+          </div>
         )}
 
         <main className="flex-1 min-h-0 overflow-hidden">
@@ -1535,6 +1857,12 @@ export function App() {
               })
             }
             onChange={editingTemplate ? handleTemplateDraftChange : handleEditorChange}
+            onPatchScriptById={editingTemplate ? undefined : patchScriptById}
+            readOnlyReason={
+              folderStatus.downgradeLock
+                ? `Read-Only Mode — saved by newer schema v${folderStatus.downgradeLock.detectedSchemaVersion}. Click "Create Snapshot & Unlock Editing" above to edit.`
+                : null
+            }
             onBack={() => {
               void flushPendingSave();
               setWriterMode('off');
@@ -1569,8 +1897,31 @@ export function App() {
           <SettingsView
             settings={index.settings}
             folderStatus={folderStatus}
+            archivedScripts={archivedScripts}
             onUpdateSettings={handleUpdateSettings}
+            onApplyRetentionToExisting={(days, basis) =>
+              void handleApplyRetentionToExisting(days, basis)
+            }
             onPickMainFolder={async () => {
+              await flushPendingSave();
+              if (storageService.isDesktopStorage) {
+                const inspection = await storageService.inspectMainFolderPick();
+                if (!inspection || inspection.sameFolder || !inspection.targetPath) return;
+                if (inspection.hasExistingWorkspace) {
+                  setPendingFolderConflict(inspection);
+                  return;
+                }
+                const nextStatus = await storageService.switchMainFolder(
+                  inspection.targetPath,
+                  'copy-if-empty'
+                );
+                handleUpdateSettings({
+                  ...index.settings,
+                  mainFolderName: nextStatus.mainFolderName || inspection.targetName,
+                });
+                setFolderStatus(nextStatus);
+                return;
+              }
               const name = await storageService.pickMainFolder();
               if (name) {
                 handleUpdateSettings({ ...index.settings, mainFolderName: name });
@@ -1624,6 +1975,209 @@ export function App() {
             void handleArchiveScript(scriptId, retentionDays)
           }
         />
+      )}
+
+      {/* Safe Corrupt / Missing Script Recovery Modal (Never Auto-Overwrites) */}
+      {corruptRecovery && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+          onClick={() => setCorruptRecovery(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-lg bg-[#FFF9F2] border border-[#800020]/[0.16] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-[20px] font-bold text-[#1D1D1F]">
+                {corruptRecovery.status === 'corrupt'
+                  ? 'Script Recovery Needed'
+                  : 'Script File Missing'}
+              </h3>
+              <p className="text-[14px] text-[#6E6E73] mt-1">
+                <strong>{corruptRecovery.title}</strong> could not be loaded safely (
+                {corruptRecovery.error || 'primary file and .bak copy unavailable'}). Scripty kept
+                your disk files untouched so nothing gets overwritten.
+              </p>
+              {corruptRecovery.quarantinePath && (
+                <p className="text-[14px] text-[#800020] mt-2 break-all">
+                  Raw file preserved in quarantine: {corruptRecovery.quarantinePath}
+                </p>
+              )}
+            </div>
+
+            {corruptRecovery.snapshots.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-[14px] font-semibold text-[#1D1D1F]">
+                  Restore From Snapshot:
+                </div>
+                <div className="max-h-44 overflow-y-auto space-y-1.5">
+                  {corruptRecovery.snapshots.map((snap) => (
+                    <button
+                      key={snap.name}
+                      type="button"
+                      onClick={() => {
+                        void (async () => {
+                          const restored = await storageService.restoreScriptFromSnapshot(
+                            corruptRecovery.scriptId,
+                            snap.name
+                          );
+                          if (restored) {
+                            setCorruptRecovery(null);
+                            setActiveScript(restored);
+                            setSaveStatus('saved');
+                            setActiveView('editor');
+                            setRecoveryNotice(`Restored "${corruptRecovery.title}" from snapshot.`);
+                          } else {
+                            setRecoveryNotice('Selected snapshot does not contain a valid copy of this script.');
+                          }
+                        })();
+                      }}
+                      className="w-full px-3.5 py-2 sq-sm bg-[#F5EEDB] hover:bg-[#EFE3CC] border border-[#800020]/[0.08] flex items-center justify-between text-left text-[14px]"
+                    >
+                      <span className="font-medium text-[#1D1D1F] truncate">{snap.name}</span>
+                      <span className="text-[#800020] font-semibold shrink-0 ml-2">Restore</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setCorruptRecovery(null)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.04]"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const spaceId = activeSpace?.id || index.spaces[0]?.id;
+                  setCorruptRecovery(null);
+                  if (spaceId) void handleCreateScript(spaceId);
+                }}
+                className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold"
+              >
+                Create Blank Copy (New ID)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Folder Conflict Modal (Never Silently Overwrites Newer Data) */}
+      {pendingFolderConflict && pendingFolderConflict.targetPath && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+          onClick={() => !switchingFolder && setPendingFolderConflict(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-lg bg-[#FFF9F2] border border-[#800020]/[0.16] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-[20px] font-bold text-[#1D1D1F]">
+                Existing Workspace Found in Folder
+              </h3>
+              <p className="text-[14px] text-[#6E6E73] mt-1">
+                <strong>{pendingFolderConflict.targetName}</strong> already contains a Scripty
+                workspace ({pendingFolderConflict.targetScriptCount ?? 0} scripts). Current
+                workspace has {pendingFolderConflict.currentScriptCount ?? 0} scripts.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={switchingFolder}
+                onClick={() => {
+                  void (async () => {
+                    setSwitchingFolder(true);
+                    await storageService.switchMainFolder(
+                      pendingFolderConflict.targetPath!,
+                      'merge-newer'
+                    );
+                    await reloadWorkspaceFromStorage();
+                    setPendingFolderConflict(null);
+                    setSwitchingFolder(false);
+                  })();
+                }}
+                className="w-full px-4 py-2.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-left"
+              >
+                <div className="text-[14.5px] font-semibold">Merge Newer Scripts (Recommended)</div>
+                <div className="text-[13.5px] opacity-90">
+                  Keeps scripts from both folders and picks the newer edit for shared IDs.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={switchingFolder}
+                onClick={() => {
+                  void (async () => {
+                    setSwitchingFolder(true);
+                    await storageService.switchMainFolder(
+                      pendingFolderConflict.targetPath!,
+                      'use-target'
+                    );
+                    await reloadWorkspaceFromStorage();
+                    setPendingFolderConflict(null);
+                    setSwitchingFolder(false);
+                  })();
+                }}
+                className="w-full px-4 py-2.5 sq-sm bg-[#F5EEDB] hover:bg-[#EFE3CC] border border-[#800020]/[0.1] text-left"
+              >
+                <div className="text-[14.5px] font-semibold text-[#1D1D1F]">
+                  Switch &amp; Load Target Folder
+                </div>
+                <div className="text-[13.5px] text-[#6E6E73]">
+                  Creates a safety snapshot of your current workspace first, then opens the target.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={switchingFolder}
+                onClick={() => {
+                  void (async () => {
+                    setSwitchingFolder(true);
+                    await storageService.switchMainFolder(
+                      pendingFolderConflict.targetPath!,
+                      'replace-target'
+                    );
+                    await reloadWorkspaceFromStorage();
+                    setPendingFolderConflict(null);
+                    setSwitchingFolder(false);
+                  })();
+                }}
+                className="w-full px-4 py-2.5 sq-sm bg-white hover:bg-[#F5EEDB]/60 border border-black/[0.08] text-left"
+              >
+                <div className="text-[14.5px] font-semibold text-[#1D1D1F]">
+                  Replace Target With Current Workspace
+                </div>
+                <div className="text-[13.5px] text-[#6E6E73]">
+                  Snapshots the target folder first, then writes your current scripts there.
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={switchingFolder}
+                onClick={() => setPendingFolderConflict(null)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.04]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

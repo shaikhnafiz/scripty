@@ -189,9 +189,53 @@ function extractPrecedingText(hostEl: HTMLElement, range: Range): string {
   }
 }
 
+let sharedMirrorDiv: HTMLDivElement | null = null;
+let sharedMirrorProbe: HTMLSpanElement | null = null;
+let sharedMirrorTextNode: Text | null = null;
+let lastMirrorHost: HTMLElement | null = null;
+let lastMirrorStyleSig = '';
+
+function getReusableMirror(): {
+  mirror: HTMLDivElement;
+  textNode: Text;
+  probe: HTMLSpanElement;
+} {
+  if (!sharedMirrorDiv) {
+    sharedMirrorDiv = document.createElement('div');
+    sharedMirrorDiv.setAttribute('data-writer-mirror', 'true');
+    sharedMirrorDiv.style.position = 'fixed';
+    sharedMirrorDiv.style.left = '-9999px';
+    sharedMirrorDiv.style.top = '0';
+    sharedMirrorDiv.style.visibility = 'hidden';
+    sharedMirrorDiv.style.pointerEvents = 'none';
+    sharedMirrorTextNode = document.createTextNode('');
+    sharedMirrorProbe = document.createElement('span');
+    sharedMirrorProbe.textContent = '\u200b';
+    sharedMirrorDiv.appendChild(sharedMirrorTextNode);
+    sharedMirrorDiv.appendChild(sharedMirrorProbe);
+    document.body.appendChild(sharedMirrorDiv);
+  }
+  return {
+    mirror: sharedMirrorDiv,
+    textNode: sharedMirrorTextNode!,
+    probe: sharedMirrorProbe!,
+  };
+}
+
+function cleanupReusableMirror(): void {
+  if (sharedMirrorDiv && sharedMirrorDiv.parentNode) {
+    sharedMirrorDiv.parentNode.removeChild(sharedMirrorDiv);
+  }
+  sharedMirrorDiv = null;
+  sharedMirrorProbe = null;
+  sharedMirrorTextNode = null;
+  lastMirrorHost = null;
+  lastMirrorStyleSig = '';
+}
+
 /**
  * Measures caret coordinates inside contentEditable, textarea, or single-line <input>
- * strictly in viewport coordinates (later converted relative to paperRef.getBoundingClientRect()).
+ * strictly in viewport coordinates using a persistent reusable offscreen mirror node.
  */
 function measureViaHiddenMirror(
   hostEl: HTMLElement,
@@ -201,65 +245,63 @@ function measureViaHiddenMirror(
   if (hostRect.width === 0 || hostRect.height === 0) return null;
 
   const isSingleLineInput = hostEl instanceof HTMLInputElement;
-  const cs = window.getComputedStyle(hostEl);
-  const mirror = document.createElement('div');
-  mirror.style.position = 'fixed';
-  mirror.style.left = '-9999px';
-  mirror.style.top = '0';
-  mirror.style.visibility = 'hidden';
-  mirror.style.pointerEvents = 'none';
-  mirror.style.whiteSpace = isSingleLineInput ? 'pre' : 'pre-wrap';
-  mirror.style.wordBreak = isSingleLineInput ? 'normal' : cs.wordBreak;
-  mirror.style.overflowWrap = isSingleLineInput ? 'normal' : cs.overflowWrap;
-  mirror.style.boxSizing = cs.boxSizing;
-  mirror.style.width = isSingleLineInput ? 'auto' : `${hostRect.width}px`;
-  mirror.style.padding = cs.padding;
-  mirror.style.borderWidth = cs.borderWidth;
-  mirror.style.borderStyle = cs.borderStyle;
-  mirror.style.borderColor = 'transparent';
-  mirror.style.fontFamily = cs.fontFamily;
-  mirror.style.fontSize = cs.fontSize;
-  mirror.style.fontWeight = cs.fontWeight;
-  mirror.style.fontStyle = cs.fontStyle;
-  mirror.style.fontVariant = cs.fontVariant;
-  mirror.style.lineHeight = cs.lineHeight;
-  mirror.style.letterSpacing = cs.letterSpacing;
-  mirror.style.wordSpacing = cs.wordSpacing;
-  mirror.style.textTransform = cs.textTransform;
-  mirror.style.textAlign = cs.textAlign;
+  const { mirror, textNode, probe } = getReusableMirror();
+  const widthKey = isSingleLineInput ? 'auto' : String(Math.round(hostRect.width));
+  const styleSig = `${widthKey}|${hostEl.className}|${hostEl.getAttribute('style') || ''}`;
 
-  mirror.textContent = offsetText;
-  const probe = document.createElement('span');
-  probe.textContent = '\u200b';
-  mirror.appendChild(probe);
-  document.body.appendChild(mirror);
-
-  try {
-    const mirrorRect = mirror.getBoundingClientRect();
-    const probeRect = probe.getBoundingClientRect();
-    const scrollX = hostEl.scrollLeft || 0;
-    const scrollY = hostEl.scrollTop || 0;
-    const relX = probeRect.left - mirrorRect.left - scrollX;
-    const lineH = probeRect.height || parseFloat(cs.lineHeight) || 22;
-    const vCenterOffset = isSingleLineInput
-      ? Math.max(0, (hostRect.height - mirrorRect.height) / 2)
-      : 0;
-    const relTop = vCenterOffset + (probeRect.top - mirrorRect.top - scrollY);
-    const caretTop = Math.max(hostRect.top, Math.min(hostRect.bottom - 6, hostRect.top + relTop));
-    const caretBottom = Math.max(
-      caretTop + 12,
-      Math.min(hostRect.bottom + 2, caretTop + lineH)
-    );
-
-    return {
-      x: Math.max(hostRect.left, Math.min(hostRect.right, hostRect.left + relX)),
-      caretTop,
-      caretBottom,
-      lineHeight: lineH,
-    };
-  } finally {
-    document.body.removeChild(mirror);
+  let lineH = 22;
+  if (lastMirrorHost !== hostEl || lastMirrorStyleSig !== styleSig) {
+    const cs = window.getComputedStyle(hostEl);
+    mirror.style.whiteSpace = isSingleLineInput ? 'pre' : 'pre-wrap';
+    mirror.style.wordBreak = isSingleLineInput ? 'normal' : cs.wordBreak;
+    mirror.style.overflowWrap = isSingleLineInput ? 'normal' : cs.overflowWrap;
+    mirror.style.boxSizing = cs.boxSizing;
+    mirror.style.width = isSingleLineInput ? 'auto' : `${hostRect.width}px`;
+    mirror.style.padding = cs.padding;
+    mirror.style.borderWidth = cs.borderWidth;
+    mirror.style.borderStyle = cs.borderStyle;
+    mirror.style.borderColor = 'transparent';
+    mirror.style.fontFamily = cs.fontFamily;
+    mirror.style.fontSize = cs.fontSize;
+    mirror.style.fontWeight = cs.fontWeight;
+    mirror.style.fontStyle = cs.fontStyle;
+    mirror.style.fontVariant = cs.fontVariant;
+    mirror.style.lineHeight = cs.lineHeight;
+    mirror.style.letterSpacing = cs.letterSpacing;
+    mirror.style.wordSpacing = cs.wordSpacing;
+    mirror.style.textTransform = cs.textTransform;
+    mirror.style.textAlign = cs.textAlign;
+    lastMirrorHost = hostEl;
+    lastMirrorStyleSig = styleSig;
+    lineH = parseFloat(cs.lineHeight) || 22;
+  } else {
+    lineH = parseFloat(mirror.style.lineHeight) || 22;
   }
+
+  textNode.nodeValue = offsetText;
+
+  const mirrorRect = mirror.getBoundingClientRect();
+  const probeRect = probe.getBoundingClientRect();
+  const scrollX = hostEl.scrollLeft || 0;
+  const scrollY = hostEl.scrollTop || 0;
+  const relX = probeRect.left - mirrorRect.left - scrollX;
+  const resolvedLineH = probeRect.height || lineH;
+  const vCenterOffset = isSingleLineInput
+    ? Math.max(0, (hostRect.height - mirrorRect.height) / 2)
+    : 0;
+  const relTop = vCenterOffset + (probeRect.top - mirrorRect.top - scrollY);
+  const caretTop = Math.max(hostRect.top, Math.min(hostRect.bottom - 6, hostRect.top + relTop));
+  const caretBottom = Math.max(
+    caretTop + 12,
+    Math.min(hostRect.bottom + 2, caretTop + resolvedLineH)
+  );
+
+  return {
+    x: Math.max(hostRect.left, Math.min(hostRect.right, hostRect.left + relX)),
+    caretTop,
+    caretBottom,
+    lineHeight: resolvedLineH,
+  };
 }
 
 export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
@@ -336,6 +378,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   });
 
   const rafRef = useRef<number | null>(null);
+  const measureRafRef = useRef<number | null>(null);
   const reducedMotionRef = useRef(false);
 
   const cfg = NIGHT_INTENSITY_CONFIG[intensity];
@@ -515,7 +558,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       rafRef.current = requestAnimationFrame(tick);
     };
 
-    const scheduleUpdate = () => {
+    const runMeasure = () => {
+      measureRafRef.current = null;
       const paper = paperRef.current;
       if (!paper) return;
       const activeEl = document.activeElement;
@@ -769,6 +813,26 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       }
     };
 
+    const scheduleUpdate = () => {
+      if (measureRafRef.current !== null) return;
+      measureRafRef.current = requestAnimationFrame(runMeasure);
+    };
+
+    const handleScrollUpdate = (e: Event) => {
+      const target = e.target;
+      const paper = paperRef.current;
+      if (
+        paper &&
+        target instanceof Node &&
+        target !== document &&
+        !paper.contains(target) &&
+        !target.contains(paper)
+      ) {
+        return;
+      }
+      scheduleUpdate();
+    };
+
     const handlePaperFocusIn = (e: FocusEvent) => {
       const targetEl = (e.target as Element | null) || document.activeElement;
       if (!isEditableInPaper(targetEl, paperRef.current)) {
@@ -814,7 +878,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     window.addEventListener('input', scheduleUpdate, true);
     window.addEventListener('compositionend', scheduleUpdate, true);
     window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('scroll', scheduleUpdate, true);
+    window.addEventListener('scroll', handleScrollUpdate, true);
 
     return () => {
       mq.removeEventListener('change', handleMotionChange);
@@ -828,11 +892,16 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       window.removeEventListener('input', scheduleUpdate, true);
       window.removeEventListener('compositionend', scheduleUpdate, true);
       window.removeEventListener('resize', scheduleUpdate);
-      window.removeEventListener('scroll', scheduleUpdate, true);
+      window.removeEventListener('scroll', handleScrollUpdate, true);
+      if (measureRafRef.current !== null) {
+        cancelAnimationFrame(measureRafRef.current);
+        measureRafRef.current = null;
+      }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      cleanupReusableMirror();
     };
   }, [
     active,

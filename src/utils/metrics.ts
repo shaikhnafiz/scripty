@@ -12,6 +12,38 @@ export function countWordsInText(text: string): number {
   return cleaned.split(/\s+/).filter(Boolean).length;
 }
 
+const blockWordCountCache = new WeakMap<ScriptBlock, number>();
+
+export function countBlockWords(block: ScriptBlock): number {
+  const cached = blockWordCountCache.get(block);
+  if (cached !== undefined) return cached;
+  let words = 0;
+  if (block.label) {
+    words += countWordsInText(block.label);
+  }
+  if (block.content) {
+    words += countWordsInText(block.content);
+  }
+  if (block.tableData) {
+    for (const row of block.tableData) {
+      for (const cell of row) {
+        words += countWordsInText(cell);
+      }
+    }
+  }
+  if (block.imageCaption) {
+    words += countWordsInText(block.imageCaption);
+  }
+  if (block.audioTitle) {
+    words += countWordsInText(block.audioTitle);
+  }
+  if (block.videoCaption) {
+    words += countWordsInText(block.videoCaption);
+  }
+  blockWordCountCache.set(block, words);
+  return words;
+}
+
 export function computeScriptMetrics(blocks: ScriptBlock[]): {
   wordCount: number;
   pageCount: number;
@@ -20,28 +52,7 @@ export function computeScriptMetrics(blocks: ScriptBlock[]): {
   let words = 0;
 
   for (const block of blocks) {
-    if (block.label) {
-      words += countWordsInText(block.label);
-    }
-    if (block.content) {
-      words += countWordsInText(block.content);
-    }
-    if (block.tableData) {
-      for (const row of block.tableData) {
-        for (const cell of row) {
-          words += countWordsInText(cell);
-        }
-      }
-    }
-    if (block.imageCaption) {
-      words += countWordsInText(block.imageCaption);
-    }
-    if (block.audioTitle) {
-      words += countWordsInText(block.audioTitle);
-    }
-    if (block.videoCaption) {
-      words += countWordsInText(block.videoCaption);
-    }
+    words += countBlockWords(block);
   }
 
   const pageCount = words === 0 ? 0 : Math.max(1, Math.round((words / 250) * 10) / 10);
@@ -63,6 +74,30 @@ export function extractInfoTable(blocks: ScriptBlock[]): InfoTableData | undefin
 export function extractFirstInlineImageId(blocks: ScriptBlock[]): string | undefined {
   const found = blocks.find((b) => b.type === 'image' && b.imageId);
   return found?.imageId;
+}
+
+export function extractMediaRefsFromBlocks(blocks: ScriptBlock[]): string[] {
+  const refs = new Set<string>();
+  for (const blk of blocks) {
+    if (blk.imageId) refs.add(blk.imageId);
+    if (blk.audioId) refs.add(blk.audioId);
+  }
+  return Array.from(refs);
+}
+
+export function collectScriptMediaRefs(
+  meta: {
+    thumbnailMediaId?: string;
+    posterMediaId?: string;
+    firstInlineImageId?: string;
+  },
+  blocks: ScriptBlock[]
+): string[] {
+  const refs = new Set<string>(extractMediaRefsFromBlocks(blocks));
+  if (meta.thumbnailMediaId) refs.add(meta.thumbnailMediaId);
+  if (meta.posterMediaId) refs.add(meta.posterMediaId);
+  if (meta.firstInlineImageId) refs.add(meta.firstInlineImageId);
+  return Array.from(refs);
 }
 
 export function ensureTrailingParagraph(blocks: ScriptBlock[]): ScriptBlock[] {

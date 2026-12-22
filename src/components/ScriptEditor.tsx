@@ -63,7 +63,8 @@ import {
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
 import typewriterIconUrl from '../assets/typewriter.svg';
-import { generateDocxBlob, triggerBlobDownload } from '../services/export/docxExport';
+import { triggerBlobDownload } from '../services/export/docxExport';
+import { generateDocxBlobInBackground } from '../services/export/docxWorkerClient';
 import { generateAndDownloadPdf } from '../services/export/pdfExport';
 import {
   ensureGoogleFontCached,
@@ -82,6 +83,7 @@ import type {
   BodyFontSizePreset,
   CardDisplayMode,
   CustomFont,
+  InfoTableData,
   ScriptBlock,
   ScriptDocument,
   ScriptTemplate,
@@ -96,6 +98,7 @@ import {
   resolveBodyTypographyPreset,
 } from '../utils/bodyTypography';
 import {
+  collectScriptMediaRefs,
   computeScriptMetrics,
   createId,
   ensureTrailingParagraph,
@@ -138,11 +141,16 @@ interface ScriptEditorProps {
   writerMode?: WriterMode;
   writerModePrefs?: WriterModePrefs;
   saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
+  readOnlyReason?: string | null;
   onFlushSave?: () => void;
   onToggleWritingEffects: () => void;
   onChangeWriterMode?: (next: WriterMode) => void;
   onUpdateWriterModePrefs?: (next: WriterModePrefs) => void;
   onChange: (doc: ScriptDocument) => void;
+  onPatchScriptById?: (
+    scriptId: string,
+    updater: (latestDoc: ScriptDocument) => ScriptDocument
+  ) => void;
   onBack: () => void;
   onSaveTemplate: (
     name: string,
@@ -155,7 +163,8 @@ interface ScriptEditorProps {
       posterMediaId?: string;
     },
     overwriteTemplateId?: string,
-    typography?: ScriptTypography
+    typography?: ScriptTypography,
+    infoTable?: InfoTableData
   ) => void;
   onDeleteTemplate: (templateId: string) => void;
   templateEditMode?: {
@@ -295,11 +304,14 @@ interface DocHistorySnapshot {
   blocks: ScriptBlock[];
 }
 
-function deepCloneSnapshot(snapshot: DocHistorySnapshot): DocHistorySnapshot {
-  if (typeof structuredClone === 'function') {
-    return structuredClone(snapshot);
-  }
-  return JSON.parse(JSON.stringify(snapshot)) as DocHistorySnapshot;
+function cloneStructuralSnapshot(snapshot: DocHistorySnapshot): DocHistorySnapshot {
+  // Structural sharing: immutable block objects are shared by reference; only tableData arrays clone if present.
+  return {
+    title: snapshot.title,
+    blocks: snapshot.blocks.map((b) =>
+      b.tableData ? { ...b, tableData: b.tableData.map((r) => [...r]) } : b
+    ),
+  };
 }
 
 export const ScriptEditor: React.FC<ScriptEditorProps> = ({
@@ -321,17 +333,23 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     lampEnabled: true,
   },
   saveStatus = 'saved',
+  readOnlyReason = null,
   onFlushSave,
   onToggleWritingEffects,
   onChangeWriterMode,
   onUpdateWriterModePrefs,
   onChange,
+  onPatchScriptById,
   onBack,
   onSaveTemplate,
   onDeleteTemplate,
   templateEditMode,
 }) => {
   const isNightWriter = writerMode === 'night';
+  const docRef = useRef<ScriptDocument>(doc);
+  useEffect(() => {
+    docRef.current = doc;
+  }, [doc]);
   const isDayWriter = writerMode === 'day';
   const isWriterAny = writerMode !== 'off';
   const typewriterSliderEnabled =
@@ -398,7 +416,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }>({
     docId: doc.metadata.id,
     past: [],
-    present: deepCloneSnapshot({
+    present: cloneStructuralSnapshot({
       title: doc.metadata.title,
       blocks: ensureTrailingParagraph(doc.blocks),
     }),
@@ -587,6 +605,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     for (let i = 0; i < a.length; i++) {
       const x = a[i];
       const y = b[i];
+      if (x === y) continue;
       if (
         x.id !== y.id ||
         x.type !== y.type ||
@@ -627,15 +646,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       metaPatch?: Partial<ScriptDocument['metadata']>,
       options?: { skipHistory?: boolean; immediateHistory?: boolean; editKey?: string }
     ) => {
+      if (readOnlyReason) return;
+      const curDoc = docRef.current;
       const normalizedBlocks = ensureTrailingParagraph(nextBlocks);
-      const nextTitle = metaPatch?.title !== undefined ? metaPatch.title : doc.metadata.title;
+      const nextTitle = metaPatch?.title !== undefined ? metaPatch.title : curDoc.metadata.title;
 
       if (!options?.skipHistory && !isApplyingHistoryRef.current) {
         const h = historyRef.current;
-        if (h.docId !== doc.metadata.id) {
-          h.docId = doc.metadata.id;
+        if (h.docId !== curDoc.metadata.id) {
+          h.docId = curDoc.metadata.id;
           h.past = [];
-          h.present = deepCloneSnapshot({ title: doc.metadata.title, blocks: doc.blocks });
+          h.present = cloneStructuralSnapshot({
+            title: curDoc.metadata.title,
+            blocks: curDoc.blocks,
+          });
           h.future = [];
           h.lastTypingAt = 0;
           h.lastBurstStartAt = 0;
@@ -643,7 +667,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           h.lastEditKey = '';
         }
 
-        const nextSnapshot = deepCloneSnapshot({ title: nextTitle, blocks: normalizedBlocks });
+        const nextSnapshot = cloneStructuralSnapshot({ title: nextTitle, blocks: normalizedBlocks });
         const blocksChanged = !areBlocksEqual(h.present.blocks, nextSnapshot.blocks);
         const titleChanged = h.present.title !== nextSnapshot.title;
 
@@ -663,7 +687,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             now - h.lastBurstStartAt < 1800;
 
           if (!shouldCoalesce) {
-            h.past.push(deepCloneSnapshot(h.present));
+            h.past.push(cloneStructuralSnapshot(h.present));
             if (h.past.length > MAX_HISTORY) h.past.shift();
             h.lastBurstStartAt = now;
           }
@@ -677,22 +701,27 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       }
 
       const metrics = computeScriptMetrics(normalizedBlocks);
-      onChange({
-        metadata: {
-          ...doc.metadata,
-          ...metaPatch,
-          ...metrics,
-          infoTable:
-            metaPatch?.infoTable ??
-            extractInfoTable(normalizedBlocks) ??
-            doc.metadata.infoTable,
-          firstInlineImageId: extractFirstInlineImageId(normalizedBlocks),
-          updatedAt: new Date().toISOString(),
-        },
+      const firstInlineImageId = extractFirstInlineImageId(normalizedBlocks);
+      const mergedMeta: ScriptDocument['metadata'] = {
+        ...curDoc.metadata,
+        ...metaPatch,
+        ...metrics,
+        infoTable:
+          metaPatch?.infoTable ??
+          extractInfoTable(normalizedBlocks) ??
+          curDoc.metadata.infoTable,
+        firstInlineImageId,
+        updatedAt: new Date().toISOString(),
+      };
+      mergedMeta.mediaRefs = collectScriptMediaRefs(mergedMeta, normalizedBlocks);
+      const nextDoc: ScriptDocument = {
+        metadata: mergedMeta,
         blocks: normalizedBlocks,
-      });
+      };
+      docRef.current = nextDoc;
+      onChange(nextDoc);
     },
-    [doc.blocks, doc.metadata, onChange, syncHistoryState]
+    [onChange, readOnlyReason, syncHistoryState]
   );
 
   const findChangedBlockId = (prevBlocks: ScriptBlock[], nextBlocks: ScriptBlock[]) => {
@@ -718,10 +747,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const h = historyRef.current;
     if (isApplyingHistoryRef.current || h.docId !== doc.metadata.id || h.past.length === 0) return;
     isApplyingHistoryRef.current = true;
-    const prevSnapshot = deepCloneSnapshot(h.past.pop()!);
-    h.future.push(deepCloneSnapshot(h.present));
+    const prevSnapshot = cloneStructuralSnapshot(h.past.pop()!);
+    h.future.push(cloneStructuralSnapshot(h.present));
     if (h.future.length > MAX_HISTORY) h.future.shift();
-    h.present = deepCloneSnapshot(prevSnapshot);
+    h.present = cloneStructuralSnapshot(prevSnapshot);
     h.lastTypingAt = 0;
     h.lastBurstStartAt = 0;
     h.lastEditKey = '';
@@ -752,10 +781,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const h = historyRef.current;
     if (isApplyingHistoryRef.current || h.docId !== doc.metadata.id || h.future.length === 0) return;
     isApplyingHistoryRef.current = true;
-    const nextSnapshot = deepCloneSnapshot(h.future.pop()!);
-    h.past.push(deepCloneSnapshot(h.present));
+    const nextSnapshot = cloneStructuralSnapshot(h.future.pop()!);
+    h.past.push(cloneStructuralSnapshot(h.present));
     if (h.past.length > MAX_HISTORY) h.past.shift();
-    h.present = deepCloneSnapshot(nextSnapshot);
+    h.present = cloneStructuralSnapshot(nextSnapshot);
     h.lastTypingAt = 0;
     h.lastBurstStartAt = 0;
     h.lastEditKey = '';
@@ -782,16 +811,33 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     });
   }, [doc.blocks, doc.metadata.id, doc.metadata.title, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
 
-  const updateMetadata = (patch: Partial<ScriptDocument['metadata']>) => {
-    onChange({
-      ...doc,
-      metadata: {
-        ...doc.metadata,
+  const updateMetadata = useCallback(
+    (
+      patchOrUpdater:
+        | Partial<ScriptDocument['metadata']>
+        | ((prev: ScriptDocument['metadata']) => Partial<ScriptDocument['metadata']>)
+    ) => {
+      if (readOnlyReason) return;
+      const curDoc = docRef.current;
+      const patch =
+        typeof patchOrUpdater === 'function'
+          ? patchOrUpdater(curDoc.metadata)
+          : patchOrUpdater;
+      const nextMeta: ScriptDocument['metadata'] = {
+        ...curDoc.metadata,
         ...patch,
         updatedAt: new Date().toISOString(),
-      },
-    });
-  };
+      };
+      nextMeta.mediaRefs = collectScriptMediaRefs(nextMeta, curDoc.blocks);
+      const nextDoc: ScriptDocument = {
+        ...curDoc,
+        metadata: nextMeta,
+      };
+      docRef.current = nextDoc;
+      onChange(nextDoc);
+    },
+    [onChange, readOnlyReason]
+  );
 
   const applyTemplateBlocks = (
     template: ScriptTemplate,
@@ -1524,51 +1570,92 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     kind: 'thumbnail' | 'poster' | 'inline' | 'audio',
     targetBlockId?: string | null
   ) => {
+    const targetDocId = docRef.current.metadata.id;
     const mediaId = createId('med');
     const ext = file.name.split('.').pop() || (kind === 'audio' ? 'mp3' : 'png');
     await storageService.saveMedia(mediaId, file, `media/${mediaId}.${ext}`);
 
-    if (kind === 'thumbnail') {
-      updateMetadata({ thumbnailMediaId: mediaId });
-      showToast('Thumbnail added');
-    } else if (kind === 'poster') {
-      updateMetadata({ posterMediaId: mediaId });
-      showToast('Poster added');
-    } else if (kind === 'inline' && targetBlockId) {
-      const next = doc.blocks.map((b) =>
-        b.id === targetBlockId
-          ? { ...b, type: 'image' as const, imageId: mediaId, imageCaption: file.name }
-          : b
-      );
-      updateDoc(next, undefined, { immediateHistory: true });
-      showToast('Image inserted');
-    } else if (kind === 'audio' && targetBlockId) {
-      const cleanName = file.name.replace(/\.[^.]+$/, '');
-      const next = doc.blocks.map((b) =>
-        b.id === targetBlockId
-          ? {
-              ...b,
-              type: 'audio' as const,
-              audioId: mediaId,
-              audioTitle: b.audioTitle && b.audioTitle !== 'Voiceover Note' ? b.audioTitle : cleanName,
-            }
-          : b
-      );
-      updateDoc(next, undefined, { immediateHistory: true });
-      showToast('Audio clip attached');
+    const cleanAudioName = file.name.replace(/\.[^.]+$/, '');
+    const applyToDoc = (latest: ScriptDocument): ScriptDocument => {
+      if (kind === 'thumbnail' || kind === 'poster') {
+        const meta: ScriptDocument['metadata'] = {
+          ...latest.metadata,
+          ...(kind === 'thumbnail' ? { thumbnailMediaId: mediaId } : { posterMediaId: mediaId }),
+          updatedAt: new Date().toISOString(),
+        };
+        meta.mediaRefs = collectScriptMediaRefs(meta, latest.blocks);
+        return { ...latest, metadata: meta };
+      }
+      const nextBlocks = latest.blocks.map((b) => {
+        if (b.id !== targetBlockId) return b;
+        if (kind === 'inline') {
+          return { ...b, type: 'image' as const, imageId: mediaId, imageCaption: file.name };
+        }
+        return {
+          ...b,
+          type: 'audio' as const,
+          audioId: mediaId,
+          audioTitle:
+            b.audioTitle && b.audioTitle !== 'Voiceover Note' ? b.audioTitle : cleanAudioName,
+        };
+      });
+      const firstInline = extractFirstInlineImageId(nextBlocks);
+      const nextMeta: ScriptDocument['metadata'] = {
+        ...latest.metadata,
+        ...computeScriptMetrics(nextBlocks),
+        firstInlineImageId: firstInline,
+        updatedAt: new Date().toISOString(),
+      };
+      nextMeta.mediaRefs = collectScriptMediaRefs(nextMeta, nextBlocks);
+      return { metadata: nextMeta, blocks: nextBlocks };
+    };
+
+    if (docRef.current.metadata.id === targetDocId) {
+      if (kind === 'thumbnail') {
+        updateMetadata({ thumbnailMediaId: mediaId });
+        showToast('Thumbnail added');
+      } else if (kind === 'poster') {
+        updateMetadata({ posterMediaId: mediaId });
+        showToast('Poster added');
+      } else if (kind === 'inline' && targetBlockId) {
+        const next = docRef.current.blocks.map((b) =>
+          b.id === targetBlockId
+            ? { ...b, type: 'image' as const, imageId: mediaId, imageCaption: file.name }
+            : b
+        );
+        updateDoc(next, undefined, { immediateHistory: true });
+        showToast('Image inserted');
+      } else if (kind === 'audio' && targetBlockId) {
+        const next = docRef.current.blocks.map((b) =>
+          b.id === targetBlockId
+            ? {
+                ...b,
+                type: 'audio' as const,
+                audioId: mediaId,
+                audioTitle:
+                  b.audioTitle && b.audioTitle !== 'Voiceover Note' ? b.audioTitle : cleanAudioName,
+              }
+            : b
+        );
+        updateDoc(next, undefined, { immediateHistory: true });
+        showToast('Audio clip attached');
+      }
+    } else if (onPatchScriptById) {
+      onPatchScriptById(targetDocId, applyToDoc);
     }
   };
 
   const handleExportDocx = async () => {
-    const blob = await generateDocxBlob(
-      doc,
+    const latestDoc = docRef.current;
+    const blob = await generateDocxBlobInBackground(
+      latestDoc,
       effectiveFonts.primaryFont,
       defaultDisplayMode,
       effectiveFonts.secondaryFont
     );
     const filename =
-      doc.metadata.docxFileName ||
-      `${(doc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`;
+      latestDoc.metadata.docxFileName ||
+      `${(latestDoc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`;
     triggerBlobDownload(blob, filename);
     showToast(`Exported ${filename}`);
   };
@@ -1835,7 +1922,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     historyRef.current = {
       docId: doc.metadata.id,
       past: [],
-      present: deepCloneSnapshot({
+      present: cloneStructuralSnapshot({
         title: doc.metadata.title,
         blocks: ensureTrailingParagraph(doc.blocks),
       }),
@@ -2899,6 +2986,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           </div>
         </div>
       </header>
+
+      {readOnlyReason && (
+        <div className="px-6 py-2.5 bg-[#F5EEDB] border-b border-[#800020]/15 text-[14px] text-[#800020] font-medium text-center">
+          {readOnlyReason}
+        </div>
+      )}
 
       {/* Template Edit Mode Bar */}
       {templateEditMode && (
@@ -4421,21 +4514,23 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 onClick={() => {
                   const kw = normalizeTemplateKeyword(tplKeyword || tplName);
                   if (!kw) return;
+                  const latestDoc = docRef.current;
                   onSaveTemplate(
                     tplName.trim() || kw,
                     kw,
-                    doc.blocks,
+                    latestDoc.blocks,
                     activeBodyPreset,
                     {
                       previewMediaId:
-                        doc.metadata.thumbnailMediaId ||
-                        doc.metadata.posterMediaId ||
-                        doc.metadata.firstInlineImageId,
-                      thumbnailMediaId: doc.metadata.thumbnailMediaId,
-                      posterMediaId: doc.metadata.posterMediaId,
+                        latestDoc.metadata.thumbnailMediaId ||
+                        latestDoc.metadata.posterMediaId ||
+                        latestDoc.metadata.firstInlineImageId,
+                      thumbnailMediaId: latestDoc.metadata.thumbnailMediaId,
+                      posterMediaId: latestDoc.metadata.posterMediaId,
                     },
                     undefined,
-                    doc.metadata.typography
+                    latestDoc.metadata.typography,
+                    latestDoc.metadata.infoTable
                   );
                   setTplModalOpen(false);
                   showToast(`Saved template #${kw}`);

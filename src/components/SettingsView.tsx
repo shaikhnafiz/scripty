@@ -31,10 +31,11 @@ import {
   loadGoogleFontsCatalog,
 } from '../services/fonts/googleFontsCatalog';
 import type { FolderConnectionStatus } from '../services/storage/StorageAdapter';
-import type { AppSettings, CustomFont } from '../types/scripty';
+import type { AppSettings, CustomFont, ScriptMetadata } from '../types/scripty';
 import {
   ARCHIVE_RETENTION_PRESETS,
   clampRetentionDays,
+  isScriptExpired,
   MAX_RETENTION_DAYS,
   MIN_RETENTION_DAYS,
 } from '../utils/archive';
@@ -45,7 +46,9 @@ import { Tooltip } from './Tooltip';
 interface SettingsViewProps {
   settings: AppSettings;
   folderStatus: FolderConnectionStatus;
+  archivedScripts?: ScriptMetadata[];
   onUpdateSettings: (next: AppSettings) => void;
+  onApplyRetentionToExisting?: (days: number, basis: 'from-today' | 'from-archived') => void;
   onPickMainFolder: () => Promise<void>;
   onPickBackupFolder: () => Promise<void>;
   onRunBackupNow: () => Promise<void>;
@@ -77,13 +80,16 @@ function compareSemverStrings(a: string, b: string): number {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   folderStatus,
+  archivedScripts = [],
   onUpdateSettings,
+  onApplyRetentionToExisting,
   onPickMainFolder,
   onPickBackupFolder,
   onRunBackupNow,
 }) => {
   const appVersion = useAppVersion();
   const [backingUp, setBackingUp] = useState(false);
+  const [applyRetentionModalOpen, setApplyRetentionModalOpen] = useState(false);
   const defaultRetention = clampRetentionDays(settings.defaultArchiveRetentionDays ?? 30);
   const [retentionMode, setRetentionMode] = useState<'preset' | 'custom'>(
     (ARCHIVE_RETENTION_PRESETS as readonly number[]).includes(defaultRetention)
@@ -327,6 +333,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const previewStack = buildDualFontStack(settings.englishFont, settings.banglaFont);
+  const defaultManagedArchivedCount = archivedScripts.filter(
+    (s) => s.retentionMode !== 'custom'
+  ).length;
+  const immediateExpireCount = archivedScripts.filter((s) => {
+    if (!s.archivedAt || s.retentionMode === 'custom') return false;
+    const baseMs = new Date(s.archivedAt).getTime();
+    if (Number.isNaN(baseMs)) return false;
+    const hypotheticalPurge = new Date(
+      baseMs + defaultRetention * 24 * 60 * 60 * 1000
+    ).toISOString();
+    return isScriptExpired({ ...s, purgeAt: hypotheticalPurge });
+  }).length;
   const backupFolderDisplay = folderStatus.backupFolderName || settings.backupFolderName || '';
   const hasBackupTarget = Boolean(folderStatus.backupFolderConnected || backupFolderDisplay);
   const effectiveLastBackupAt = hasBackupTarget
@@ -693,6 +711,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             )}
           </div>
         </div>
+
+        {archivedScripts.length > 0 && onApplyRetentionToExisting && (
+          <div className="px-4 py-2.5 sq-sm bg-[#FBF4EA] border border-[#800020]/[0.07] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
+            <span>
+              Applies automatically to new archives. Existing{' '}
+              <strong className="font-medium text-[#3A3A3C]">{archivedScripts.length}</strong>{' '}
+              archived {archivedScripts.length === 1 ? 'script keeps' : 'scripts keep'} their
+              current timers unless you update them.
+            </span>
+            <button
+              type="button"
+              onClick={() => setApplyRetentionModalOpen(true)}
+              className="px-3 py-1 sq-xs bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 text-[14px] font-medium text-[#800020] transition-colors shrink-0"
+            >
+              Apply {defaultRetention}d to existing…
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Desktop Updates (GitHub Releases) */}
@@ -834,6 +870,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Apply Retention to Existing Archived Scripts Confirmation */}
+      {applyRetentionModalOpen && onApplyRetentionToExisting && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+          onClick={() => setApplyRetentionModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scripty-apply-retention-title"
+        >
+          <div
+            className="w-full max-w-md bg-[#FFF9F2] border border-[#800020]/[0.14] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3
+                id="scripty-apply-retention-title"
+                className="text-[20px] font-bold text-[#1D1D1F]"
+              >
+                Update Archived Script Timers?
+              </h3>
+              <p className="text-[14px] text-[#6E6E73] mt-1">
+                {defaultManagedArchivedCount > 0
+                  ? `${defaultManagedArchivedCount} archived ${
+                      defaultManagedArchivedCount === 1 ? 'script uses' : 'scripts use'
+                    } the default timer. Custom per-script timers stay untouched.`
+                  : 'All archived scripts currently have custom per-script timers.'}
+              </p>
+              {immediateExpireCount > 0 && (
+                <div className="mt-3 px-3.5 py-2.5 sq-sm bg-[#F5EEDB] border border-[#800020]/[0.15] text-[14px] text-[#800020]">
+                  <strong>{immediateExpireCount}</strong>{' '}
+                  {immediateExpireCount === 1 ? 'script was' : 'scripts were'} archived over{' '}
+                  {defaultRetention} days ago. Choose <strong>Restart from Today</strong> to keep{' '}
+                  {immediateExpireCount === 1 ? 'it' : 'them'} safely for {defaultRetention} more
+                  days.
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setApplyRetentionModalOpen(false)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.04]"
+              >
+                Keep Existing
+              </button>
+              {defaultManagedArchivedCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onApplyRetentionToExisting(defaultRetention, 'from-today');
+                    setApplyRetentionModalOpen(false);
+                  }}
+                  className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                >
+                  Restart {defaultRetention}d from Today
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Release Notes Modal */}
       {releaseNotesOpen && (

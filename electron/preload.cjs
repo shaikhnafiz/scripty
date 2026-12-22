@@ -17,4 +17,54 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
       ipcRenderer.removeListener('scripty:update-status', handler);
     };
   },
+  onRequestFinalFlush: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = () => callback();
+    ipcRenderer.on('scripty:request-final-flush', handler);
+    return () => {
+      ipcRenderer.removeListener('scripty:request-final-flush', handler);
+    };
+  },
+  notifyFinalFlushDone: () => {
+    ipcRenderer.send('scripty:final-flush-done');
+  },
+  storage: {
+    init: () => ipcRenderer.invoke('scripty:storage:init'),
+    getStatus: () => ipcRenderer.invoke('scripty:storage:status'),
+    loadIndex: () => ipcRenderer.invoke('scripty:storage:load-index'),
+    saveIndex: (index) => ipcRenderer.invoke('scripty:storage:save-index', index),
+    loadScript: (scriptId) => ipcRenderer.invoke('scripty:storage:load-script', scriptId),
+    saveScript: (doc, docxBytes, docxFileName) =>
+      ipcRenderer.invoke('scripty:storage:save-script', doc, docxBytes, docxFileName),
+    deleteScript: (scriptId, docxFileName) =>
+      ipcRenderer.invoke('scripty:storage:delete-script', scriptId, docxFileName),
+    loadTemplates: () => ipcRenderer.invoke('scripty:storage:load-templates'),
+    saveTemplates: (templates) => ipcRenderer.invoke('scripty:storage:save-templates', templates),
+    saveMedia: (mediaId, bytes, relativePath) =>
+      ipcRenderer.invoke('scripty:storage:save-media', mediaId, bytes, relativePath),
+    loadMedia: (mediaId) => ipcRenderer.invoke('scripty:storage:load-media', mediaId),
+    deleteMedia: (mediaId) => ipcRenderer.invoke('scripty:storage:delete-media', mediaId),
+    saveThumb: (mediaId, bytes) => ipcRenderer.invoke('scripty:storage:save-thumb', mediaId, bytes),
+    saveFont: (fontId, bytes, fileName) =>
+      ipcRenderer.invoke('scripty:storage:save-font', fontId, bytes, fileName),
+    loadFont: (fontId, fileName) => ipcRenderer.invoke('scripty:storage:load-font', fontId, fileName),
+    deleteFont: (fontId, fileName) =>
+      ipcRenderer.invoke('scripty:storage:delete-font', fontId, fileName),
+    runBackupNow: () => ipcRenderer.invoke('scripty:storage:run-backup'),
+    pickBackupFolder: () => ipcRenderer.invoke('scripty:storage:pick-backup-folder'),
+    pickFolderDialog: (titleText) => ipcRenderer.invoke('scripty:storage:pick-folder-dialog', titleText),
+    inspectMainFolder: (folderPath) =>
+      ipcRenderer.invoke('scripty:storage:inspect-main-folder', folderPath),
+    switchMainFolder: (folderPath, strategy) =>
+      ipcRenderer.invoke('scripty:storage:switch-main-folder', folderPath, strategy),
+    useDefaultFallback: () => ipcRenderer.invoke('scripty:storage:use-default-fallback'),
+    importLegacyIdb: (bundle) => ipcRenderer.invoke('scripty:storage:import-idb', bundle),
+    createSnapshot: (label) => ipcRenderer.invoke('scripty:storage:create-snapshot', label),
+    listSnapshots: () => ipcRenderer.invoke('scripty:storage:list-snapshots'),
+    restoreScriptFromSnapshot: (scriptId, snapName) =>
+      ipcRenderer.invoke('scripty:storage:restore-script-snapshot', scriptId, snapName),
+    unlockDowngrade: () => ipcRenderer.invoke('scripty:storage:unlock-downgrade'),
+    consumeNotices: () => ipcRenderer.invoke('scripty:storage:consume-notices'),
+    drain: () => ipcRenderer.invoke('scripty:storage:drain'),
+  },
 });

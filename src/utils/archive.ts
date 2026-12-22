@@ -64,22 +64,30 @@ export function formatRemainingRetention(purgeAt?: string, nowMs = Date.now()): 
 
 /**
  * Collects unique media IDs referenced directly inside a script's metadata and blocks,
- * excluding any media still referenced by other scripts or space branding.
+ * excluding any media still referenced by remaining scripts (including all block images/audio),
+ * templates, or space branding.
  */
 export function findOrphanedMediaIdsForPurgedScripts(
   purgedDocs: Array<{ meta: ScriptMetadata; doc: ScriptDocument | null }>,
   remainingScripts: ScriptMetadata[],
   spaces: Space[],
-  templates: ScriptTemplate[] = []
+  templates: ScriptTemplate[] = [],
+  remainingDocs: ScriptDocument[] = []
 ): string[] {
   const candidateIds = new Set<string>();
   for (const { meta, doc } of purgedDocs) {
     if (meta.thumbnailMediaId) candidateIds.add(meta.thumbnailMediaId);
     if (meta.posterMediaId) candidateIds.add(meta.posterMediaId);
     if (meta.firstInlineImageId) candidateIds.add(meta.firstInlineImageId);
+    if (Array.isArray(meta.mediaRefs)) {
+      for (const id of meta.mediaRefs) {
+        if (id) candidateIds.add(id);
+      }
+    }
     if (doc) {
       for (const blk of doc.blocks) {
         if (blk.imageId) candidateIds.add(blk.imageId);
+        if (blk.audioId) candidateIds.add(blk.audioId);
       }
     }
   }
@@ -95,6 +103,17 @@ export function findOrphanedMediaIdsForPurgedScripts(
     if (sc.thumbnailMediaId) stillReferenced.add(sc.thumbnailMediaId);
     if (sc.posterMediaId) stillReferenced.add(sc.posterMediaId);
     if (sc.firstInlineImageId) stillReferenced.add(sc.firstInlineImageId);
+    if (Array.isArray(sc.mediaRefs)) {
+      for (const id of sc.mediaRefs) {
+        if (id) stillReferenced.add(id);
+      }
+    }
+  }
+  for (const rDoc of remainingDocs) {
+    for (const blk of rDoc.blocks) {
+      if (blk.imageId) stillReferenced.add(blk.imageId);
+      if (blk.audioId) stillReferenced.add(blk.audioId);
+    }
   }
   for (const tpl of templates) {
     if (tpl.previewMediaId) stillReferenced.add(tpl.previewMediaId);
@@ -103,4 +122,43 @@ export function findOrphanedMediaIdsForPurgedScripts(
   }
 
   return Array.from(candidateIds).filter((id) => !stillReferenced.has(id));
+}
+
+/**
+ * Returns only branding media IDs from deletedSpace that are not referenced by any
+ * remaining space, script, or template.
+ */
+export function findOrphanedSpaceMediaIds(
+  deletedSpace: Space,
+  remainingSpaces: Space[],
+  allScripts: ScriptMetadata[],
+  templates: ScriptTemplate[] = []
+): string[] {
+  const candidates = [deletedSpace.coverMediaId, deletedSpace.dpMediaId].filter(
+    (id): id is string => Boolean(id)
+  );
+  if (candidates.length === 0) return [];
+
+  const stillReferenced = new Set<string>();
+  for (const sp of remainingSpaces) {
+    if (sp.coverMediaId) stillReferenced.add(sp.coverMediaId);
+    if (sp.dpMediaId) stillReferenced.add(sp.dpMediaId);
+  }
+  for (const sc of allScripts) {
+    if (sc.thumbnailMediaId) stillReferenced.add(sc.thumbnailMediaId);
+    if (sc.posterMediaId) stillReferenced.add(sc.posterMediaId);
+    if (sc.firstInlineImageId) stillReferenced.add(sc.firstInlineImageId);
+    if (Array.isArray(sc.mediaRefs)) {
+      for (const id of sc.mediaRefs) {
+        if (id) stillReferenced.add(id);
+      }
+    }
+  }
+  for (const tpl of templates) {
+    if (tpl.previewMediaId) stillReferenced.add(tpl.previewMediaId);
+    if (tpl.thumbnailMediaId) stillReferenced.add(tpl.thumbnailMediaId);
+    if (tpl.posterMediaId) stillReferenced.add(tpl.posterMediaId);
+  }
+
+  return candidates.filter((id) => !stillReferenced.has(id));
 }

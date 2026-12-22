@@ -1,8 +1,30 @@
-const { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeImage,
+  protocol,
+  session,
+  shell,
+} = require('electron');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { autoUpdater } = require('electron-updater');
+const { createWorkspaceStorage } = require('./workspaceStorage.cjs');
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'scripty-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+    },
+  },
+]);
 
 const DEV_SERVER_URL = process.env.SCRIPTY_DEV_SERVER_URL || 'http://localhost:5173';
 const GITHUB_OWNER = 'shaikhnafiz';
@@ -13,11 +35,59 @@ const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/
 let mainWindow = null;
 let cachedSystemFonts = null;
 let updaterInitialized = false;
+let workspaceStorage = null;
+let allowWindowClose = false;
+let pendingFlushPromise = null;
 let lastUpdateStatus = {
   state: 'idle',
   currentVersion: app.getVersion(),
   canAutoDownload: app.isPackaged,
 };
+
+function getWorkspaceStorage() {
+  if (!workspaceStorage) {
+    workspaceStorage = createWorkspaceStorage({
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+    });
+  }
+  return workspaceStorage;
+}
+
+function requestRendererFinalFlush() {
+  if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ipcMain.removeListener('scripty:final-flush-done', onDone);
+      resolve();
+    };
+    const onDone = () => finish();
+    const timer = setTimeout(finish, 2500);
+    ipcMain.once('scripty:final-flush-done', onDone);
+    try {
+      mainWindow.webContents.send('scripty:request-final-flush');
+    } catch {
+      finish();
+    }
+  });
+}
+
+function runQuitFlushBarrier() {
+  if (pendingFlushPromise) return pendingFlushPromise;
+  pendingFlushPromise = (async () => {
+    try {
+      await requestRendererFinalFlush();
+      await getWorkspaceStorage().shutdown();
+    } finally {
+      pendingFlushPromise = null;
+    }
+  })();
+  return pendingFlushPromise;
+}
 
 function resolveAppIcon() {
   const candidates = [
@@ -445,8 +515,20 @@ function createMainWindow() {
     }
   });
 
+  mainWindow.on('close', (event) => {
+    if (allowWindowClose) return;
+    event.preventDefault();
+    void runQuitFlushBarrier().finally(() => {
+      allowWindowClose = true;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.close();
+      }
+    });
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
+    allowWindowClose = false;
   });
 
   void mainWindow.loadURL(DEV_SERVER_URL);
@@ -456,6 +538,149 @@ app.setName('Scripty');
 
 app.whenReady().then(() => {
   initAutoUpdater();
+
+  // Serve locally stored media and pre-generated thumbnails cleanly via scripty-media://
+  protocol.handle('scripty-media', async (request) => {
+    try {
+      const url = new URL(request.url);
+      const kind = url.hostname; // 'thumb' | 'media'
+      const mediaId = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+      const storage = getWorkspaceStorage();
+      let buf = null;
+      if (kind === 'thumb') {
+        buf = await storage.loadThumbMedia(mediaId);
+      }
+      if (!buf) {
+        buf = await storage.loadMedia(mediaId);
+      }
+      if (!buf) {
+        return new Response('Not found', { status: 404 });
+      }
+      const isWebp =
+        buf.length >= 12 &&
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP';
+      const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50;
+      const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8;
+      const mime = isWebp
+        ? 'image/webp'
+        : isPng
+          ? 'image/png'
+          : isJpeg
+            ? 'image/jpeg'
+            : 'application/octet-stream';
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'Content-Type': mime,
+          'Cache-Control': 'private, max-age=3600',
+        },
+      });
+    } catch {
+      return new Response('Error', { status: 500 });
+    }
+  });
+
+  ipcMain.handle('scripty:storage:init', async () => getWorkspaceStorage().initWorkspace());
+  ipcMain.handle('scripty:storage:status', () => getWorkspaceStorage().getStatus());
+  ipcMain.handle('scripty:storage:load-index', async () => getWorkspaceStorage().loadIndex());
+  ipcMain.handle('scripty:storage:save-index', async (_e, idx) => {
+    await getWorkspaceStorage().saveIndex(idx);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:load-script', async (_e, scriptId) =>
+    getWorkspaceStorage().loadScript(scriptId)
+  );
+  ipcMain.handle('scripty:storage:save-script', async (_e, doc, docxBytes, docxFileName) => {
+    await getWorkspaceStorage().saveScript(doc, docxBytes, docxFileName);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:delete-script', async (_e, scriptId, docxFileName) => {
+    await getWorkspaceStorage().deleteScript(scriptId, docxFileName);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:load-templates', async () =>
+    getWorkspaceStorage().loadTemplates()
+  );
+  ipcMain.handle('scripty:storage:save-templates', async (_e, templates) => {
+    await getWorkspaceStorage().saveTemplates(templates);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:save-media', async (_e, mediaId, bytes, relativePath) => {
+    await getWorkspaceStorage().saveMedia(mediaId, bytes, relativePath);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:load-media', async (_e, mediaId) =>
+    getWorkspaceStorage().loadMedia(mediaId)
+  );
+  ipcMain.handle('scripty:storage:delete-media', async (_e, mediaId) => {
+    await getWorkspaceStorage().deleteMedia(mediaId);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:save-thumb', async (_e, mediaId, bytes) => {
+    await getWorkspaceStorage().saveThumbMedia(mediaId, bytes);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:save-font', async (_e, fontId, bytes, fileName) => {
+    await getWorkspaceStorage().saveFontFile(fontId, bytes, fileName);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:load-font', async (_e, fontId, fileName) =>
+    getWorkspaceStorage().loadFontBuffer(fontId, fileName)
+  );
+  ipcMain.handle('scripty:storage:delete-font', async (_e, fontId, fileName) => {
+    await getWorkspaceStorage().deleteFontFile(fontId, fileName);
+    return true;
+  });
+  ipcMain.handle('scripty:storage:run-backup', async () => getWorkspaceStorage().runBackupNow());
+  ipcMain.handle('scripty:storage:pick-backup-folder', async () => {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Choose Backup Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    await getWorkspaceStorage().setBackupFolderPath(res.filePaths[0]);
+    return getWorkspaceStorage().getStatus();
+  });
+  ipcMain.handle('scripty:storage:pick-folder-dialog', async (_e, titleText) => {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: titleText || 'Choose Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    return res.filePaths[0];
+  });
+  ipcMain.handle('scripty:storage:inspect-main-folder', async (_e, folderPath) =>
+    getWorkspaceStorage().inspectTargetMainFolder(folderPath)
+  );
+  ipcMain.handle('scripty:storage:switch-main-folder', async (_e, folderPath, strategy) =>
+    getWorkspaceStorage().switchMainFolder(folderPath, strategy)
+  );
+  ipcMain.handle('scripty:storage:use-default-fallback', async () =>
+    getWorkspaceStorage().useDefaultFallbackFolder()
+  );
+  ipcMain.handle('scripty:storage:import-idb', async (_e, bundle) =>
+    getWorkspaceStorage().importLegacyIdbWorkspace(bundle)
+  );
+  ipcMain.handle('scripty:storage:create-snapshot', async (_e, label) =>
+    getWorkspaceStorage().createSnapshot(label)
+  );
+  ipcMain.handle('scripty:storage:list-snapshots', async () =>
+    getWorkspaceStorage().listBackupsAndSnapshots()
+  );
+  ipcMain.handle('scripty:storage:restore-script-snapshot', async (_e, scriptId, snapName) =>
+    getWorkspaceStorage().restoreScriptFromSnapshot(scriptId, snapName)
+  );
+  ipcMain.handle('scripty:storage:unlock-downgrade', async () =>
+    getWorkspaceStorage().unlockDowngradeWithSnapshot()
+  );
+  ipcMain.handle('scripty:storage:consume-notices', () =>
+    getWorkspaceStorage().consumeNotices()
+  );
+  ipcMain.handle('scripty:storage:drain', async () => {
+    await getWorkspaceStorage().drainWrites();
+    return true;
+  });
 
   ipcMain.handle('scripty:get-system-fonts', async () => {
     try {
@@ -492,8 +717,11 @@ app.whenReady().then(() => {
     }
   });
 
-  ipcMain.handle('scripty:install-update', () => {
+  ipcMain.handle('scripty:install-update', async () => {
     if (app.isPackaged && lastUpdateStatus.state === 'downloaded') {
+      await runQuitFlushBarrier();
+      await getWorkspaceStorage().createSnapshot(`pre-update-v${app.getVersion()}`);
+      allowWindowClose = true;
       setImmediate(() => {
         autoUpdater.quitAndInstall();
       });
@@ -551,6 +779,15 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
     }
+  });
+});
+
+app.on('before-quit', (event) => {
+  if (allowWindowClose) return;
+  event.preventDefault();
+  void runQuitFlushBarrier().finally(() => {
+    allowWindowClose = true;
+    app.quit();
   });
 });
 

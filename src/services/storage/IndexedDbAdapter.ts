@@ -246,4 +246,85 @@ export class IndexedDbAdapter implements StorageAdapter {
     });
     return now;
   }
+
+  private async getAllEntries<T>(storeName: string): Promise<Array<{ key: string; value: T }>> {
+    await this.init();
+    return new Promise((resolve, reject) => {
+      const tx = this.db!.transaction(storeName, 'readonly');
+      const store = tx.objectStore(storeName);
+      const result: Array<{ key: string; value: T }> = [];
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          result.push({ key: String(cursor.key), value: cursor.value as T });
+          cursor.continue();
+        } else {
+          resolve(result);
+        }
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async exportLegacyBundle(): Promise<{
+    index: WorkspaceIndex | null;
+    templates: ScriptTemplate[] | null;
+    scripts: ScriptDocument[];
+    media: Array<{ id: string; relativePath: string; bytes: Uint8Array }>;
+    fonts: Array<{ id: string; fileName: string; bytes: Uint8Array }>;
+    docx: Array<{ fileName: string; bytes: Uint8Array }>;
+  } | null> {
+    const index = await this.loadIndex();
+    if (!index) return null;
+    const templates = await this.loadTemplates();
+    const scriptRows = await this.getAllEntries<ScriptDocument>(STORES.SCRIPTS);
+    const scripts = scriptRows.map((r) => r.value).filter(isValidScriptDocument);
+
+    const mediaRows = await this.getAllEntries<Blob>(STORES.MEDIA);
+    const media: Array<{ id: string; relativePath: string; bytes: Uint8Array }> = [];
+    for (const row of mediaRows) {
+      if (row.value instanceof Blob) {
+        const buf = await row.value.arrayBuffer();
+        const relPath = index.media?.[row.key]?.relativePath || row.key;
+        media.push({ id: row.key, relativePath: relPath, bytes: new Uint8Array(buf) });
+      }
+    }
+
+    const fontRows = await this.getAllEntries<Blob>(STORES.FONTS);
+    const fontNameMap = new Map<string, string>();
+    for (const cf of index.settings?.customFonts || []) {
+      if (cf.faces && cf.faces.length > 0) {
+        for (const p of cf.faces) fontNameMap.set(p.mediaId, p.fileName);
+      } else {
+        fontNameMap.set(cf.mediaId, cf.fileName);
+      }
+    }
+    const fonts: Array<{ id: string; fileName: string; bytes: Uint8Array }> = [];
+    for (const row of fontRows) {
+      if (row.value instanceof Blob) {
+        const buf = await row.value.arrayBuffer();
+        fonts.push({
+          id: row.key,
+          fileName: fontNameMap.get(row.key) || row.key,
+          bytes: new Uint8Array(buf),
+        });
+      }
+    }
+
+    const docxRows = await this.getAllEntries<Blob>(STORES.DOCX);
+    const docx: Array<{ fileName: string; bytes: Uint8Array }> = [];
+    for (const row of docxRows) {
+      if (row.value instanceof Blob) {
+        const buf = await row.value.arrayBuffer();
+        const meta = index.scripts.find((s) => s.id === row.key);
+        docx.push({
+          fileName: meta?.docxFileName || `${row.key}.docx`,
+          bytes: new Uint8Array(buf),
+        });
+      }
+    }
+
+    return { index, templates, scripts, media, fonts, docx };
+  }
 }

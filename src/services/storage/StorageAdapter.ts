@@ -1,15 +1,25 @@
 import type { ScriptDocument, ScriptTemplate, WorkspaceIndex } from '../../types/scripty';
 
-export type StorageBackendMode = 'indexeddb' | 'fs-access' | 'tauri';
+export type StorageBackendMode = 'indexeddb' | 'fs-access' | 'electron-fs' | 'tauri';
 
 export interface FolderConnectionStatus {
   mode: StorageBackendMode;
   fsSupported: boolean;
   mainFolderConnected: boolean;
   mainFolderName?: string;
+  mainFolderPath?: string;
+  mainFolderUnavailable?: boolean;
+  missingMainFolderPath?: string | null;
   backupFolderConnected: boolean;
   backupFolderName?: string;
-  lastBackupAt?: string;
+  backupFolderPath?: string | null;
+  lastBackupAt?: string | null;
+  lockConflict?: boolean;
+  downgradeLock?: {
+    detectedSchemaVersion: number;
+    writtenByAppVersion: string;
+    currentSchemaVersion: number;
+  } | null;
 }
 
 /**

@@ -50,7 +50,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
     }
 
     storageService
-      .getMediaUrl(mediaId)
+      .getMediaUrl(mediaId, { thumbnail: variant === 'poster' || variant === 'thumbnail' })
       .then((url) => {
         if (mounted) {
           setResolved({ forId: mediaId, url, failed: !url });
@@ -65,7 +65,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
     return () => {
       mounted = false;
     };
-  }, [mediaId]);
+  }, [mediaId, variant]);
 
   const activeUrl =
     mediaId && resolved?.forId === mediaId && !resolved.failed ? resolved.url : null;
@@ -75,6 +75,8 @@ export const MediaImage: React.FC<MediaImageProps> = ({
       <img
         src={activeUrl}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         onError={() => {
           if (mediaId) {
             setResolved({ forId: mediaId, url: null, failed: true });

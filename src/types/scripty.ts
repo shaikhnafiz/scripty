@@ -153,9 +153,11 @@ export interface ScriptMetadata {
   createdAt: string;
   updatedAt: string;
   docxFileName?: string;
+  mediaRefs?: string[];
   archivedAt?: string;
   purgeAt?: string;
   retentionDays?: number;
+  retentionMode?: 'default' | 'custom';
 }
 
 export interface ScriptDocument {
