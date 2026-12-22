@@ -94,16 +94,56 @@ function renderCellBadge(
   if (col?.type === 'progress') {
     const prog = normalizeProgressRatingValue(val, 10);
     if (!prog) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
+    const ringColor = col.ringColor || col.accentColor;
+    const chipPreset = col.chipColor ? resolveOptionColor(col.chipColor, 'blue') : null;
+    if (isCard) {
+      return (
+        <span
+          className="inline-flex items-center justify-center px-2 py-1 sq-sm border"
+          style={
+            chipPreset
+              ? {
+                  backgroundColor: chipPreset.bg,
+                  borderColor: `${chipPreset.dot}38`,
+                  color: chipPreset.text,
+                }
+              : {
+                  backgroundColor: 'rgba(0, 0, 0, 0.04)',
+                  borderColor: 'rgba(0, 0, 0, 0.06)',
+                  color: '#1D1D1F',
+                }
+          }
+        >
+          <ProgressRing
+            value={prog.value}
+            max={prog.max}
+            size={32}
+            color={ringColor}
+            textColor={chipPreset ? chipPreset.text : '#1D1D1F'}
+            showValue
+          />
+        </span>
+      );
+    }
     return (
-      <span className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.045] text-[#3A3A3C] text-[13.5px] font-medium tabular-nums">
-        <ProgressRing
-          value={prog.value}
-          max={prog.max}
-          size={14}
-          color={col.accentColor}
-        />
+      <span
+        className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs border text-[13.5px] font-medium tabular-nums"
+        style={
+          chipPreset
+            ? {
+                backgroundColor: chipPreset.bg,
+                borderColor: `${chipPreset.dot}38`,
+                color: chipPreset.text,
+              }
+            : {
+                backgroundColor: 'rgba(0, 0, 0, 0.045)',
+                borderColor: 'transparent',
+                color: '#3A3A3C',
+              }
+        }
+      >
+        <ProgressRing value={prog.value} max={prog.max} size={15} color={ringColor} />
         <span>
-          {isCard ? `${col.name}: ` : ''}
           {prog.value}/{prog.max}
         </span>
       </span>
@@ -113,9 +153,26 @@ function renderCellBadge(
   if (col?.type === 'rating') {
     const rat = normalizeRatingValue(val);
     if (rat === null) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
+    const starColor = col.starColor || col.accentColor;
+    const chipPreset = col.chipColor ? resolveOptionColor(col.chipColor, 'amber') : null;
     return (
-      <span className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.045] text-[#3A3A3C] text-[13.5px] font-medium tabular-nums">
-        <YellowStarIcon size={13} color={col.accentColor} />
+      <span
+        className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs border text-[13.5px] font-medium tabular-nums"
+        style={
+          chipPreset
+            ? {
+                backgroundColor: chipPreset.bg,
+                borderColor: `${chipPreset.dot}38`,
+                color: chipPreset.text,
+              }
+            : {
+                backgroundColor: 'rgba(0, 0, 0, 0.045)',
+                borderColor: 'transparent',
+                color: '#3A3A3C',
+              }
+        }
+      >
+        <YellowStarIcon size={13} color={starColor} />
         <span>{isCard ? `${col.name}: ${rat}` : rat}</span>
       </span>
     );
@@ -362,11 +419,17 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     if (visibleItems.length === 0) return null;
     return (
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        {visibleItems.map(({ col, val }) => (
-          <Tooltip key={col.id} content={col.name} side="top">
-            <span className="max-w-full">{renderCellBadge(val, col, { isCard: true })}</span>
-          </Tooltip>
-        ))}
+        {visibleItems.map(({ col, val }) => {
+          const tip =
+            col.type === 'progress'
+              ? `${col.name}: ${formatPropertyValueText(val, col)}`
+              : col.name;
+          return (
+            <Tooltip key={col.id} content={tip} side="top">
+              <span className="max-w-full">{renderCellBadge(val, col, { isCard: true })}</span>
+            </Tooltip>
+          );
+        })}
       </div>
     );
   };

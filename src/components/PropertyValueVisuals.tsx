@@ -4,55 +4,82 @@ interface ProgressRingProps {
   value: number;
   max: number;
   size?: number;
+  strokeWidth?: number;
   darkMode?: boolean;
   color?: string;
+  textColor?: string;
+  showValue?: boolean;
 }
 
 export const ProgressRing: React.FC<ProgressRingProps> = ({
   value,
   max,
   size = 15,
+  strokeWidth: explicitStroke,
   darkMode = false,
   color,
+  textColor,
+  showValue = false,
 }) => {
   const safeMax = max > 0 ? max : 10;
   const ratio = Math.min(Math.max(0, value / safeMax), 1);
-  const strokeWidth = size >= 18 ? 2.4 : 2.1;
+  const strokeWidth = explicitStroke ?? (size >= 28 ? 3 : size >= 18 ? 2.4 : 2.1);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - ratio);
   const arcColor = color || (darkMode ? '#D45060' : '#800020');
+  const label = String(value);
+  const valueFontSize =
+    label.length >= 4
+      ? Math.max(8.5, Math.round(size * 0.27))
+      : Math.max(10, Math.round(size * 0.34));
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
-      aria-hidden="true"
-      className="shrink-0 -rotate-90"
+    <span
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: `${size}px`, height: `${size}px` }}
     >
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        fill="none"
-        stroke={darkMode ? 'rgba(255,255,255,0.16)' : '#E4DDD1'}
-        strokeWidth={strokeWidth}
-      />
-      {ratio > 0 && (
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        aria-hidden="true"
+        className="shrink-0 -rotate-90 block"
+      >
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={arcColor}
+          stroke={darkMode ? 'rgba(255,255,255,0.16)' : '#E4DDD1'}
           strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
         />
+        {ratio > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={arcColor}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+          />
+        )}
+      </svg>
+      {showValue && (
+        <span
+          className="absolute inset-0 flex items-center justify-center font-bold tabular-nums leading-none tracking-tight select-none pointer-events-none"
+          style={{
+            fontSize: `${valueFontSize}px`,
+            color: textColor || (darkMode ? '#F5EFE6' : '#1D1D1F'),
+          }}
+        >
+          {label}
+        </span>
       )}
-    </svg>
+    </span>
   );
 };
 

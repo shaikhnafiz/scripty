@@ -478,7 +478,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                               value={prog.value}
                               max={prog.max}
                               size={15}
-                              color={col.accentColor}
+                              color={col.ringColor || col.accentColor}
                             />
                             <input
                               type="number"
@@ -522,7 +522,7 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                             <YellowStarIcon
                               size={14}
                               filled={rat !== null}
-                              color={col.accentColor}
+                              color={col.starColor || col.accentColor}
                             />
                             <input
                               type="text"

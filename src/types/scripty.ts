@@ -46,6 +46,9 @@ export interface InfoColumnDef {
   options?: string[];
   optionColors?: Record<string, string>;
   accentColor?: string;
+  chipColor?: string;
+  ringColor?: string;
+  starColor?: string;
   width?: number;
 }
 
