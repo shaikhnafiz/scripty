@@ -1,4 +1,9 @@
-import type { ScriptDocument, ScriptMetadata, Space } from '../types/scripty';
+import type {
+  ScriptDocument,
+  ScriptMetadata,
+  ScriptTemplate,
+  Space,
+} from '../types/scripty';
 
 export const ARCHIVE_RETENTION_PRESETS = [3, 5, 30] as const;
 
@@ -64,7 +69,8 @@ export function formatRemainingRetention(purgeAt?: string, nowMs = Date.now()): 
 export function findOrphanedMediaIdsForPurgedScripts(
   purgedDocs: Array<{ meta: ScriptMetadata; doc: ScriptDocument | null }>,
   remainingScripts: ScriptMetadata[],
-  spaces: Space[]
+  spaces: Space[],
+  templates: ScriptTemplate[] = []
 ): string[] {
   const candidateIds = new Set<string>();
   for (const { meta, doc } of purgedDocs) {
@@ -89,6 +95,11 @@ export function findOrphanedMediaIdsForPurgedScripts(
     if (sc.thumbnailMediaId) stillReferenced.add(sc.thumbnailMediaId);
     if (sc.posterMediaId) stillReferenced.add(sc.posterMediaId);
     if (sc.firstInlineImageId) stillReferenced.add(sc.firstInlineImageId);
+  }
+  for (const tpl of templates) {
+    if (tpl.previewMediaId) stillReferenced.add(tpl.previewMediaId);
+    if (tpl.thumbnailMediaId) stillReferenced.add(tpl.thumbnailMediaId);
+    if (tpl.posterMediaId) stillReferenced.add(tpl.posterMediaId);
   }
 
   return Array.from(candidateIds).filter((id) => !stillReferenced.has(id));

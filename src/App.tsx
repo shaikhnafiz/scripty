@@ -9,6 +9,7 @@ import { SpaceView } from './components/SpaceView';
 import {
   createDefaultInfoTable,
   createSeedIndex,
+  DEFAULT_DASHBOARD_WIDGETS,
   DEFAULT_SETTINGS,
   SEED_SCRIPTS,
   SEED_TEMPLATES,
@@ -28,6 +29,8 @@ import type {
   ScriptMetadata,
   ScriptTemplate,
   Space,
+  TemplateBlockDraft,
+  WidgetKind,
   WorkspaceIndex,
   WriterMode,
   WriterModePrefs,
@@ -44,9 +47,106 @@ import {
   computeScriptMetrics,
   createId,
   ensureTrailingParagraph,
+  extractFirstInlineImageId,
   extractInfoTable,
   normalizeTemplateKeyword,
 } from './utils/metrics';
+
+const PERMANENT_WIDGET_KINDS = new Set<WidgetKind>([
+  'week-scripts',
+  'month-scripts',
+  'total-scripts',
+  'total-words',
+  'total-pages',
+  'total-runtime',
+  'recent-scripts',
+  'last-week-scripts',
+  'spaces-overview',
+  'archived-count',
+]);
+
+function cloneBlockDraftsFromDoc(
+  blocks: ScriptBlock[],
+  infoTable?: ScriptDocument['metadata']['infoTable']
+): TemplateBlockDraft[] {
+  const bodyBlocks = blocks.filter((b) => b.type !== 'infotable');
+  // Drop a single trailing empty spacer paragraph so templates stay compact
+  let trimmed = bodyBlocks;
+  if (
+    trimmed.length > 1 &&
+    trimmed[trimmed.length - 1].type === 'paragraph' &&
+    trimmed[trimmed.length - 1].content.trim() === ''
+  ) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  const drafts: TemplateBlockDraft[] = trimmed.map(
+    ({ id: _id, imageId: _img, imageCaption: _cap, ...rest }) => ({
+      ...rest,
+      tableData: rest.tableData ? rest.tableData.map((r) => [...r]) : undefined,
+    })
+  );
+  if (infoTable) {
+    drafts.unshift({
+      type: 'infotable',
+      content: '',
+      infoTable: {
+        ...infoTable,
+        columns: infoTable.columns.map((c) => ({
+          ...c,
+          options: c.options ? [...c.options] : undefined,
+          optionColors: c.optionColors ? { ...c.optionColors } : undefined,
+        })),
+        values: { ...infoTable.values },
+      },
+    });
+  }
+  return drafts;
+}
+
+function templateToEditableDocument(tpl: ScriptTemplate, defaultSpaceId: string): ScriptDocument {
+  const instantiated: ScriptBlock[] = tpl.blocks.map((b) => ({
+    ...b,
+    id: createId('blk'),
+    tableData: b.tableData ? b.tableData.map((r) => [...r]) : undefined,
+    infoTable: b.infoTable
+      ? {
+          ...b.infoTable,
+          columns: b.infoTable.columns.map((c) => ({
+            ...c,
+            options: c.options ? [...c.options] : undefined,
+            optionColors: c.optionColors ? { ...c.optionColors } : undefined,
+          })),
+          values: { ...b.infoTable.values },
+        }
+      : undefined,
+  }));
+
+  const extractedInfo = extractInfoTable(instantiated);
+  const bodyOnly = ensureTrailingParagraph(
+    instantiated.filter((b) => b.type !== 'infotable')
+  );
+  const metrics = computeScriptMetrics(bodyOnly);
+
+  return {
+    metadata: {
+      id: tpl.id,
+      spaceId: defaultSpaceId,
+      title: tpl.name,
+      date: tpl.updatedAt.slice(0, 10),
+      thumbnailMediaId: tpl.thumbnailMediaId || tpl.previewMediaId,
+      posterMediaId: tpl.posterMediaId,
+      firstInlineImageId: extractFirstInlineImageId(bodyOnly),
+      appliedTemplateId: tpl.id,
+      bodyFontSizePreset: tpl.paragraphFontSize || 'default',
+      templateBodyFontSizePreset: tpl.paragraphFontSize || 'default',
+      infoTable: extractedInfo,
+      ...metrics,
+      createdAt: tpl.createdAt,
+      updatedAt: tpl.updatedAt,
+    },
+    blocks: bodyOnly,
+  };
+}
 
 export function App() {
   const [loading, setLoading] = useState(true);
@@ -55,6 +155,9 @@ export function App() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
   const [activeScript, setActiveScript] = useState<ScriptDocument | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<ScriptTemplate | null>(null);
+  const [editingTemplateDraft, setEditingTemplateDraft] = useState<ScriptDocument | null>(null);
+  const [templateEditDirty, setTemplateEditDirty] = useState(false);
   const [writerMode, setWriterMode] = useState<WriterMode>('off');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [archivePendingScript, setArchivePendingScript] = useState<ScriptMetadata | null>(null);
@@ -71,10 +174,15 @@ export function App() {
   const saveInFlightRef = useRef<Promise<void> | null>(null);
   const saveEpochRef = useRef(0);
   const indexRef = useRef<WorkspaceIndex | null>(null);
+  const templatesRef = useRef<ScriptTemplate[]>([]);
 
   useEffect(() => {
     indexRef.current = index;
   }, [index]);
+
+  useEffect(() => {
+    templatesRef.current = templates;
+  }, [templates]);
 
   const permanentlyDeleteScripts = useCallback(
     async (scriptIds: string[], explicitIndex?: WorkspaceIndex): Promise<WorkspaceIndex | null> => {
@@ -96,7 +204,8 @@ export function App() {
       const orphanedMediaIds = findOrphanedMediaIdsForPurgedScripts(
         purgedDocs,
         remainingScripts,
-        currentIndex.spaces
+        currentIndex.spaces,
+        templatesRef.current
       );
 
       for (const mediaId of orphanedMediaIds) {
@@ -166,12 +275,24 @@ export function App() {
         await storageService.saveTemplates(loadedTemplates);
       }
 
-      // Ensure settings defaults exist
+      // Ensure settings defaults & migrate legacy fragile dashboard widgets cleanly
+      const rawWidgets = loadedIndex.settings?.dashboardWidgets;
+      const hasLegacyOrMissingWidgets =
+        !Array.isArray(rawWidgets) ||
+        rawWidgets.some((w) => !PERMANENT_WIDGET_KINDS.has(w.kind));
+      const migratedWidgets = hasLegacyOrMissingWidgets
+        ? DEFAULT_DASHBOARD_WIDGETS
+        : rawWidgets;
+
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
+        dashboardWidgets: migratedWidgets,
       };
       loadedIndex = { ...loadedIndex, settings: mergedSettings };
+      if (hasLegacyOrMissingWidgets) {
+        await storageService.saveIndex(loadedIndex);
+      }
 
       // Permanently purge any expired archived scripts at startup
       const cleanedIndex = await cleanupExpiredArchives(loadedIndex);
@@ -488,30 +609,73 @@ export function App() {
     }
   };
 
-  const handleCreateScript = async (targetSpaceId?: string, dateOverride?: string) => {
+  const handleCreateScript = async (
+    targetSpaceId?: string,
+    dateOverride?: string,
+    templateId?: string
+  ) => {
     if (!index) return;
     const spaceId = targetSpaceId || activeSpaceId || index.spaces[0]?.id;
     if (!spaceId) return;
 
     const now = new Date().toISOString();
-    const initialBlocks: ScriptBlock[] = [
+    const chosenTemplate = templateId
+      ? templates.find((t) => t.id === templateId)
+      : undefined;
+
+    let initialBlocks: ScriptBlock[] = [
       { id: createId('blk'), type: 'paragraph', content: '' },
     ];
+    let infoTable = createDefaultInfoTable({
+      genre: '',
+      year: String(new Date().getFullYear()),
+      status: 'Idea',
+      uploaded: false,
+      platforms: [],
+    });
+
+    if (chosenTemplate) {
+      const instantiated: ScriptBlock[] = chosenTemplate.blocks.map((b) => ({
+        ...b,
+        id: createId('blk'),
+        tableData: b.tableData ? b.tableData.map((r) => [...r]) : undefined,
+        infoTable: b.infoTable
+          ? {
+              ...b.infoTable,
+              columns: b.infoTable.columns.map((c) => ({
+                ...c,
+                options: c.options ? [...c.options] : undefined,
+                optionColors: c.optionColors ? { ...c.optionColors } : undefined,
+              })),
+              values: { ...b.infoTable.values },
+            }
+          : undefined,
+      }));
+      const tplInfo = extractInfoTable(instantiated);
+      if (tplInfo) {
+        infoTable = tplInfo;
+      }
+      initialBlocks = ensureTrailingParagraph(
+        instantiated.filter((b) => b.type !== 'infotable')
+      );
+    }
+
     const metrics = computeScriptMetrics(initialBlocks);
+    const presetId = chosenTemplate
+      ? resolveBodyTypographyPreset(chosenTemplate.paragraphFontSize).id
+      : undefined;
+
     const newDoc: ScriptDocument = {
       metadata: {
         id: createId('scr'),
         spaceId,
         title: '',
         date: dateOverride || now.slice(0, 10),
-        infoTable: createDefaultInfoTable({
-          genre: '',
-          year: String(new Date().getFullYear()),
-          status: 'Idea',
-          uploaded: false,
-          platforms: [],
-        }),
-        firstInlineImageId: undefined,
+        infoTable,
+        firstInlineImageId: extractFirstInlineImageId(initialBlocks),
+        appliedTemplateId: chosenTemplate?.id,
+        templateBodyFontSizePreset: presetId,
+        bodyFontSizePreset: presetId,
         ...metrics,
         createdAt: now,
         updatedAt: now,
@@ -527,6 +691,9 @@ export function App() {
     };
     persistIndex(nextIndex);
     await storageService.saveScript(newDoc);
+    setEditingTemplate(null);
+    setEditingTemplateDraft(null);
+    setTemplateEditDirty(false);
     setActiveScript(newDoc);
     setSaveStatus('saved');
     setActiveSpaceId(spaceId);
@@ -818,30 +985,172 @@ export function App() {
     name: string,
     keyword: string,
     blocks: ScriptBlock[],
-    paragraphFontSize: BodyFontSizePreset = 'default'
+    paragraphFontSize: BodyFontSizePreset = 'default',
+    previewMedia?: {
+      previewMediaId?: string;
+      thumbnailMediaId?: string;
+      posterMediaId?: string;
+    },
+    overwriteTemplateId?: string
   ) => {
     const now = new Date().toISOString();
-    const cleanKw = normalizeTemplateKeyword(keyword || name) || `tpl-${Date.now().toString().slice(-4)}`;
-    const existing = templates.find((t) => t.keyword === cleanKw);
+    const cleanKw =
+      normalizeTemplateKeyword(keyword || name) || `tpl-${Date.now().toString().slice(-4)}`;
+    const existing = overwriteTemplateId
+      ? templates.find((t) => t.id === overwriteTemplateId)
+      : templates.find((t) => t.keyword === cleanKw);
     const presetCfg = resolveBodyTypographyPreset(paragraphFontSize);
     const newTpl: ScriptTemplate = {
       id: existing?.id ?? createId('tpl'),
-      name,
+      name: name.trim() || cleanKw,
       keyword: cleanKw,
-      blocks: blocks.map(({ id: _id, imageId: _img, imageCaption: _cap, ...rest }) => rest),
+      blocks: cloneBlockDraftsFromDoc(blocks),
+      previewMediaId: previewMedia?.previewMediaId ?? existing?.previewMediaId,
+      thumbnailMediaId: previewMedia?.thumbnailMediaId ?? existing?.thumbnailMediaId,
+      posterMediaId: previewMedia?.posterMediaId ?? existing?.posterMediaId,
       paragraphFontSize: presetCfg.id,
       paragraphLineHeight: presetCfg.lineHeight,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
-    const next = [newTpl, ...templates.filter((t) => t.keyword !== cleanKw)];
+    const next = overwriteTemplateId
+      ? templates.map((t) => (t.id === overwriteTemplateId ? newTpl : t))
+      : [newTpl, ...templates.filter((t) => t.keyword !== cleanKw)];
     setTemplates(next);
+    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+    return newTpl;
+  };
+
+  const handleOpenTemplateForEdit = async (templateId: string) => {
+    await flushPendingSave();
+    const tpl = templates.find((t) => t.id === templateId);
+    if (!tpl || !index) return;
+    const defaultSpaceId = activeSpaceId || index.spaces[0]?.id || 'space_movies';
+    setActiveScript(null);
+    setEditingTemplate(tpl);
+    setEditingTemplateDraft(templateToEditableDocument(tpl, defaultSpaceId));
+    setTemplateEditDirty(false);
+    setWriterMode('off');
+    setActiveView('editor');
+  };
+
+  const handleTemplateDraftChange = (updatedDoc: ScriptDocument) => {
+    const normalizedBlocks = ensureTrailingParagraph(updatedDoc.blocks);
+    setEditingTemplateDraft(
+      normalizedBlocks === updatedDoc.blocks
+        ? updatedDoc
+        : { ...updatedDoc, blocks: normalizedBlocks }
+    );
+    setTemplateEditDirty(true);
+  };
+
+  const handleOverwriteEditedTemplate = (draftDoc: ScriptDocument) => {
+    if (!editingTemplate) return;
+    const now = new Date().toISOString();
+    const presetCfg = resolveBodyTypographyPreset(
+      draftDoc.metadata.bodyFontSizePreset ||
+        draftDoc.metadata.templateBodyFontSizePreset ||
+        editingTemplate.paragraphFontSize ||
+        'default'
+    );
+    const updatedTpl: ScriptTemplate = {
+      ...editingTemplate,
+      name: draftDoc.metadata.title.trim() || editingTemplate.name,
+      blocks: cloneBlockDraftsFromDoc(draftDoc.blocks, draftDoc.metadata.infoTable),
+      previewMediaId:
+        draftDoc.metadata.thumbnailMediaId ||
+        draftDoc.metadata.posterMediaId ||
+        draftDoc.metadata.firstInlineImageId ||
+        editingTemplate.previewMediaId,
+      thumbnailMediaId: draftDoc.metadata.thumbnailMediaId,
+      posterMediaId: draftDoc.metadata.posterMediaId,
+      paragraphFontSize: presetCfg.id,
+      paragraphLineHeight: presetCfg.lineHeight,
+      updatedAt: now,
+    };
+    const next = templates.map((t) => (t.id === updatedTpl.id ? updatedTpl : t));
+    setTemplates(next);
+    setEditingTemplate(updatedTpl);
+    setTemplateEditDirty(false);
+    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+  };
+
+  const handleSaveTemplateAsCopy = (
+    name: string,
+    keyword: string,
+    draftDoc: ScriptDocument
+  ) => {
+    const baseKw =
+      normalizeTemplateKeyword(keyword || name) || `tpl-${Date.now().toString().slice(-4)}`;
+    let uniqueKw = baseKw;
+    let suffix = 2;
+    while (templates.some((t) => t.keyword === uniqueKw)) {
+      uniqueKw = `${baseKw}-${suffix}`;
+      suffix += 1;
+    }
+    const now = new Date().toISOString();
+    const presetCfg = resolveBodyTypographyPreset(
+      draftDoc.metadata.bodyFontSizePreset ||
+        draftDoc.metadata.templateBodyFontSizePreset ||
+        'default'
+    );
+    const copyTpl: ScriptTemplate = {
+      id: createId('tpl'),
+      name: name.trim() || uniqueKw,
+      keyword: uniqueKw,
+      blocks: cloneBlockDraftsFromDoc(draftDoc.blocks, draftDoc.metadata.infoTable),
+      previewMediaId:
+        draftDoc.metadata.thumbnailMediaId ||
+        draftDoc.metadata.posterMediaId ||
+        draftDoc.metadata.firstInlineImageId,
+      thumbnailMediaId: draftDoc.metadata.thumbnailMediaId,
+      posterMediaId: draftDoc.metadata.posterMediaId,
+      paragraphFontSize: presetCfg.id,
+      paragraphLineHeight: presetCfg.lineHeight,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const next = [copyTpl, ...templates];
+    setTemplates(next);
+    setEditingTemplate(copyTpl);
+    setEditingTemplateDraft(
+      templateToEditableDocument(copyTpl, draftDoc.metadata.spaceId)
+    );
+    setTemplateEditDirty(false);
+    void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
+  };
+
+  const handleRenameTemplate = (templateId: string, name: string, keyword: string) => {
+    const now = new Date().toISOString();
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const cleanKw =
+      normalizeTemplateKeyword(keyword || cleanName) || `tpl-${Date.now().toString().slice(-4)}`;
+    const next = templates.map((t) =>
+      t.id === templateId ? { ...t, name: cleanName, keyword: cleanKw, updatedAt: now } : t
+    );
+    setTemplates(next);
+    if (editingTemplate?.id === templateId) {
+      setEditingTemplate((prev) =>
+        prev ? { ...prev, name: cleanName, keyword: cleanKw, updatedAt: now } : prev
+      );
+      setEditingTemplateDraft((prev) =>
+        prev ? { ...prev, metadata: { ...prev.metadata, title: cleanName } } : prev
+      );
+    }
     void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
   };
 
   const handleDeleteTemplate = (templateId: string) => {
     const next = templates.filter((t) => t.id !== templateId);
     setTemplates(next);
+    if (editingTemplate?.id === templateId) {
+      setEditingTemplate(null);
+      setEditingTemplateDraft(null);
+      setTemplateEditDirty(false);
+      setWriterMode('off');
+      setActiveView('dashboard');
+    }
     void storageService.saveTemplates(next, index?.settings.backupDebounceMs);
   };
 
@@ -891,8 +1200,9 @@ export function App() {
   const activeSpace =
     index.spaces.find((sp) => sp.id === activeSpaceId) || index.spaces[0] || null;
 
+  const editorDoc = editingTemplate ? editingTemplateDraft : activeScript;
   const activeWriterMode: WriterMode =
-    activeView === 'editor' && activeScript ? writerMode : 'off';
+    activeView === 'editor' && editorDoc ? writerMode : 'off';
   const isNightWriterShell = activeWriterMode === 'night';
   const defaultWriterPrefs: WriterModePrefs = {
     spotlightIntensity: 'focused',
@@ -924,11 +1234,17 @@ export function App() {
         writerDimmed={isNightWriterShell}
         onSelectDashboard={() => {
           void flushPendingSave();
+          setEditingTemplate(null);
+          setEditingTemplateDraft(null);
+          setTemplateEditDirty(false);
           setWriterMode('off');
           setActiveView('dashboard');
         }}
         onSelectSpace={(spaceId) => {
           void flushPendingSave();
+          setEditingTemplate(null);
+          setEditingTemplateDraft(null);
+          setTemplateEditDirty(false);
           setWriterMode('off');
           setActiveSpaceId(spaceId);
           setActiveView('space');
@@ -938,11 +1254,17 @@ export function App() {
         onDeleteSpace={(spaceId, disposition) => void handleDeleteSpace(spaceId, disposition)}
         onSelectArchive={() => {
           void flushPendingSave();
+          setEditingTemplate(null);
+          setEditingTemplateDraft(null);
+          setTemplateEditDirty(false);
           setWriterMode('off');
           setActiveView('archive');
         }}
         onSelectSettings={() => {
           void flushPendingSave();
+          setEditingTemplate(null);
+          setEditingTemplateDraft(null);
+          setTemplateEditDirty(false);
           setWriterMode('off');
           setActiveView('settings');
         }}
@@ -953,10 +1275,23 @@ export function App() {
           <DashboardView
             scripts={activeScripts}
             spaces={index.spaces}
+            archivedCount={archivedScripts.length}
             widgets={index.settings.dashboardWidgets}
+            templates={templates}
             onUpdateWidgets={handleUpdateWidgets}
+            onRestoreDefaultWidgets={() => handleUpdateWidgets(DEFAULT_DASHBOARD_WIDGETS)}
             onOpenScript={handleOpenScript}
-            onNewScript={() => void handleCreateScript()}
+            onOpenSpace={(spaceId) => {
+              setActiveSpaceId(spaceId);
+              setActiveView('space');
+            }}
+            onOpenArchive={() => setActiveView('archive')}
+            onCreateScript={(spId, dateOverride, templateId) =>
+              void handleCreateScript(spId, dateOverride, templateId)
+            }
+            onEditTemplate={(templateId) => void handleOpenTemplateForEdit(templateId)}
+            onRenameTemplate={handleRenameTemplate}
+            onDeleteTemplate={handleDeleteTemplate}
           />
         )}
 
@@ -988,9 +1323,10 @@ export function App() {
           />
         )}
 
-        {activeView === 'editor' && activeScript && (
+        {activeView === 'editor' && editorDoc && (
           <ScriptEditor
-            document={activeScript}
+            key={editingTemplate ? `tpl:${editingTemplate.id}` : editorDoc.metadata.id}
+            document={editorDoc}
             templates={templates}
             defaultDisplayMode={activeSpace?.displayMode || index.settings.defaultDisplayMode}
             banglaFont={index.settings.banglaFont}
@@ -1020,14 +1356,34 @@ export function App() {
                 writerModePrefs: nextPrefs,
               })
             }
-            onChange={handleEditorChange}
+            onChange={editingTemplate ? handleTemplateDraftChange : handleEditorChange}
             onBack={() => {
               void flushPendingSave();
               setWriterMode('off');
-              setActiveView('space');
+              if (editingTemplate) {
+                setEditingTemplate(null);
+                setEditingTemplateDraft(null);
+                setTemplateEditDirty(false);
+                setActiveView('dashboard');
+              } else {
+                setActiveView('space');
+              }
             }}
             onSaveTemplate={handleSaveTemplate}
             onDeleteTemplate={handleDeleteTemplate}
+            templateEditMode={
+              editingTemplate
+                ? {
+                    template: editingTemplate,
+                    hasUnsavedChanges: templateEditDirty,
+                    onOverwriteTemplate: handleOverwriteEditedTemplate,
+                    onSaveAsNewTemplate: handleSaveTemplateAsCopy,
+                    onRenameTemplate: (name, keyword) =>
+                      handleRenameTemplate(editingTemplate.id, name, keyword),
+                    onDeleteTemplate: () => handleDeleteTemplate(editingTemplate.id),
+                  }
+                : undefined
+            }
           />
         )}
 

@@ -29,6 +29,7 @@ import {
 } from '../utils/spaceIcons';
 import { AppleSelect } from './AppleDropdown';
 import { ScriptyLogo } from './ScriptyLogo';
+import { SpaceAvatar } from './SpaceAvatar';
 
 export type SpaceDeleteDisposition =
   | { action: 'move'; targetSpaceId: string }
@@ -49,53 +50,6 @@ interface SidebarProps {
   onSelectArchive: () => void;
   onSelectSettings: () => void;
 }
-
-const SpaceAvatar: React.FC<{ space: Space }> = ({ space }) => {
-  const [dpUrl, setDpUrl] = useState<string | null>(null);
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    if (!space.dpMediaId) {
-      return () => {
-        mounted = false;
-      };
-    }
-    storageService.getMediaUrl(space.dpMediaId).then((url) => {
-      if (mounted) {
-        setImgFailed(false);
-        setDpUrl(url);
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [space.dpMediaId]);
-
-  const resolvedImgSrc =
-    (space.dpMediaId ? dpUrl : null) || space.imageDataUrl || null;
-  const shouldShowImage =
-    !imgFailed &&
-    Boolean(resolvedImgSrc) &&
-    (space.iconType === 'image' || Boolean(space.dpMediaId) || Boolean(space.imageDataUrl));
-
-  if (shouldShowImage && resolvedImgSrc) {
-    return (
-      <img
-        src={resolvedImgSrc}
-        alt={space.name}
-        onError={() => setImgFailed(true)}
-        className="w-[43px] h-[43px] sq-avatar object-cover shrink-0 ring-1 ring-black/10 shadow-2xs"
-      />
-    );
-  }
-
-  return (
-    <span className="w-[43px] h-[43px] sq-avatar bg-[#FFF9F2] ring-1 ring-[#800020]/[0.12] shrink-0 flex items-center justify-center shadow-2xs">
-      {renderSpaceIcon(space.iconName || space.icon, 'w-5 h-5 shrink-0', space.color)}
-    </span>
-  );
-};
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeView,

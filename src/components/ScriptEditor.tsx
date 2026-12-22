@@ -43,13 +43,16 @@ import {
   MoonStar,
   MoreVertical,
   Palette,
+  Pencil,
   Pilcrow,
   Pipette,
   Quote,
   RectangleVertical,
   Redo2,
   RotateCcw,
+  Save,
   Search,
+  Sparkles,
   Sun,
   Table as TableIcon,
   Trash2,
@@ -131,9 +134,22 @@ interface ScriptEditorProps {
     name: string,
     keyword: string,
     blocks: ScriptBlock[],
-    paragraphFontSize: BodyFontSizePreset
+    paragraphFontSize: BodyFontSizePreset,
+    previewMedia?: {
+      previewMediaId?: string;
+      thumbnailMediaId?: string;
+      posterMediaId?: string;
+    }
   ) => void;
   onDeleteTemplate: (templateId: string) => void;
+  templateEditMode?: {
+    template: ScriptTemplate;
+    hasUnsavedChanges: boolean;
+    onOverwriteTemplate: (doc: ScriptDocument) => void;
+    onSaveAsNewTemplate: (name: string, keyword: string, doc: ScriptDocument) => void;
+    onRenameTemplate: (name: string, keyword: string) => void;
+    onDeleteTemplate: () => void;
+  };
 }
 
 interface SlashItem {
@@ -297,6 +313,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   onBack,
   onSaveTemplate,
   onDeleteTemplate,
+  templateEditMode,
 }) => {
   const isNightWriter = writerMode === 'night';
   const isDayWriter = writerMode === 'day';
@@ -470,6 +487,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [tplModalOpen, setTplModalOpen] = useState(false);
   const [tplName, setTplName] = useState('');
   const [tplKeyword, setTplKeyword] = useState('');
+  const [overwriteConfirmOpen, setOverwriteConfirmOpen] = useState(false);
+  const [saveCopyModal, setSaveCopyModal] = useState<{ name: string; keyword: string } | null>(
+    null
+  );
+  const [renameTplModal, setRenameTplModal] = useState<{ name: string; keyword: string } | null>(
+    null
+  );
+  const [deleteTplConfirmOpen, setDeleteTplConfirmOpen] = useState(false);
+  const [discardLeaveConfirmOpen, setDiscardLeaveConfirmOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const thumbInputRef = useRef<HTMLInputElement>(null);
@@ -1876,8 +1902,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       >
         <div className="flex items-center gap-3 min-w-0">
           <button
-            onClick={onBack}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 sq-sm text-[14px] font-medium transition-colors ${
+            onClick={() => {
+              if (templateEditMode?.hasUnsavedChanges) {
+                setDiscardLeaveConfirmOpen(true);
+              } else {
+                onBack();
+              }
+            }}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 sq-sm text-[14px] font-medium transition-colors shrink-0 ${
               isNightWriter
                 ? 'bg-white/[0.06] hover:bg-white/[0.1] text-[#E6DDD0]'
                 : 'bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[#1D1D1F]'
@@ -1887,44 +1919,62 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <span>Back</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onFlushSave?.()}
-            title={
-              saveStatus === 'error'
-                ? 'Local JSON save failed — click to retry'
-                : saveStatus === 'saving'
-                  ? 'Saving to local storage — click to flush immediately'
-                  : 'All changes saved locally'
-            }
-            aria-live="polite"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-              saveStatus === 'error'
-                ? 'text-[#800020] bg-[#D45060]/15 hover:bg-[#D45060]/25'
-                : saveStatus === 'saving'
-                  ? 'text-[#D45060] bg-[#D45060]/10'
-                  : isNightWriter
-                    ? 'text-[#A8A29A]'
-                    : 'text-[#86868B]'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
+          {templateEditMode ? (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 sq-sm bg-[#F3E6D5] border border-[#800020]/20 text-[14px] font-semibold text-[#800020] min-w-0">
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span className="truncate">
+                Template Mode · {templateEditMode.template.name}
+              </span>
+              <span
+                className={`px-2 py-0.5 sq-xs text-[13px] font-medium shrink-0 ${
+                  templateEditMode.hasUnsavedChanges
+                    ? 'bg-[#800020] text-white'
+                    : 'bg-white text-[#5A4D41]'
+                }`}
+              >
+                {templateEditMode.hasUnsavedChanges ? 'Unsaved edits' : 'Saved'}
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onFlushSave?.()}
+              title={
                 saveStatus === 'error'
-                  ? 'bg-[#800020]'
+                  ? 'Local JSON save failed — click to retry'
                   : saveStatus === 'saving'
-                    ? 'bg-[#D45060] animate-pulse'
-                    : 'bg-[#248A3D]/70'
+                    ? 'Saving to local storage — click to flush immediately'
+                    : 'All changes saved locally'
+              }
+              aria-live="polite"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                saveStatus === 'error'
+                  ? 'text-[#800020] bg-[#D45060]/15 hover:bg-[#D45060]/25'
+                  : saveStatus === 'saving'
+                    ? 'text-[#D45060] bg-[#D45060]/10'
+                    : isNightWriter
+                      ? 'text-[#A8A29A]'
+                      : 'text-[#86868B]'
               }`}
-            />
-            <span>
-              {saveStatus === 'error'
-                ? 'Needs Attention · Retry'
-                : saveStatus === 'saving'
-                  ? 'Saving...'
-                  : 'Saved'}
-            </span>
-          </button>
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  saveStatus === 'error'
+                    ? 'bg-[#800020]'
+                    : saveStatus === 'saving'
+                      ? 'bg-[#D45060] animate-pulse'
+                      : 'bg-[#248A3D]/70'
+                }`}
+              />
+              <span>
+                {saveStatus === 'error'
+                  ? 'Needs Attention · Retry'
+                  : saveStatus === 'saving'
+                    ? 'Saving...'
+                    : 'Saved'}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -2470,6 +2520,75 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           </div>
         </div>
       </header>
+
+      {/* Template Edit Mode Bar */}
+      {templateEditMode && (
+        <div
+          className={`px-6 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 ${
+            isNightWriter
+              ? 'bg-[#1D1716] border-white/[0.08] text-[#E6DDD0]'
+              : 'bg-[#F3E6D5]/70 border-[#800020]/15 text-[#1D1D1F]'
+          }`}
+        >
+          <div className="text-[14px] min-w-0">
+            <span className="font-semibold text-[#800020]">Editing Template:</span>{' '}
+            <span className="font-medium">{templateEditMode.template.name}</span>{' '}
+            <span className={isNightWriter ? 'text-[#A8A29A]' : 'text-[#6E6E73]'}>
+              (#{templateEditMode.template.keyword}) — Existing scripts stay unchanged.
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                setRenameTplModal({
+                  name: templateEditMode.template.name,
+                  keyword: templateEditMode.template.keyword,
+                })
+              }
+              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/45 text-[#1D1D1F] text-[14px] font-medium transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#800020]" />
+              <span>Rename</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setSaveCopyModal({
+                  name: `${doc.metadata.title || templateEditMode.template.name} Copy`,
+                  keyword: normalizeTemplateKeyword(
+                    `${templateEditMode.template.keyword}-copy`
+                  ),
+                })
+              }
+              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/45 text-[#1D1D1F] text-[14px] font-medium transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5 text-[#800020]" />
+              <span>Save as Copy</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDeleteTplConfirmOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-white border border-[#D45060]/35 hover:bg-[#D45060]/10 text-[#800020] text-[14px] font-medium transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOverwriteConfirmOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-4 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-2xs transition-colors"
+            >
+              <Save className="w-4 h-4" />
+              <span>Overwrite Template</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Confirm Replace/Insert Prompt for #keyword */}
       {pendingTemplatePrompt && (
@@ -3936,13 +4055,302 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 onClick={() => {
                   const kw = normalizeTemplateKeyword(tplKeyword || tplName);
                   if (!kw) return;
-                  onSaveTemplate(tplName.trim() || kw, kw, doc.blocks, activeBodyPreset);
+                  onSaveTemplate(tplName.trim() || kw, kw, doc.blocks, activeBodyPreset, {
+                    previewMediaId:
+                      doc.metadata.thumbnailMediaId ||
+                      doc.metadata.posterMediaId ||
+                      doc.metadata.firstInlineImageId,
+                    thumbnailMediaId: doc.metadata.thumbnailMediaId,
+                    posterMediaId: doc.metadata.posterMediaId,
+                  });
                   setTplModalOpen(false);
                   showToast(`Saved template #${kw}`);
                 }}
                 className="px-5 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060] transition-colors"
               >
                 Save Template
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Overwrite Template Confirmation Modal */}
+      {templateEditMode && overwriteConfirmOpen && (
+        <div
+          className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setOverwriteConfirmOpen(false);
+          }}
+        >
+          <div className="w-full max-w-[480px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4">
+            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Overwrite Saved Template?</h3>
+            <p className="text-[14px] text-[#6E6E73]">
+              Update <strong className="text-[#1D1D1F]">{templateEditMode.template.name}</strong>{' '}
+              (#{templateEditMode.template.keyword}) with your current edits. Future scripts using
+              this template will use the updated structure.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setOverwriteConfirmOpen(false)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOverwriteConfirmOpen(false);
+                  setSaveCopyModal({
+                    name: `${doc.metadata.title || templateEditMode.template.name} Copy`,
+                    keyword: normalizeTemplateKeyword(
+                      `${templateEditMode.template.keyword}-copy`
+                    ),
+                  });
+                }}
+                className="px-4 py-2 sq-sm bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold hover:bg-[#E8D5BC] transition-colors"
+              >
+                Save as New Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  templateEditMode.onOverwriteTemplate(doc);
+                  setOverwriteConfirmOpen(false);
+                  showToast('Saved changes to template');
+                }}
+                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+              >
+                Overwrite Template
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save Template as New Copy Modal */}
+      {templateEditMode && saveCopyModal && (
+        <div
+          className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setSaveCopyModal(null);
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleanName = saveCopyModal.name.trim();
+              if (!cleanName) return;
+              const cleanKw =
+                normalizeTemplateKeyword(saveCopyModal.keyword || cleanName) ||
+                `tpl-${Date.now().toString().slice(-4)}`;
+              templateEditMode.onSaveAsNewTemplate(cleanName, cleanKw, doc);
+              setSaveCopyModal(null);
+              showToast(`Saved copy #${cleanKw}`);
+            }}
+            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4"
+          >
+            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Save as New Template Copy</h3>
+            <div>
+              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                Template Name
+              </label>
+              <input
+                autoFocus
+                value={saveCopyModal.name}
+                onChange={(e) => setSaveCopyModal({ ...saveCopyModal, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+              />
+            </div>
+            <div>
+              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                Shortcut Keyword
+              </label>
+              <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
+                <span className="text-[15px] font-bold text-[#800020] mr-1">#</span>
+                <input
+                  value={saveCopyModal.keyword}
+                  onChange={(e) =>
+                    setSaveCopyModal({
+                      ...saveCopyModal,
+                      keyword: normalizeTemplateKeyword(e.target.value),
+                    })
+                  }
+                  className="flex-1 bg-transparent text-[14px] outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setSaveCopyModal(null)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+              >
+                Save Copy
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Rename Template Modal (Template Edit Mode) */}
+      {templateEditMode && renameTplModal && (
+        <div
+          className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setRenameTplModal(null);
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cleanName = renameTplModal.name.trim();
+              if (!cleanName) return;
+              const cleanKw =
+                normalizeTemplateKeyword(renameTplModal.keyword || cleanName) ||
+                templateEditMode.template.keyword;
+              templateEditMode.onRenameTemplate(cleanName, cleanKw);
+              setRenameTplModal(null);
+              showToast(`Renamed template to ${cleanName}`);
+            }}
+            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4"
+          >
+            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Rename Template</h3>
+            <div>
+              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                Template Name
+              </label>
+              <input
+                autoFocus
+                value={renameTplModal.name}
+                onChange={(e) => setRenameTplModal({ ...renameTplModal, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+              />
+            </div>
+            <div>
+              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                Shortcut Keyword
+              </label>
+              <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
+                <span className="text-[15px] font-bold text-[#800020] mr-1">#</span>
+                <input
+                  value={renameTplModal.keyword}
+                  onChange={(e) =>
+                    setRenameTplModal({
+                      ...renameTplModal,
+                      keyword: normalizeTemplateKeyword(e.target.value),
+                    })
+                  }
+                  className="flex-1 bg-transparent text-[14px] outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setRenameTplModal(null)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+              >
+                Save Name
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Delete Template Confirmation Modal (Template Edit Mode) */}
+      {templateEditMode && deleteTplConfirmOpen && (
+        <div
+          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setDeleteTplConfirmOpen(false);
+          }}
+        >
+          <div className="w-full max-w-[460px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4">
+            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Delete Saved Template?</h3>
+            <p className="text-[14px] text-[#6E6E73]">
+              Delete <strong className="text-[#1D1D1F]">{templateEditMode.template.name}</strong>?
+              Existing scripts remain safe.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTplConfirmOpen(false)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTplConfirmOpen(false);
+                  templateEditMode.onDeleteTemplate();
+                }}
+                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+              >
+                Delete Template
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unsaved Template Edits Prompt on Back */}
+      {templateEditMode && discardLeaveConfirmOpen && (
+        <div
+          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setDiscardLeaveConfirmOpen(false);
+          }}
+        >
+          <div className="w-full max-w-[480px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4">
+            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Unsaved Template Changes</h3>
+            <p className="text-[14px] text-[#6E6E73]">
+              Save your changes to{' '}
+              <strong className="text-[#1D1D1F]">{templateEditMode.template.name}</strong> before
+              leaving, or discard them?
+            </p>
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDiscardLeaveConfirmOpen(false)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscardLeaveConfirmOpen(false);
+                  onBack();
+                }}
+                className="px-4 py-2 sq-sm bg-white border border-[#D45060]/35 text-[#800020] text-[14px] font-semibold hover:bg-[#D45060]/10 transition-colors"
+              >
+                Discard & Leave
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  templateEditMode.onOverwriteTemplate(doc);
+                  setDiscardLeaveConfirmOpen(false);
+                  onBack();
+                }}
+                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+              >
+                Save & Leave
               </button>
             </div>
           </div>

@@ -167,6 +167,9 @@ export interface ScriptTemplate {
   name: string;
   keyword: string; // saved with #keyword shortcut (without leading #)
   blocks: TemplateBlockDraft[];
+  previewMediaId?: string;
+  thumbnailMediaId?: string;
+  posterMediaId?: string;
   paragraphFontSize?: BodyFontSizePreset;
   paragraphLineHeight?: string;
   createdAt: string;
@@ -184,19 +187,22 @@ export interface CustomFont {
 }
 
 export type WidgetKind =
-  | 'breakdown'
-  | 'weekly-activity'
-  | 'monthly-done'
-  | 'checkbox-progress'
-  | 'script-list';
+  | 'week-scripts'
+  | 'month-scripts'
+  | 'total-scripts'
+  | 'total-words'
+  | 'total-pages'
+  | 'total-runtime'
+  | 'recent-scripts'
+  | 'last-week-scripts'
+  | 'spaces-overview'
+  | 'archived-count';
 
 export interface DashboardWidget {
   id: string;
   title: string;
   kind: WidgetKind;
   spaceId: string; // 'all' or specific space id
-  columnName?: string;
-  matchValue?: string;
   size: 'sm' | 'md' | 'lg';
 }
 
