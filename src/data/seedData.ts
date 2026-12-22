@@ -81,7 +81,7 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidget[] = [
   },
   {
     id: 'w_recent_scripts',
-    title: 'Recent & Active Scripts',
+    title: 'Recent Scripts',
     kind: 'recent-scripts',
     spaceId: 'all',
     size: 'lg',

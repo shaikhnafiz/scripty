@@ -99,10 +99,17 @@ const SPACE_ICON_MAP = new Map<string, LucideIcon>(
 export function renderSpaceIcon(
   iconName: string,
   className = 'w-5 h-5',
-  color?: string
+  color?: string,
+  strokeWidth?: number
 ) {
   const IconComp = SPACE_ICON_MAP.get(iconName) || Film;
-  return <IconComp className={className} style={color ? { color } : undefined} />;
+  return (
+    <IconComp
+      className={className}
+      strokeWidth={strokeWidth}
+      style={color ? { color } : undefined}
+    />
+  );
 }
 
 /**

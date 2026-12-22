@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
-  CalendarClock,
   CalendarDays,
   CalendarRange,
   Clock,
@@ -17,7 +16,6 @@ import {
   RotateCcw,
   Settings2,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   Type,
   X,
@@ -87,8 +85,8 @@ const PERMANENT_WIDGET_META: Record<
     defaultSize: 'sm',
   },
   'recent-scripts': {
-    defaultTitle: 'Recent & Active Scripts',
-    label: 'Recent & Active Scripts',
+    defaultTitle: 'Recent Scripts',
+    label: 'Recent Scripts',
     defaultSize: 'lg',
   },
 };
@@ -554,7 +552,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               key={sc.id}
               type="button"
               onClick={() => onOpenScript(sc.id)}
-              className="group aspect-video sq-md p-4 bg-[#FFF9F2] hover:bg-[#F3ECE2] border border-[#E8DFD3]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+              className="group aspect-video sq-md p-4 bg-white/85 hover:bg-[#F3ECE2] border border-[#E8DFD3]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
             >
               <div className="text-[16px] font-semibold text-[#1C1917] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
                 {sc.title || 'Untitled Script'}
@@ -596,15 +594,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       case 'total-runtime':
         return <Clock className={cls} strokeWidth={1.75} />;
       case 'recent-scripts':
-        return <CalendarClock className={cls} strokeWidth={1.75} />;
+        return null;
     }
-  };
-
-  const getTemplatePreviewLines = (tpl: ScriptTemplate): string[] => {
-    return tpl.blocks
-      .filter((b) => b.type !== 'infotable' && (b.label?.trim() || b.content?.trim()))
-      .slice(0, 2)
-      .map((b) => (b.label || b.content).trim());
   };
 
   const renderWidgetOptionsMenu = (widget: DashboardWidget, revealed: boolean) => {
@@ -674,8 +665,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               : ''
           }`}
         >
-          {/* Quiet Section Grip Row (Hover-only grip with zero layout shift) */}
-          <div className="flex items-center gap-1.5">
+          {/* Quiet Section Grip Row (Section grip sits cleanly in left margin on sm+) */}
+          <div className="relative flex items-center">
             <button
               type="button"
               aria-label="Drag to reorder Metric Cards section"
@@ -692,7 +683,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   if (next) commitSectionOrder(next);
                 }
               }}
-              className={`p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+              className={`sm:absolute sm:-left-7 sm:top-0 p-1 mr-1.5 sm:mr-0 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
                 isSectionDragging
                   ? 'opacity-100 pointer-events-auto text-[#800020]'
                   : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
@@ -709,7 +700,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             ref={metricSortable.containerRef}
             className="relative grid grid-cols-1 lg:grid-cols-12 gap-5"
           >
-            {metricSortable.displayedOrder.map((wId, idx) => {
+            {metricSortable.displayedOrder.map((wId) => {
               const widget = widgetById.get(wId);
               if (!widget) return null;
               const isDraggingCard = metricSortable.draggingId === widget.id;
@@ -729,7 +720,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div
                   key={widget.id}
                   ref={metricSortable.registerItem(widget.id)}
-                  className={`group/card apple-card sq-lg p-5 flex flex-col transition-shadow ${spanClass} ${
+                  onPointerDown={(e) => {
+                    const target = e.target as HTMLElement;
+                    if (
+                      target.closest('button, a, input, select, textarea, [role="button"], [role="menu"]')
+                    ) {
+                      return;
+                    }
+                    metricSortable.startDrag(widget.id, e, { thresholdPx: 5 });
+                  }}
+                  title="Drag card to reorder"
+                  className={`group/card apple-card sq-lg p-5 flex flex-col select-none cursor-grab active:cursor-grabbing transition-shadow ${spanClass} ${
                     isDraggingCard
                       ? 'opacity-80 scale-[0.985] shadow-xl ring-2 ring-[#800020]/30 z-20 relative'
                       : ''
@@ -738,31 +739,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="mb-1">
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <button
-                          type="button"
-                          aria-label={`Reorder ${widget.title}`}
-                          title="Drag to reorder card"
-                          onPointerDown={(e) => metricSortable.startDrag(widget.id, e)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-                              e.preventDefault();
-                              const next = nudgeInList(metricSortable.displayedOrder, idx, -1);
-                              if (next) commitMetricOrder(next);
-                            } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-                              e.preventDefault();
-                              const next = nudgeInList(metricSortable.displayedOrder, idx, 1);
-                              if (next) commitMetricOrder(next);
-                            }
-                          }}
-                          className={`p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
-                            isDraggingCard
-                              ? 'opacity-100 pointer-events-auto text-[#800020]'
-                              : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
-                          }`}
-                        >
-                          <GripVertical className="w-4 h-4" />
-                        </button>
-
                         {widgetIcon(widget.kind)}
 
                         <h2 className="text-[16.5px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0 flex-1">
@@ -773,7 +749,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {renderWidgetOptionsMenu(widget, isDraggingCard)}
                     </div>
 
-                    <div className="mt-1 pl-[28px] text-[14px] text-[#78716C]">{scopeLabel}</div>
+                    <div className="mt-1 text-[14px] text-[#78716C]">{scopeLabel}</div>
                   </div>
 
                   <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
@@ -805,13 +781,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             return (
               <div
                 key={widget.id}
-                className={`group/card apple-card sq-lg p-5 flex flex-col ${
-                  isSectionDragging ? 'ring-2 ring-[#800020]/30 shadow-xl' : ''
+                className={`group/card flex flex-col space-y-2 ${
+                  isSectionDragging ? 'sq-lg p-3 -m-3 ring-2 ring-[#800020]/30 bg-[#FFF9F2]/80' : ''
                 }`}
               >
-                <div className="mb-1">
+                <div className="relative mb-1">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <div className="flex items-center min-w-0 flex-1">
                       <button
                         type="button"
                         aria-label={`Reorder ${widget.title} section`}
@@ -828,7 +804,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             if (next) commitSectionOrder(next);
                           }
                         }}
-                        className={`p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+                        className={`sm:absolute sm:-left-7 sm:top-0.5 p-1 mr-1.5 sm:mr-0 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
                           isSectionDragging
                             ? 'opacity-100 pointer-events-auto text-[#800020]'
                             : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
@@ -837,9 +813,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <GripVertical className="w-4 h-4" />
                       </button>
 
-                      {widgetIcon(widget.kind)}
-
-                      <h2 className="text-[17px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0">
+                      <h2 className="text-[20px] font-bold tracking-tight text-[#1C1917] leading-snug whitespace-normal break-words min-w-0">
                         {widget.title}
                       </h2>
                     </div>
@@ -882,7 +856,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-1 pl-[28px] text-[14px] text-[#78716C]">{scopeLabel}</div>
+                  <div className="mt-0.5 text-[14px] text-[#78716C]">{scopeLabel}</div>
                 </div>
 
                 <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
@@ -904,8 +878,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             : ''
         }`}
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-1.5">
+        <div className="relative flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start">
             <button
               type="button"
               aria-label="Drag to reorder Saved Templates section"
@@ -922,7 +896,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   if (next) commitSectionOrder(next);
                 }
               }}
-              className={`mt-1 p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+              className={`sm:absolute sm:-left-7 sm:top-1 p-1 mr-1.5 sm:mr-0 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
                 isSectionDragging
                   ? 'opacity-100 pointer-events-auto text-[#800020]'
                   : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
@@ -933,7 +907,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div>
               <div className="flex items-center gap-2.5">
-                <Sparkles className="w-5 h-5 text-[#78716C] shrink-0" strokeWidth={1.75} />
                 <h2 className="text-[22px] font-bold tracking-tight text-[#1C1917]">
                   Saved Templates
                 </h2>
@@ -983,7 +956,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {templates.length === 0 ? (
           <div className="apple-card sq-lg p-12 text-center">
-            <Sparkles className="w-8 h-8 text-[#A8A29E] mx-auto mb-2.5" strokeWidth={1.6} />
+            <FileText className="w-8 h-8 text-[#A8A29E] mx-auto mb-2.5" strokeWidth={1.6} />
             <p className="text-[17px] font-semibold text-[#1C1917]">No saved templates yet</p>
             <p className="text-[14px] text-[#78716C] mt-1">
               Open any script, click the top-right menu, and choose Make it a Template.
@@ -992,75 +965,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ) : templateViewMode === 'grid' ? (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
             {templates.map((tpl) => {
-              const previewId =
-                tpl.thumbnailMediaId || tpl.previewMediaId || tpl.posterMediaId;
               const presetInfo = resolveBodyTypographyPreset(tpl.paragraphFontSize);
-              const previewLines = getTemplatePreviewLines(tpl);
 
               return (
                 <div
                   key={tpl.id}
-                  className="apple-card sq-lg overflow-hidden flex flex-col justify-between"
+                  className="apple-card sq-lg p-4 flex flex-col justify-between gap-4"
                 >
-                  <div>
-                    {previewId ? (
-                      <div className="w-full h-40 bg-black/[0.03] border-b border-black/[0.06] overflow-hidden">
-                        <MediaImage
-                          mediaId={previewId}
-                          alt={tpl.name}
-                          variant="thumbnail"
-                          fit="cover"
-                          className="w-full h-full"
-                        />
+                  <div className="space-y-2 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="text-[17px] font-semibold text-[#1C1917] leading-snug line-clamp-2 min-w-0">
+                        {tpl.name}
+                      </h3>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                          {presetInfo.label}
+                        </span>
+                        <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                          #{tpl.keyword}
+                        </span>
                       </div>
-                    ) : (
-                      <div className="px-4 py-3.5 bg-[#FFF9F2] border-b border-[#E8DFD3]/80 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center px-2.5 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-medium">
-                            #{tpl.keyword}
-                          </span>
-                          <span className="text-[14px] text-[#78716C]">{presetInfo.label}</span>
-                        </div>
-                        {previewLines.length > 0 && (
-                          <div className="space-y-0.5 pt-0.5">
-                            {previewLines.map((line, i) => (
-                              <div
-                                key={`${tpl.id}_line_${i}`}
-                                className={`truncate ${
-                                  i === 0
-                                    ? 'text-[14.5px] font-semibold text-[#292524]'
-                                    : 'text-[14px] text-[#78716C]'
-                                }`}
-                              >
-                                {line}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    </div>
 
-                    <div className="p-4 space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-[17px] font-semibold text-[#1C1917] leading-snug line-clamp-2">
-                          {tpl.name}
-                        </h3>
-                        {previewId && (
-                          <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-medium shrink-0">
-                            #{tpl.keyword}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[14px] text-[#78716C]">
-                        {summarizeTemplateBlocks(tpl)}
-                      </div>
-                      <div className="text-[14px] text-[#A8A29E] tabular-nums">
-                        Updated {formatDateBadge(tpl.updatedAt)}
-                      </div>
+                    <div className="text-[14px] text-[#78716C] tabular-nums">
+                      {summarizeTemplateBlocks(tpl)} · Updated {formatDateBadge(tpl.updatedAt)}
                     </div>
                   </div>
 
-                  <div className="px-4 pb-4 pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05]">
+                  <div className="pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05]">
                     <button
                       type="button"
                       onClick={() => openNewScriptFlow(tpl.id)}
@@ -1114,44 +1046,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ) : (
           <div className="space-y-3">
             {templates.map((tpl) => {
-              const previewId =
-                tpl.thumbnailMediaId || tpl.previewMediaId || tpl.posterMediaId;
+              const presetInfo = resolveBodyTypographyPreset(tpl.paragraphFontSize);
               return (
                 <div
                   key={tpl.id}
-                  className="apple-card sq-lg p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  className="apple-card sq-lg p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    {previewId ? (
-                      <div className="w-24 aspect-video shrink-0 sq-sm overflow-hidden bg-black/[0.03]">
-                        <MediaImage
-                          mediaId={previewId}
-                          alt={tpl.name}
-                          variant="thumbnail"
-                          fit="cover"
-                          className="w-full h-full"
-                        />
-                      </div>
-                    ) : (
-                      <Sparkles className="w-5 h-5 text-[#78716C] shrink-0" strokeWidth={1.75} />
-                    )}
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-[16px] font-semibold text-[#1C1917] truncate">
-                          {tpl.name}
-                        </h3>
-                        <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-medium">
-                          #{tpl.keyword}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[#78716C] tabular-nums">
-                        <span>{summarizeTemplateBlocks(tpl)}</span>
-                        <span>·</span>
-                        <span className="text-[#A8A29E]">
-                          Updated {formatDateBadge(tpl.updatedAt)}
-                        </span>
-                      </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[16px] font-semibold text-[#1C1917] truncate">
+                        {tpl.name}
+                      </h3>
+                      <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                        {presetInfo.label}
+                      </span>
+                      <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                        #{tpl.keyword}
+                      </span>
+                    </div>
+                    <div className="text-[14px] text-[#78716C] tabular-nums">
+                      {summarizeTemplateBlocks(tpl)} · Updated {formatDateBadge(tpl.updatedAt)}
                     </div>
                   </div>
 

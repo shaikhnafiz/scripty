@@ -277,12 +277,22 @@ export function App() {
       // Ensure settings defaults & migrate removed/legacy dashboard widgets cleanly
       const rawWidgets = loadedIndex.settings?.dashboardWidgets;
       const filteredWidgets = Array.isArray(rawWidgets)
-        ? rawWidgets.filter((w) => PERMANENT_WIDGET_KINDS.has(w.kind))
+        ? rawWidgets
+            .filter((w) => PERMANENT_WIDGET_KINDS.has(w.kind))
+            .map((w) =>
+              w.kind === 'recent-scripts' && w.title === 'Recent & Active Scripts'
+                ? { ...w, title: 'Recent Scripts' }
+                : w
+            )
         : [];
+      const renamedRecentTitle =
+        Array.isArray(rawWidgets) &&
+        rawWidgets.some((w) => w.kind === 'recent-scripts' && w.title === 'Recent & Active Scripts');
       const needsWidgetMigration =
         !Array.isArray(rawWidgets) ||
         filteredWidgets.length !== rawWidgets.length ||
-        filteredWidgets.length === 0;
+        filteredWidgets.length === 0 ||
+        renamedRecentTitle;
       const migratedWidgets =
         filteredWidgets.length > 0 ? filteredWidgets : DEFAULT_DASHBOARD_WIDGETS;
 

@@ -12,7 +12,7 @@ interface SpaceAvatarProps {
 export const SpaceAvatar: React.FC<SpaceAvatarProps> = ({
   space,
   sizeClassName = 'w-[43px] h-[43px]',
-  iconClassName = 'w-5 h-5 shrink-0',
+  iconClassName = 'w-[32px] h-[32px] shrink-0',
 }) => {
   const [dpUrl, setDpUrl] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
@@ -55,9 +55,9 @@ export const SpaceAvatar: React.FC<SpaceAvatarProps> = ({
 
   return (
     <span
-      className={`${sizeClassName} sq-avatar bg-[#FFF9F2] ring-1 ring-[#800020]/[0.12] shrink-0 flex items-center justify-center shadow-2xs`}
+      className={`${sizeClassName} shrink-0 flex items-center justify-center`}
     >
-      {renderSpaceIcon(space.iconName || space.icon, iconClassName, space.color)}
+      {renderSpaceIcon(space.iconName || space.icon, iconClassName, space.color, 1.75)}
     </span>
   );
 };

@@ -107,22 +107,20 @@ export function useFlipSortable<T extends string>({
   );
 
   const startDrag = useCallback(
-    (id: T, e: React.PointerEvent) => {
+    (id: T, e: React.PointerEvent, options?: { thresholdPx?: number }) => {
       if (e.button !== 0 || items.length < 2) return;
-      e.preventDefault();
+      const thresholdPx = options?.thresholdPx ?? 0;
+      if (thresholdPx === 0) {
+        e.preventDefault();
+      }
       e.stopPropagation();
 
-      const initialOrder = [...items];
-      liveOrderRef.current = initialOrder;
-      captureRects();
-      setDraggingId(id);
-      setLiveOrder(initialOrder);
-
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
       let prevClientY = e.clientY;
-      const prevCursorStyle = document.body.style.cursor;
-      const prevUserSelect = document.body.style.userSelect;
-      document.body.style.cursor = 'grabbing';
-      document.body.style.userSelect = 'none';
+      let activated = thresholdPx === 0;
+      let prevCursorStyle = '';
+      let prevUserSelect = '';
 
       const findScrollParent = (node: HTMLElement | null): HTMLElement | null => {
         let cur: HTMLElement | null = node?.parentElement || null;
@@ -139,9 +137,46 @@ export function useFlipSortable<T extends string>({
         return null;
       };
 
+      const activateDrag = () => {
+        if (activated) return;
+        activated = true;
+        window.getSelection()?.removeAllRanges();
+        const initialOrder = [...items];
+        liveOrderRef.current = initialOrder;
+        captureRects();
+        setDraggingId(id);
+        setLiveOrder(initialOrder);
+        prevCursorStyle = document.body.style.cursor;
+        prevUserSelect = document.body.style.userSelect;
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+      };
+
+      if (activated) {
+        const initialOrder = [...items];
+        liveOrderRef.current = initialOrder;
+        captureRects();
+        setDraggingId(id);
+        setLiveOrder(initialOrder);
+        prevCursorStyle = document.body.style.cursor;
+        prevUserSelect = document.body.style.userSelect;
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+      }
+
       const scrollContainer = findScrollParent(containerRef.current);
 
       const handleMove = (moveEv: PointerEvent) => {
+        if (!activated) {
+          if (
+            Math.hypot(moveEv.clientX - startClientX, moveEv.clientY - startClientY) <
+            thresholdPx
+          ) {
+            return;
+          }
+          activateDrag();
+        }
+
         if (scrollContainer) {
           const sRect = scrollContainer.getBoundingClientRect();
           const edgeThreshold = 68;
@@ -173,10 +208,11 @@ export function useFlipSortable<T extends string>({
             if (candId === id) continue;
             const el = itemRefs.current.get(candId);
             if (!el) continue;
-            const left = el.offsetLeft;
-            const top = el.offsetTop;
-            const right = left + el.offsetWidth;
-            const bottom = top + el.offsetHeight;
+            const pad = 6;
+            const left = el.offsetLeft - pad;
+            const top = el.offsetTop - pad;
+            const right = el.offsetLeft + el.offsetWidth + pad;
+            const bottom = el.offsetTop + el.offsetHeight + pad;
             if (px >= left && px <= right && py >= top && py <= bottom) {
               targetIdx = i;
               break;
@@ -220,6 +256,8 @@ export function useFlipSortable<T extends string>({
         window.removeEventListener('pointermove', handleMove);
         window.removeEventListener('pointerup', finishDrag);
         window.removeEventListener('pointercancel', finishDrag);
+        if (!activated) return;
+
         document.body.style.cursor = prevCursorStyle;
         document.body.style.userSelect = prevUserSelect;
 

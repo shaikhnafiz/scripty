@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Archive,
+  ChevronLeft,
+  ChevronRight,
   ImagePlus,
   LayoutDashboard,
   MoreVertical,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pencil,
   Pipette,
   Plus,
@@ -262,7 +262,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className={`${
+      className={`group/sidebar relative ${
         collapsed ? 'w-[84px]' : 'w-68'
       } shrink-0 h-full apple-sidebar-glass border-r border-[#800020]/[0.1] flex flex-col select-none transition-all duration-300 ${
         writerDimmed
@@ -270,10 +270,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
           : ''
       }`}
     >
-      {/* Brand + Collapse Toggle */}
+      {/* Modern Edge-Rail Collapse / Expand Control */}
+      <button
+        type="button"
+        onClick={() => setCollapsed((c) => !c)}
+        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        className={`absolute top-6 -right-3.5 z-20 w-7 h-7 sq-sm bg-[#FFF9F2] hover:bg-white border border-black/[0.1] hover:border-[#800020]/30 shadow-sm text-[#78716C] hover:text-[#800020] flex items-center justify-center transition-all duration-200 ${
+          collapsed
+            ? 'opacity-100 pointer-events-auto'
+            : 'opacity-0 pointer-events-none group-hover/sidebar:opacity-100 group-hover/sidebar:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+        }`}
+      >
+        {collapsed ? (
+          <ChevronRight className="w-4 h-4" strokeWidth={2.1} />
+        ) : (
+          <ChevronLeft className="w-4 h-4" strokeWidth={2.1} />
+        )}
+      </button>
+
+      {/* Brand Header */}
       <div
         className={`pt-5 pb-3 flex items-center ${
-          collapsed ? 'justify-center px-2 flex-col gap-3' : 'justify-between px-4'
+          collapsed ? 'justify-center px-2' : 'px-4'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0" title="Scripty — Local Script Studio">
@@ -287,18 +306,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </div>
-
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#800020]/[0.07] transition-colors shrink-0"
-        >
-          {collapsed ? (
-            <PanelLeftOpen className="w-5 h-5" />
-          ) : (
-            <PanelLeftClose className="w-5 h-5" />
-          )}
-        </button>
       </div>
 
       {/* Top: Dashboard */}
@@ -307,18 +314,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onSelectDashboard}
           title="Dashboard"
           className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-          } py-3 sq-sm text-[15px] font-medium transition-all ${
+            collapsed ? 'justify-center px-2 py-2' : 'gap-3 px-2.5 py-2'
+          } sq-sm text-[15px] font-medium transition-all ${
             activeView === 'dashboard'
               ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
               : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
-          <LayoutDashboard
-            className={`w-[21px] h-[21px] shrink-0 ${
-              activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
-            }`}
-          />
+          <span className="w-[43px] h-[43px] shrink-0 flex items-center justify-center">
+            <LayoutDashboard
+              strokeWidth={1.75}
+              className={`w-[30px] h-[30px] shrink-0 ${
+                activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
+              }`}
+            />
+          </span>
           {!collapsed && <span>Dashboard</span>}
         </button>
       </div>
