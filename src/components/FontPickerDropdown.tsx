@@ -39,6 +39,7 @@ interface FontPickerDropdownProps {
   onSelectFont: (family: string) => void;
   onSelectGoogleFont: (entry: GoogleFontCatalogEntry) => Promise<void>;
   onSelectInherit?: () => void;
+  onRemoveCustomFont?: (font: CustomFont) => void;
 }
 
 const FEATURED_PRIMARY_GOOGLE = new Set([
@@ -72,6 +73,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
   onSelectFont,
   onSelectGoogleFont,
   onSelectInherit,
+  onRemoveCustomFont,
 }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -462,16 +464,23 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                   {filteredLoaded.map((f) => {
                     const selected = !isInherited && f.family.toLowerCase() === cleanValue.toLowerCase();
                     return (
-                      <button
+                      <div
                         key={f.id}
-                        type="button"
                         role="option"
                         aria-selected={selected}
+                        tabIndex={0}
                         onClick={() => {
                           onSelectFont(f.family);
                           setOpen(false);
                         }}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            onSelectFont(f.family);
+                            setOpen(false);
+                          }
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left cursor-pointer transition-colors ${
                           selected
                             ? 'bg-[#F3E6D5]/70 text-[#800020]'
                             : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
@@ -492,8 +501,23 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                             {f.source === 'google' ? 'Cached' : `.${f.format}`}
                           </span>
                           {selected && <Check className="w-4 h-4 text-[#800020]" />}
+                          {onRemoveCustomFont && (
+                            <Tooltip content="Remove saved font" side="left">
+                              <button
+                                type="button"
+                                aria-label={`Remove ${f.family}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveCustomFont(f);
+                                }}
+                                className="p-0.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-black/[0.05] transition-colors"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </Tooltip>
+                          )}
                         </span>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Archive,
   ArrowUpCircle,
   CheckCircle2,
   CloudOff,
@@ -325,18 +326,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     });
   };
 
-  const primaryCustom = settings.customFonts.filter(
-    (f) => f.scriptTarget === 'primary' || f.scriptTarget === 'english'
-  );
-  const secondaryCustom = settings.customFonts.filter(
-    (f) => f.scriptTarget === 'secondary' || f.scriptTarget === 'bangla'
-  );
   const previewStack = buildDualFontStack(settings.englishFont, settings.banglaFont);
 
   return (
     <div className="h-full overflow-y-auto px-8 py-9 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-3 pb-7 border-b border-[#800020]/[0.1]">
+      <div className="flex flex-wrap items-baseline justify-between gap-3 pb-7 border-b border-[#800020]/[0.09]">
         <div>
           <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
           <p className="text-[15px] text-[#6E6E73] mt-1">
@@ -344,21 +339,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
         <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5]/80 border border-[#800020]/[0.12] text-[14px] font-semibold text-[#800020] tabular-nums">
-          Scripty v{appVersion}
+          v{appVersion}
         </span>
       </div>
 
       {/* Folders & Backup */}
-      <section className="py-8 border-b border-[#800020]/[0.1] space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <HardDrive className="w-5 h-5 text-[#800020] shrink-0" />
-            <div>
-              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Folders & Backup</h2>
-              <p className="text-[14px] text-[#6E6E73]">
-                Choose where Scripty saves your work and keeps a mirror copy.
-              </p>
+      <section className="py-7 border-b border-[#800020]/[0.09] space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <HardDrive className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
+              <h2 className="text-[19px] font-semibold text-[#1D1D1F] leading-snug">
+                Folders & Backup
+              </h2>
             </div>
+            <p className="text-[14px] text-[#6E6E73] mt-1">
+              Choose where Scripty saves your work and keeps a mirror copy.
+            </p>
           </div>
 
           <button
@@ -374,17 +371,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="flex items-start justify-between gap-4">
+        <div className="bg-[#FFF9F2]/75 border border-[#800020]/[0.09] sq-md grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#800020]/[0.08]">
+          <div className="p-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
-                Main Folder
-              </div>
-              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-1">
+              <div className="text-[14px] font-semibold text-[#6E6E73]">Main Folder</div>
+              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
                 {folderStatus.mainFolderName || settings.mainFolderName || 'App Storage (Default)'}
               </div>
               <p className="text-[14px] text-[#6E6E73] mt-0.5 leading-snug">
-                Stores your active scripts, spaces, posters, and media.
+                Active scripts, spaces, and media.
               </p>
             </div>
             <button
@@ -397,24 +392,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-          <div className="flex items-start justify-between gap-4">
+          <div className="p-4 flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
-                Backup Folder
-              </div>
-              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-1">
+              <div className="text-[14px] font-semibold text-[#6E6E73]">Backup Folder</div>
+              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
                 {folderStatus.backupFolderName || settings.backupFolderName || 'Not selected'}
               </div>
               <p className="text-[14px] text-[#6E6E73] mt-0.5 leading-snug">
                 {settings.lastBackupAt
                   ? `Last mirrored: ${new Date(settings.lastBackupAt).toLocaleTimeString()}`
-                  : 'Keeps an automatic mirror copy for safety.'}
+                  : 'Automatic mirror copy for safety.'}
               </p>
             </div>
             <button
               onClick={onPickBackupFolder}
               disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-[#F3E6D5]/70 transition-colors"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.09] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-[#F3E6D5]/65 transition-colors"
             >
               <ShieldCheck className="w-4 h-4 text-[#800020]" />
               <span>Select</span>
@@ -422,11 +415,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="pt-1 flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
+        <div className="px-4 py-2.5 sq-sm bg-[#F3E6D5]/35 border border-[#800020]/[0.07] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
           <div className="flex items-center gap-2.5">
             <CloudOff className="w-4 h-4 text-[#86868B] shrink-0" />
             <span>
-              <strong className="text-[#3A3A3C]">Google Drive Sync:</strong> Coming soon — local
+              <strong className="font-medium text-[#3A3A3C]">Google Drive Sync:</strong> Local
               storage only for now.
             </span>
           </div>
@@ -437,18 +430,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Primary & Secondary Fonts */}
-      <section className="py-8 border-b border-[#800020]/[0.1] space-y-6">
-        <div className="flex items-center gap-2.5">
-          <Type className="w-5 h-5 text-[#D45060] shrink-0" />
-          <div>
-            <h2 className="text-[19px] font-semibold text-[#1D1D1F]">
+      <section className="py-7 border-b border-[#800020]/[0.09] space-y-5">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <Type className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
+            <h2 className="text-[19px] font-semibold text-[#1D1D1F] leading-snug">
               App UI Fonts (Primary & Secondary)
             </h2>
-            <p className="text-[14px] text-[#6E6E73]">
-              Applies to Scripty&apos;s interface chrome. Individual scripts keep their own writing
-              fonts.
-            </p>
           </div>
+          <p className="text-[14px] text-[#6E6E73] mt-1">
+            Applies to Scripty&apos;s interface chrome. Individual scripts keep their own writing
+            fonts.
+          </p>
         </div>
 
         <input
@@ -475,8 +468,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         />
 
         {fontNotice && (
-          <div className="px-4 py-3 sq-md bg-[#FFF9F2] border border-[#D45060]/30 flex items-center justify-between gap-3 text-[14px] text-[#800020]">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/45 border border-[#800020]/[0.12] flex items-center justify-between gap-3 text-[14px] text-[#800020]">
+            <div className="flex items-center gap-2 min-w-0">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{fontNotice}</span>
             </div>
@@ -493,21 +486,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="bg-[#FFF9F2]/75 border border-[#800020]/[0.09] sq-md grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#800020]/[0.08]">
           {/* Primary Font Column */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020] block">
+                <label className="text-[14px] font-semibold text-[#1D1D1F] block">
                   Primary Font
                 </label>
-                <span className="text-[14px] text-[#6E6E73]">English / Default</span>
+                <span className="text-[14px] text-[#6E6E73]">English / Default UI</span>
               </div>
               <Tooltip content="Load font file (.ttf, .otf, .woff2)" side="top">
                 <button
                   type="button"
                   onClick={() => primaryFontInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
                 >
                   <Upload className="w-4 h-4 text-[#800020]" />
                   <span>Load Font</span>
@@ -529,51 +522,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onUpdateSettings({ ...settings, englishFont: family })
               }
               onSelectGoogleFont={(entry) => handleSelectGoogleFont(entry, 'primary')}
+              onRemoveCustomFont={(font) => void handleRemoveCustomFont(font)}
             />
-
-            {primaryCustom.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {primaryCustom.map((f) => (
-                  <span
-                    key={f.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-[#FFF9F2] border border-black/[0.08] text-[14px]"
-                  >
-                    <span>{f.family}</span>
-                    <span className="text-[14px] text-[#86868B]">
-                      {f.source === 'google' ? 'Cached' : `.${f.format}`}
-                    </span>
-                    <Tooltip content="Remove saved font" side="top">
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveCustomFont(f)}
-                        aria-label={`Remove ${f.family}`}
-                        className="text-[#86868B] hover:text-[#D45060]"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </Tooltip>
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Secondary Font Column */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020] block">
+                <label className="text-[14px] font-semibold text-[#1D1D1F] block">
                   Secondary Font
                 </label>
-                <span className="text-[14px] text-[#6E6E73]">
-                  Bangla / Secondary script
-                </span>
+                <span className="text-[14px] text-[#6E6E73]">Bangla / Secondary script</span>
               </div>
               <Tooltip content="Load font file (.ttf, .otf, .woff2)" side="top">
                 <button
                   type="button"
                   onClick={() => secondaryFontInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
                 >
                   <Upload className="w-4 h-4 text-[#800020]" />
                   <span>Load Font</span>
@@ -595,48 +561,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onUpdateSettings({ ...settings, banglaFont: family })
               }
               onSelectGoogleFont={(entry) => handleSelectGoogleFont(entry, 'secondary')}
+              onRemoveCustomFont={(font) => void handleRemoveCustomFont(font)}
             />
-
-            {secondaryCustom.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {secondaryCustom.map((f) => (
-                  <span
-                    key={f.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-[#FFF9F2] border border-black/[0.08] text-[14px]"
-                  >
-                    <span>{f.family}</span>
-                    <span className="text-[14px] text-[#86868B]">
-                      {f.source === 'google' ? 'Cached' : `.${f.format}`}
-                    </span>
-                    <Tooltip content="Remove saved font" side="top">
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveCustomFont(f)}
-                        aria-label={`Remove ${f.family}`}
-                        className="text-[#86868B] hover:text-[#D45060]"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </Tooltip>
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
         {/* Clean Live Preview Strip */}
         <div
-          className="px-5 py-4 sq-md bg-[#FFF9F2]/90 border border-[#800020]/[0.1] space-y-1.5"
+          className="px-4 py-3.5 sq-md bg-[#F3E6D5]/30 border border-[#800020]/[0.08] space-y-1"
           style={{ fontFamily: previewStack }}
         >
-          <div className="text-[14px] font-semibold uppercase tracking-wider text-[#86868B]">
+          <div className="text-[14px] font-semibold text-[#6E6E73]">
             Live App UI Font Preview
           </div>
-          <div className="text-[18px] font-semibold text-[#1D1D1F]">
+          <div className="text-[17px] font-semibold text-[#1D1D1F]">
             Shutter Island (2010) — রহস্যময় টাইম লুপ এবং সম্পূর্ণ গল্প ব্যাখ্যা
           </div>
-          <div className="text-[15px] text-[#3A3A3C]">
+          <div className="text-[14.5px] text-[#3A3A3C]">
             Primary interface text uses <strong>{settings.englishFont}</strong>, while secondary
             script text appears in <strong>{settings.banglaFont}</strong> (এবং বাংলা লেখা
             স্বয়ংক্রিয়ভাবে এই ফন্টে দেখাবে).
@@ -645,15 +586,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Archive Retention */}
-      <section className="py-8 border-b border-[#800020]/[0.1]">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Archive Retention</h2>
-            <p className="text-[14px] text-[#6E6E73] mt-0.5">
-              Archived scripts are permanently removed after{' '}
-              <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
-              {defaultRetention === 1 ? 'day' : 'days'} (default: 30 days).
-            </p>
+      <section className="py-7 border-b border-[#800020]/[0.09] space-y-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <Archive className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
+            <h2 className="text-[19px] font-semibold text-[#1D1D1F] leading-snug">
+              Archive Retention
+            </h2>
+          </div>
+          <p className="text-[14px] text-[#6E6E73] mt-1">
+            Control how long archived scripts are kept before permanent removal.
+          </p>
+        </div>
+
+        <div className="px-4 py-3.5 sq-md bg-[#FFF9F2]/75 border border-[#800020]/[0.09] flex flex-wrap items-center justify-between gap-4">
+          <div className="text-[14px] text-[#3A3A3C]">
+            Auto-delete after{' '}
+            <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
+            {defaultRetention === 1 ? 'day' : 'days'}{' '}
+            <span className="text-[#6E6E73]">(default: 30 days)</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -711,7 +662,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   onBlur={() => setCustomRetentionInput(String(defaultRetention))}
                   aria-label="Custom default retention days"
-                  className="w-20 px-2.5 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] text-[14px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
+                  className="w-20 px-2.5 py-1.5 sq-sm bg-white border border-black/[0.09] text-[14px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
                 />
                 <span className="text-[14px] text-[#6E6E73]">days</span>
               </div>
@@ -721,17 +672,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Desktop Updates (GitHub Releases) */}
-      <section className="py-8 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
+      <section className="py-7 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <ArrowUpCircle className="w-5 h-5 text-[#800020] shrink-0" />
-              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Updates</h2>
-              <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5]/80 text-[#800020] text-[14px] font-semibold tabular-nums">
-                v{appVersion}
-              </span>
+              <ArrowUpCircle className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
+              <h2 className="text-[19px] font-semibold text-[#1D1D1F] leading-snug">Updates</h2>
             </div>
-            <p className="text-[14px] text-[#6E6E73]">
+            <p className="text-[14px] text-[#6E6E73] mt-1">
               Check GitHub Releases (<span className="font-medium text-[#3A3A3C]">shaikhnafiz/scripty</span>) for new desktop versions.
             </p>
           </div>
@@ -787,20 +735,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Live Update Status Row */}
+        {/* Understated Inline Update Status Strip */}
         {updateStatus.state !== 'idle' && (
-          <div className="px-4 py-3 sq-md bg-[#FFF9F2] border border-[#800020]/[0.12] flex flex-wrap items-center justify-between gap-3 text-[14px]">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/40 border border-[#800020]/[0.08] flex flex-wrap items-center justify-between gap-3 text-[14px]">
+            <div className="flex items-center gap-2 min-w-0">
               {updateStatus.state === 'checking' && (
                 <>
-                  <RefreshCw className="w-4 h-4 text-[#800020] animate-spin shrink-0" />
-                  <span className="text-[#3A3A3C]">Checking GitHub Releases for updates…</span>
+                  <RefreshCw className="w-4 h-4 text-[#800020]/75 animate-spin shrink-0" />
+                  <span className="text-[#4A433E]">Checking GitHub Releases for updates…</span>
                 </>
               )}
               {updateStatus.state === 'up-to-date' && (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span className="text-[#1D1D1F]">
+                  <CheckCircle2 className="w-4 h-4 text-[#800020]/80 shrink-0" />
+                  <span className="text-[#3A3A3C]">
                     {updateStatus.message || `Scripty v${appVersion} is up to date.`}
                   </span>
                 </>
@@ -841,8 +789,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
               {updateStatus.state === 'error' && (
                 <>
-                  <AlertCircle className="w-4 h-4 text-[#D45060] shrink-0" />
-                  <span className="text-[#800020]">
+                  <AlertCircle className="w-4 h-4 text-[#800020]/70 shrink-0" />
+                  <span className="text-[#5C4946]">
                     {updateStatus.message || 'Unable to check for updates right now.'}
                   </span>
                 </>
@@ -853,7 +801,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleOpenReleaseUrl(updateStatus.releaseUrl)}
-                className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#800020] hover:text-[#D45060] transition-colors shrink-0"
+                className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#800020]/90 hover:text-[#800020] transition-colors shrink-0"
               >
                 <span>Open on GitHub</span>
                 <ExternalLink className="w-3.5 h-3.5" />
