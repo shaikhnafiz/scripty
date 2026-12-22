@@ -83,10 +83,46 @@ export const OPTION_COLOR_PRESETS: OptionColorPreset[] = [
   },
 ];
 
+export const CURATED_TAG_COLOR_PRESETS: OptionColorPreset[] = OPTION_COLOR_PRESETS.filter((c) =>
+  ['rose', 'amber', 'green', 'blue', 'purple'].includes(c.id)
+);
+
+function buildCustomHexOptionColor(hex: string): OptionColorPreset {
+  const clean = hex.toUpperCase();
+  const r = Number.parseInt(clean.slice(1, 3), 16);
+  const g = Number.parseInt(clean.slice(3, 5), 16);
+  const b = Number.parseInt(clean.slice(5, 7), 16);
+
+  // Darken brighter hues slightly for crisp text legibility on soft tinted pill backgrounds
+  const dr = Math.round(r * 0.72);
+  const dg = Math.round(g * 0.72);
+  const db = Math.round(b * 0.72);
+  const textHex = `#${dr.toString(16).padStart(2, '0')}${dg.toString(16).padStart(2, '0')}${db.toString(16).padStart(2, '0')}`.toUpperCase();
+
+  // Compute subtle light tint for DOCX export compatibility
+  const fr = Math.round(255 - (255 - r) * 0.14);
+  const fg = Math.round(255 - (255 - g) * 0.14);
+  const fb = Math.round(255 - (255 - b) * 0.14);
+  const fillHex = `${fr.toString(16).padStart(2, '0')}${fg.toString(16).padStart(2, '0')}${fb.toString(16).padStart(2, '0')}`.toUpperCase();
+
+  return {
+    id: clean,
+    label: clean,
+    bg: `rgba(${r}, ${g}, ${b}, 0.14)`,
+    text: textHex,
+    dot: clean,
+    docxFill: fillHex,
+    docxText: textHex.slice(1),
+  };
+}
+
 export function resolveOptionColor(
   colorId: string | undefined,
   fallbackId = 'blue'
 ): OptionColorPreset {
+  if (colorId && /^#[0-9a-fA-F]{6}$/.test(colorId.trim())) {
+    return buildCustomHexOptionColor(colorId.trim());
+  }
   return (
     OPTION_COLOR_PRESETS.find((c) => c.id === colorId) ||
     OPTION_COLOR_PRESETS.find((c) => c.id === fallbackId) ||

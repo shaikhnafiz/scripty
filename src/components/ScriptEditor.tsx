@@ -119,13 +119,11 @@ interface ScriptEditorProps {
   banglaFont: string;
   englishFont: string;
   writingEffectsEnabled: boolean;
-  inspectorPinned?: boolean;
   writerMode?: WriterMode;
   writerModePrefs?: WriterModePrefs;
   saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
   onFlushSave?: () => void;
   onToggleWritingEffects: () => void;
-  onToggleInspectorPin?: () => void;
   onChangeWriterMode?: (next: WriterMode) => void;
   onUpdateWriterModePrefs?: (next: WriterModePrefs) => void;
   onChange: (doc: ScriptDocument) => void;
@@ -293,7 +291,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   banglaFont,
   englishFont,
   writingEffectsEnabled,
-  inspectorPinned = false,
   writerMode = 'off',
   writerModePrefs = {
     spotlightIntensity: 'focused',
@@ -306,7 +303,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   saveStatus = 'saved',
   onFlushSave,
   onToggleWritingEffects,
-  onToggleInspectorPin,
   onChangeWriterMode,
   onUpdateWriterModePrefs,
   onChange,
@@ -342,7 +338,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     doc.blocks[0]?.id ?? null
   );
-  const [inspectorOpen, setInspectorOpen] = useState<boolean>(inspectorPinned);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(false);
   const [colorPaletteBlockId, setColorPaletteBlockId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -407,6 +403,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const menuRef = useRef<HTMLDivElement>(null);
+  const inspectorMenuRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const floatingPortalRef = useRef<HTMLDivElement>(null);
   const bubblePortalRef = useRef<HTMLDivElement>(null);
@@ -1538,6 +1535,25 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, [menuOpen]);
 
   useEffect(() => {
+    if (!inspectorOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (inspectorMenuRef.current && inspectorMenuRef.current.contains(target)) return;
+      if ((target as HTMLElement)?.closest?.('[data-inspector-portal="true"]')) return;
+      setInspectorOpen(false);
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInspectorOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [inspectorOpen]);
+
+  useEffect(() => {
     if (!turnIntoMenu && !customColorPopover && !colorPaletteBlockId && !calloutIconMenu) return;
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -2039,33 +2055,67 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <Search className="w-[18px] h-[18px]" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (inspectorOpen && inspectorPinned) {
-                onToggleInspectorPin?.();
-                setInspectorOpen(false);
-              } else {
+          <div ref={inspectorMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
                 setInspectorOpen((v) => !v);
-              }
-            }}
-            title="Script Properties Inspector"
-            aria-label="Toggle Script Properties Inspector"
-            aria-expanded={inspectorOpen}
-            className={`p-2 sq-sm transition-colors ${
-              inspectorOpen
-                ? 'bg-[#800020] text-white'
-                : isNightWriter
-                  ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-            }`}
-          >
-            <Info className="w-[18px] h-[18px]" />
-          </button>
+              }}
+              title="Script Properties"
+              aria-label="Toggle Script Properties"
+              aria-expanded={inspectorOpen}
+              className={`p-2 sq-sm transition-colors ${
+                inspectorOpen
+                  ? 'bg-[#800020] text-white'
+                  : isNightWriter
+                    ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                    : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+              }`}
+            >
+              <Info className="w-[18px] h-[18px]" />
+            </button>
+
+            {inspectorOpen && (
+              <div
+                className={`font-sans absolute right-0 top-full mt-2.5 w-[364px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] flex flex-col apple-popover overflow-hidden z-50 animate-apple-popover ${
+                  isNightWriter
+                    ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
+                    : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.14),0_4px_12px_rgba(36,27,22,0.06)]'
+                }`}
+              >
+                <ScriptPropertiesInspector
+                  createdAt={doc.metadata.createdAt}
+                  updatedAt={doc.metadata.updatedAt}
+                  fallbackDate={doc.metadata.date}
+                  infoTable={doc.metadata.infoTable}
+                  darkMode={isNightWriter}
+                  onClose={() => setInspectorOpen(false)}
+                  onChangeInfoTable={(nextInfo) => {
+                    updateMetadata({ infoTable: nextInfo });
+                  }}
+                  onInitializeDefaults={() => {
+                    updateMetadata({
+                      infoTable: createDefaultInfoTable({
+                        genre: '',
+                        year: String(new Date().getFullYear()),
+                        status: 'Idea',
+                        uploaded: false,
+                        platforms: [],
+                      }),
+                    });
+                  }}
+                />
+              </div>
+            )}
+          </div>
 
           <div ref={menuRef} className="relative">
             <button
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => {
+                setInspectorOpen(false);
+                setMenuOpen((v) => !v);
+              }}
               aria-label="Script actions menu"
               aria-expanded={menuOpen}
               className={`p-2 sq-sm transition-colors ${
@@ -2663,14 +2713,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               effectiveDisplayMode === 'poster' ? 'max-w-7xl' : 'max-w-4xl'
             }`}
           >
-          {/* Left Docked 9:16 Poster Column (Outside White Paper, explicit non-collapsing size) */}
+          {/* Left Docked 2:3 Poster Column (Outside White Paper, explicit non-collapsing size) */}
           {effectiveDisplayMode === 'poster' && (
-            <div className="relative group shrink-0 w-[260px] md:w-[300px] min-h-[420px] aspect-[9/16] lg:sticky lg:top-0 sq-lg overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
+            <div className="relative group shrink-0 w-[260px] md:w-[290px] aspect-[2/3] lg:sticky lg:top-0 sq-lg overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
               <MediaImage
                 mediaId={doc.metadata.posterMediaId}
                 alt="Script poster"
                 variant="poster"
-                fit="contain"
+                fit="cover"
                 fadedPlaceholder={!doc.metadata.posterMediaId}
                 className="w-full h-full"
               />
@@ -2688,6 +2738,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           {/* Right Editor Column: Uniform Soft-Cream #F5EEDB Paper (No Corner Vignette) in Both Day & Night Writer Modes */}
           <div
             ref={paperRef}
+            onFocusCapture={() => {
+              if (inspectorOpen) setInspectorOpen(false);
+            }}
+            onInputCapture={() => {
+              if (inspectorOpen) setInspectorOpen(false);
+            }}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
               typewriterSliderActive && !selectionInfo ? 'writer-hide-native-caret' : ''
             } ${
@@ -3953,51 +4009,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           </div>
         </div>
         </div>
-
-        {/* Narrow-Screen Scrim Fallback */}
-        {inspectorOpen && (
-          <div
-            onClick={() => {
-              if (inspectorPinned) onToggleInspectorPin?.();
-              setInspectorOpen(false);
-            }}
-            className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-30 lg:hidden"
-            aria-hidden="true"
-          />
-        )}
-
-        {/* Right Inspector Drawer: Desktop pushes editor left; mobile overlays */}
-        {inspectorOpen && (
-          <div className="fixed right-0 top-[61px] bottom-0 w-[335px] max-w-[92vw] z-40 shadow-2xl lg:static lg:top-auto lg:bottom-auto lg:w-[350px] xl:w-[370px] lg:shrink-0 lg:shadow-none lg:z-20 animate-apple-popover">
-            <ScriptPropertiesInspector
-              createdAt={doc.metadata.createdAt}
-              updatedAt={doc.metadata.updatedAt}
-              fallbackDate={doc.metadata.date}
-              infoTable={doc.metadata.infoTable}
-              pinned={inspectorPinned}
-              darkMode={isNightWriter}
-              onTogglePin={() => onToggleInspectorPin?.()}
-              onClose={() => {
-                if (inspectorPinned) onToggleInspectorPin?.();
-                setInspectorOpen(false);
-              }}
-              onChangeInfoTable={(nextInfo) => {
-                updateMetadata({ infoTable: nextInfo });
-              }}
-              onInitializeDefaults={() => {
-                updateMetadata({
-                  infoTable: createDefaultInfoTable({
-                    genre: '',
-                    year: String(new Date().getFullYear()),
-                    status: 'Idea',
-                    uploaded: false,
-                    platforms: [],
-                  }),
-                });
-              }}
-            />
-          </div>
-        )}
       </div>
 
       {/* Make it a Template Modal */}

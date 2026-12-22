@@ -1374,7 +1374,6 @@ export function App() {
             banglaFont={index.settings.banglaFont}
             englishFont={index.settings.englishFont}
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
-            inspectorPinned={Boolean(index.settings.inspectorPinned)}
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
             saveStatus={saveStatus}
@@ -1383,12 +1382,6 @@ export function App() {
               handleUpdateSettings({
                 ...index.settings,
                 writingEffectsEnabled: !index.settings.writingEffectsEnabled,
-              })
-            }
-            onToggleInspectorPin={() =>
-              handleUpdateSettings({
-                ...index.settings,
-                inspectorPinned: !index.settings.inspectorPinned,
               })
             }
             onChangeWriterMode={setWriterMode}

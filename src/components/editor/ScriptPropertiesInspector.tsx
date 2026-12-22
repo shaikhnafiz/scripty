@@ -3,9 +3,12 @@ import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
+  GripVertical,
   MoreHorizontal,
-  Pin,
-  PinOff,
+  MoreVertical,
+  Palette,
+  Pencil,
+  Pipette,
   Plus,
   RotateCcw,
   Search,
@@ -18,22 +21,26 @@ import type {
   InfoColumnType,
   InfoTableData,
 } from '../../types/scripty';
+import { useFlipSortable } from '../../utils/dragSort';
 import { createId } from '../../utils/metrics';
-import { OPTION_COLOR_PRESETS, resolveOptionColor } from '../../utils/optionColors';
+import {
+  CURATED_TAG_COLOR_PRESETS,
+  OPTION_COLOR_PRESETS,
+  resolveOptionColor,
+} from '../../utils/optionColors';
 import { type AnchorRect, computeApplePopoverPosition } from '../../utils/popoverPosition';
 import {
   PROPERTY_ICON_CATALOG,
   renderPropertyIcon,
 } from '../../utils/propertyIcons';
+import { AppleColorPickerPopover } from '../AppleColorPickerPopover';
 
 interface ScriptPropertiesInspectorProps {
   createdAt: string;
   updatedAt: string;
   fallbackDate: string;
   infoTable?: InfoTableData;
-  pinned: boolean;
   darkMode?: boolean;
-  onTogglePin: () => void;
   onClose: () => void;
   onChangeInfoTable: (next: InfoTableData) => void;
   onInitializeDefaults: () => void;
@@ -76,9 +83,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   updatedAt,
   fallbackDate,
   infoTable,
-  pinned,
   darkMode = false,
-  onTogglePin,
   onClose,
   onChangeInfoTable,
   onInitializeDefaults,
@@ -97,7 +102,18 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   } | null>(null);
   const [iconPicker, setIconPicker] = useState<IconPickerTarget | null>(null);
   const [iconSearch, setIconSearch] = useState('');
+  const [openOptionMenu, setOpenOptionMenu] = useState<string | null>(null);
   const [colorEditingOption, setColorEditingOption] = useState<string | null>(null);
+  const [renamingOption, setRenamingOption] = useState<{
+    original: string;
+    draft: string;
+  } | null>(null);
+  const [customColorModal, setCustomColorModal] = useState<{
+    colId: string;
+    option: string;
+    currentHex: string;
+    anchor: AnchorRect;
+  } | null>(null);
   const [newOptionText, setNewOptionText] = useState('');
 
   // Add Property form state
@@ -108,6 +124,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   const [newPropOptionsRaw, setNewPropOptionsRaw] = useState('');
 
   const portalRef = useRef<HTMLDivElement>(null);
+  const customColorPortalRef = useRef<HTMLDivElement>(null);
 
   const activeColForCell = openCellMenu
     ? columns.find((c) => c.id === openCellMenu.colId)
@@ -117,29 +134,42 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     : null;
 
   useEffect(() => {
-    if (!openCellMenu && !openPropMenu && !iconPicker) return;
+    if (!openCellMenu && !openPropMenu && !iconPicker && !customColorModal) return;
     const handleOutside = (e: MouseEvent) => {
-      if (portalRef.current?.contains(e.target as Node)) return;
+      const target = e.target as Node;
+      if (portalRef.current?.contains(target)) return;
+      if (customColorPortalRef.current?.contains(target)) return;
+      if ((target as HTMLElement)?.closest?.('[data-inspector-portal="true"]')) return;
       setOpenCellMenu(null);
       setOpenPropMenu(null);
       setIconPicker(null);
+      setOpenOptionMenu(null);
       setColorEditingOption(null);
+      setRenamingOption(null);
+      setCustomColorModal(null);
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (customColorModal) {
+          setCustomColorModal(null);
+          return;
+        }
         setOpenCellMenu(null);
         setOpenPropMenu(null);
         setIconPicker(null);
+        setOpenOptionMenu(null);
         setColorEditingOption(null);
+        setRenamingOption(null);
       }
     };
     document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEsc);
+    document.addEventListener('keydown', handleEsc, true);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEsc);
+      document.removeEventListener('keydown', handleEsc, true);
     };
-  }, [openCellMenu, openPropMenu, iconPicker]);
+  }, [openCellMenu, openPropMenu, iconPicker, customColorModal]);
 
   const emitInfoTable = (next: Partial<InfoTableData>) => {
     onChangeInfoTable({
@@ -198,6 +228,50 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       ),
     });
   };
+
+  const renameOptionInColumn = (col: InfoColumnDef, oldName: string, nextRaw: string) => {
+    const newName = nextRaw.trim();
+    if (!newName || newName === oldName) return;
+    const existingOpts = col.options || [];
+    const nextOptions = existingOpts.includes(newName)
+      ? existingOpts.filter((o) => o !== oldName)
+      : existingOpts.map((o) => (o === oldName ? newName : o));
+
+    const nextColors = { ...(col.optionColors || {}) };
+    if (nextColors[oldName] && !nextColors[newName]) {
+      nextColors[newName] = nextColors[oldName];
+    }
+    delete nextColors[oldName];
+
+    const nextCols = columns.map((c) =>
+      c.id === col.id ? { ...c, options: nextOptions, optionColors: nextColors } : c
+    );
+
+    const curVal = values[col.id];
+    const nextVals = { ...values };
+    if (Array.isArray(curVal)) {
+      const mapped = curVal.map((v) => (v === oldName ? newName : v));
+      nextVals[col.id] = Array.from(new Set(mapped));
+    } else if (curVal === oldName) {
+      nextVals[col.id] = newName;
+    }
+
+    emitInfoTable({
+      columns: nextCols,
+      values: nextVals,
+    });
+  };
+
+  const cellOptions = useMemo(() => activeColForCell?.options || [], [activeColForCell]);
+
+  const optionSortable = useFlipSortable<string>({
+    items: cellOptions,
+    axis: 'vertical',
+    onCommit: (nextOrder) => {
+      if (!activeColForCell) return;
+      updateColumn(activeColForCell.id, { options: nextOrder });
+    },
+  });
 
   const addOptionToColumn = (col: InfoColumnDef, opt: string, selectImmediately: boolean) => {
     const trimmed = opt.trim();
@@ -312,58 +386,38 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   return (
     <aside
       aria-label="Script Properties Inspector"
-      className={`h-full flex flex-col w-full border-l transition-colors duration-300 ${
+      className={`flex flex-col w-full max-h-[calc(100vh-84px)] transition-colors duration-200 ${
         darkMode
-          ? 'bg-[#121010] border-white/[0.07] text-[#F5EFE6]'
-          : 'bg-[#FFF9F2] border-[#F3E6D5] text-[#1D1D1F]'
+          ? 'bg-[#121010] text-[#F5EFE6]'
+          : 'bg-[#FFF9F2] text-[#1D1D1F]'
       }`}
     >
-      {/* Inspector Header */}
+      {/* Clean Overlay Header (No Pin Button) */}
       <div
-        className={`px-5 py-4 border-b flex items-center justify-between gap-2 ${
+        className={`px-5 py-3.5 border-b flex items-center justify-between gap-2 ${
           darkMode ? 'border-white/[0.07]' : 'border-[#F3E6D5]'
         }`}
       >
-        <div className="min-w-0">
-          <h2
-            className={`text-[17px] font-bold truncate ${
-              darkMode ? 'text-[#F5EFE6]' : 'text-[#1D1D1F]'
-            }`}
-          >
-            Script Properties
-          </h2>
-        </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={onTogglePin}
-            title={pinned ? 'Unpin inspector drawer' : 'Pin inspector always visible'}
-            aria-label={pinned ? 'Unpin inspector drawer' : 'Pin inspector always visible'}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 sq-xs text-[14px] font-medium transition-colors ${
-              pinned
-                ? 'bg-[#800020] text-white'
-                : darkMode
-                  ? 'bg-white/[0.06] text-[#B8B0A6] hover:text-white hover:bg-white/[0.1]'
-                  : 'bg-[#F3E6D5]/75 text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]'
-            }`}
-          >
-            {pinned ? <PinOff className="w-4 h-4" /> : <Pin className="w-4 h-4" />}
-            <span>{pinned ? 'Pinned' : 'Pin'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            title="Close inspector"
-            aria-label="Close inspector"
-            className={`p-1.5 sq-xs transition-colors ${
-              darkMode
-                ? 'text-[#B8B0A6] hover:text-white hover:bg-white/[0.08]'
-                : 'text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
-            }`}
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <h2
+          className={`text-[16.5px] font-bold truncate ${
+            darkMode ? 'text-[#F5EFE6]' : 'text-[#1D1D1F]'
+          }`}
+        >
+          Script Properties
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          title="Close inspector"
+          aria-label="Close inspector"
+          className={`p-1.5 sq-xs transition-colors shrink-0 ${
+            darkMode
+              ? 'text-[#B8B0A6] hover:text-white hover:bg-white/[0.08]'
+              : 'text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
+          }`}
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Scrollable Unified Flat Inspector Body */}
@@ -884,6 +938,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           return createPortal(
             <div
               ref={portalRef}
+              data-inspector-portal="true"
               style={{
                 position: 'fixed',
                 top: pos.top,
@@ -964,6 +1019,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           return createPortal(
             <div
               ref={portalRef}
+              data-inspector-portal="true"
               style={{
                 position: 'fixed',
                 top: pos.top,
@@ -1034,16 +1090,17 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           );
         })()}
 
-      {/* PORTAL: Dropdown / Multi-select Value Picker + Custom Option Color Dots */}
+      {/* PORTAL: Dropdown / Multi-select Value Picker + Grip Reorder + ⋮ Menu (Rename / Recolor) */}
       {openCellMenu &&
         activeColForCell &&
         (() => {
-          const pos = computeApplePopoverPosition(openCellMenu.anchor, 285, 320, {
+          const pos = computeApplePopoverPosition(openCellMenu.anchor, 300, 360, {
             align: 'right',
           });
           return createPortal(
             <div
               ref={portalRef}
+              data-inspector-portal="true"
               style={{
                 position: 'fixed',
                 top: pos.top,
@@ -1051,10 +1108,13 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 maxHeight: pos.maxHeight,
                 zIndex: 9999,
               }}
-              className="w-[285px] apple-popover p-3 animate-apple-popover overflow-y-auto"
+              className="w-[300px] apple-popover p-3 animate-apple-popover overflow-y-auto"
             >
-              <div className="max-h-56 overflow-y-auto space-y-1">
-                {(activeColForCell.options || []).map((opt) => {
+              <div
+                ref={optionSortable.containerRef}
+                className="relative max-h-64 overflow-y-auto space-y-1"
+              >
+                {optionSortable.displayedOrder.map((opt) => {
                   const currentVal = values[activeColForCell.id];
                   const isMulti = activeColForCell.type === 'multi-select';
                   const selectedList = Array.isArray(currentVal) ? currentVal : [];
@@ -1065,74 +1125,183 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     activeColForCell.optionColors?.[opt],
                     isMulti ? 'indigo' : 'blue'
                   );
+                  const isDraggingOpt = optionSortable.draggingId === opt;
+                  const isOptMenuOpen = openOptionMenu === opt;
+                  const isRenamingThis = renamingOption?.original === opt;
+                  const isRecoloringThis = colorEditingOption === opt;
 
                   return (
-                    <div key={opt} className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (isMulti) {
-                              const nextList = isSelected
-                                ? selectedList.filter((x) => x !== opt)
-                                : [...selectedList, opt];
-                              setCellValue(activeColForCell.id, nextList);
-                            } else {
-                              setCellValue(activeColForCell.id, opt);
-                              setOpenCellMenu(null);
-                            }
+                    <div
+                      key={opt}
+                      ref={optionSortable.registerItem(opt)}
+                      className={`space-y-1.5 transition-shadow ${
+                        isDraggingOpt ? 'opacity-80 bg-white sq-xs shadow-md z-20 relative' : ''
+                      }`}
+                    >
+                      {isRenamingThis ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            renameOptionInColumn(activeColForCell, opt, renamingOption.draft);
+                            setRenamingOption(null);
                           }}
-                          className={`flex-1 text-left px-2 py-1.5 sq-xs text-[14px] flex items-center justify-between transition-colors ${
-                            isSelected ? 'bg-[#F3E6D5]/70' : 'hover:bg-[#F3E6D5]/45'
-                          }`}
+                          className="flex items-center gap-1.5 px-1 py-1"
                         >
-                          <span className="inline-flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-2.5 h-2.5 sq-xs shrink-0"
-                              style={{ backgroundColor: preset.dot }}
-                            />
+                          <input
+                            autoFocus
+                            value={renamingOption.draft}
+                            onChange={(e) =>
+                              setRenamingOption({ ...renamingOption, draft: e.target.value })
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.stopPropagation();
+                                setRenamingOption(null);
+                              }
+                            }}
+                            className="flex-1 min-w-0 px-2.5 py-1 sq-xs bg-[#F3E6D5]/60 border border-black/[0.08] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/25"
+                          />
+                          <button
+                            type="submit"
+                            className="px-2.5 py-1 sq-xs bg-[#800020] text-white text-[13.5px] font-semibold"
+                          >
+                            Save
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="group/opt flex items-center gap-1">
+                          {/* Left Drag-Grip Handle (Replaces Colored Square Dot) */}
+                          <button
+                            type="button"
+                            aria-label={`Reorder ${opt}`}
+                            title="Drag to reorder"
+                            onPointerDown={(e) => optionSortable.startDrag(opt, e)}
+                            className="p-1 sq-xs text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04] cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </button>
+
+                          {/* Clean Pill Row */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isMulti) {
+                                const nextList = isSelected
+                                  ? selectedList.filter((x) => x !== opt)
+                                  : [...selectedList, opt];
+                                setCellValue(activeColForCell.id, nextList);
+                              } else {
+                                setCellValue(activeColForCell.id, opt);
+                                setOpenCellMenu(null);
+                              }
+                            }}
+                            className={`flex-1 min-w-0 text-left px-2 py-1.5 sq-xs text-[14px] flex items-center justify-between transition-colors ${
+                              isSelected ? 'bg-[#F3E6D5]/70' : 'hover:bg-[#F3E6D5]/45'
+                            }`}
+                          >
                             <span
                               className="px-2.5 py-0.5 sq-xs text-[14px] font-medium truncate"
                               style={{ backgroundColor: preset.bg, color: preset.text }}
                             >
                               {opt}
                             </span>
-                          </span>
-                          {isSelected && <Check className="w-4 h-4 text-[#800020] shrink-0" />}
-                        </button>
+                            {isSelected && <Check className="w-4 h-4 text-[#800020] shrink-0" />}
+                          </button>
 
-                        <button
-                          type="button"
-                          title="Change option color"
-                          onClick={() =>
-                            setColorEditingOption((cur) => (cur === opt ? null : opt))
-                          }
-                          className="p-1.5 sq-xs hover:bg-black/[0.05] shrink-0"
-                        >
-                          <span
-                            className="block w-3.5 h-3.5 sq-xs border border-black/15"
-                            style={{ backgroundColor: preset.dot }}
-                          />
-                        </button>
-                      </div>
+                          {/* Right ⋮ Action Trigger (Replaces Colored Square) */}
+                          <button
+                            type="button"
+                            aria-label={`Options for ${opt}`}
+                            title="Rename or recolor"
+                            onClick={() => {
+                              setColorEditingOption(null);
+                              setRenamingOption(null);
+                              setOpenOptionMenu((cur) => (cur === opt ? null : opt));
+                            }}
+                            className={`p-1.5 sq-xs shrink-0 transition-colors ${
+                              isOptMenuOpen || isRecoloringThis
+                                ? 'bg-[#F3E6D5] text-[#800020]'
+                                : 'text-[#86868B] hover:text-[#1C1917] hover:bg-black/[0.05]'
+                            }`}
+                          >
+                            <MoreVertical className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
 
-                      {colorEditingOption === opt && (
-                        <div className="px-2 py-1.5 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-1">
-                          {OPTION_COLOR_PRESETS.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              title={c.label}
-                              onClick={() => {
-                                setOptionColor(activeColForCell.id, opt, c.id);
-                                setColorEditingOption(null);
-                              }}
-                              className={`w-4 h-4 sq-xs transition-transform ${
-                                preset.id === c.id ? 'scale-125 ring-2 ring-black/25' : ''
-                              }`}
-                              style={{ backgroundColor: c.dot }}
-                            />
-                          ))}
+                      {/* Compact ⋮ Action Choices: Rename & Recolor */}
+                      {isOptMenuOpen && !isRenamingThis && (
+                        <div className="ml-6 px-1.5 py-1 sq-sm bg-[#FFF9F2] border border-[#E8DFD3] flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenOptionMenu(null);
+                              setColorEditingOption(null);
+                              setRenamingOption({ original: opt, draft: opt });
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1 sq-xs text-[13.5px] font-medium text-[#1C1917] hover:bg-black/[0.04] transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-[#78716C]" />
+                            <span>Rename</span>
+                          </button>
+                          <span className="w-px h-4 bg-black/[0.08]" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenOptionMenu(null);
+                              setColorEditingOption((cur) => (cur === opt ? null : opt));
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1 sq-xs text-[13.5px] font-medium text-[#1C1917] hover:bg-black/[0.04] transition-colors"
+                          >
+                            <Palette className="w-3.5 h-3.5 text-[#78716C]" />
+                            <span>Recolor</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Compact 5-Swatch Strip + Custom Color Picker Trigger */}
+                      {isRecoloringThis && (
+                        <div className="ml-6 px-2.5 py-2 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            {CURATED_TAG_COLOR_PRESETS.map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                title={c.label}
+                                onClick={() => {
+                                  setOptionColor(activeColForCell.id, opt, c.id);
+                                  setColorEditingOption(null);
+                                }}
+                                className={`w-5 h-5 sq-xs transition-transform border border-black/10 ${
+                                  preset.id === c.id ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                                }`}
+                                style={{ backgroundColor: c.dot }}
+                              />
+                            ))}
+                          </div>
+
+                          <button
+                            type="button"
+                            title="Custom color picker"
+                            aria-label="Open custom color picker"
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setCustomColorModal({
+                                colId: activeColForCell.id,
+                                option: opt,
+                                currentHex: preset.dot,
+                                anchor: {
+                                  top: rect.top,
+                                  left: rect.left,
+                                  bottom: rect.bottom,
+                                  right: rect.right,
+                                },
+                              });
+                            }}
+                            className="w-6 h-6 sq-xs bg-white border border-black/15 flex items-center justify-center text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40 transition-colors shrink-0"
+                          >
+                            <Pipette className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1181,6 +1350,30 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
             document.body
           );
         })()}
+
+      {/* PORTAL: Custom Color Picker for Tag / Option */}
+      {customColorModal && (
+        <AppleColorPickerPopover
+          anchor={customColorModal.anchor}
+          target="text"
+          value={customColorModal.currentHex}
+          portalRef={customColorPortalRef}
+          onChangeColor={(hex) => {
+            setOptionColor(
+              customColorModal.colId,
+              customColorModal.option,
+              hex || 'blue'
+            );
+            if (hex) {
+              setCustomColorModal((cur) => (cur ? { ...cur, currentHex: hex } : null));
+            }
+          }}
+          onClose={() => {
+            setCustomColorModal(null);
+            setColorEditingOption(null);
+          }}
+        />
+      )}
     </aside>
   );
 };

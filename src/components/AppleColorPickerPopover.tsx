@@ -204,6 +204,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
   return createPortal(
     <div
       ref={setCombinedRef}
+      data-inspector-portal="true"
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
