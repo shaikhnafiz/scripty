@@ -403,7 +403,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const menuRef = useRef<HTMLDivElement>(null);
-  const inspectorMenuRef = useRef<HTMLDivElement>(null);
+  const rightPanelsRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const floatingPortalRef = useRef<HTMLDivElement>(null);
   const bubblePortalRef = useRef<HTMLDivElement>(null);
@@ -1535,15 +1535,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, [menuOpen]);
 
   useEffect(() => {
-    if (!inspectorOpen) return;
+    if (!inspectorOpen && !findOpen) return;
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (inspectorMenuRef.current && inspectorMenuRef.current.contains(target)) return;
+      if (rightPanelsRef.current && rightPanelsRef.current.contains(target)) return;
       if ((target as HTMLElement)?.closest?.('[data-inspector-portal="true"]')) return;
       setInspectorOpen(false);
+      setFindOpen(false);
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setInspectorOpen(false);
+      if (e.key === 'Escape') {
+        setInspectorOpen(false);
+        setFindOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
@@ -1551,7 +1555,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [inspectorOpen]);
+  }, [inspectorOpen, findOpen]);
 
   useEffect(() => {
     if (!turnIntoMenu && !customColorPopover && !colorPaletteBlockId && !calloutIconMenu) return;
@@ -1600,6 +1604,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       const key = e.key.toLowerCase();
       if (key === 'f') {
         e.preventDefault();
+        setMenuOpen(false);
+        setInspectorOpen(false);
         setFindOpen(true);
         return;
       }
@@ -2039,27 +2045,33 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <Redo2 className="w-[18px] h-[18px]" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setFindOpen((v) => !v)}
-            title="Find & Replace (Cmd/Ctrl+F)"
-            aria-label="Find and Replace"
-            className={`p-2 sq-sm transition-colors ${
-              findOpen
-                ? 'bg-[#800020] text-white'
-                : isNightWriter
-                  ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-            }`}
-          >
-            <Search className="w-[18px] h-[18px]" />
-          </button>
-
-          <div ref={inspectorMenuRef} className="relative">
+          <div ref={rightPanelsRef} className="relative flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 setMenuOpen(false);
+                setInspectorOpen(false);
+                setFindOpen((v) => !v);
+              }}
+              title="Find & Replace (Cmd/Ctrl+F)"
+              aria-label="Find and Replace"
+              aria-expanded={findOpen}
+              className={`p-2 sq-sm transition-colors ${
+                findOpen
+                  ? 'bg-[#800020] text-white'
+                  : isNightWriter
+                    ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                    : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+              }`}
+            >
+              <Search className="w-[18px] h-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setFindOpen(false);
                 setInspectorOpen((v) => !v);
               }}
               title="Script Properties"
@@ -2076,63 +2088,30 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <Info className="w-[18px] h-[18px]" />
             </button>
 
-            {inspectorOpen && (
-              <div
-                className={`font-sans absolute right-0 top-full mt-2.5 w-[364px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] flex flex-col apple-popover overflow-hidden z-50 animate-apple-popover ${
+            <div ref={menuRef}>
+              <button
+                onClick={() => {
+                  setFindOpen(false);
+                  setInspectorOpen(false);
+                  setMenuOpen((v) => !v);
+                }}
+                aria-label="Script actions menu"
+                aria-expanded={menuOpen}
+                className={`p-2 sq-sm transition-colors ${
                   isNightWriter
-                    ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
-                    : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.14),0_4px_12px_rgba(36,27,22,0.06)]'
+                    ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                    : 'text-[#1D1D1F] hover:bg-black/[0.06]'
                 }`}
               >
-                <ScriptPropertiesInspector
-                  createdAt={doc.metadata.createdAt}
-                  updatedAt={doc.metadata.updatedAt}
-                  fallbackDate={doc.metadata.date}
-                  infoTable={doc.metadata.infoTable}
-                  darkMode={isNightWriter}
-                  onClose={() => setInspectorOpen(false)}
-                  onChangeInfoTable={(nextInfo) => {
-                    updateMetadata({ infoTable: nextInfo });
-                  }}
-                  onInitializeDefaults={() => {
-                    updateMetadata({
-                      infoTable: createDefaultInfoTable({
-                        genre: '',
-                        year: String(new Date().getFullYear()),
-                        status: 'Idea',
-                        uploaded: false,
-                        platforms: [],
-                      }),
-                    });
-                  }}
-                />
-              </div>
-            )}
-          </div>
+                <MoreVertical className="w-5 h-5" />
+              </button>
 
-          <div ref={menuRef} className="relative">
-            <button
-              onClick={() => {
-                setInspectorOpen(false);
-                setMenuOpen((v) => !v);
-              }}
-              aria-label="Script actions menu"
-              aria-expanded={menuOpen}
-              className={`p-2 sq-sm transition-colors ${
-                isNightWriter
-                  ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-              }`}
-            >
-              <MoreVertical className="w-5 h-5" />
-            </button>
-
-          {menuOpen && (
-            <div
-              role="dialog"
-              aria-label="Script actions and reading settings"
-              className="font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover !bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)] p-5 z-50 animate-apple-popover space-y-4"
-            >
+              {menuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Script actions and reading settings"
+                  className="font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover !bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)] p-5 z-50 animate-apple-popover space-y-4"
+                >
               {/* Reading & Typewriter */}
               {(onChangeWriterMode || onUpdateWriterModePrefs) && (
                 <>
@@ -2567,6 +2546,81 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               </div>
             </div>
           )}
+            </div>
+
+            {/* Unified 3-Dot Drawer Shell for Script Properties (ⓘ) */}
+            {inspectorOpen && (
+              <div
+                className={`font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
+                  isNightWriter
+                    ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
+                    : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)]'
+                }`}
+              >
+                <ScriptPropertiesInspector
+                  createdAt={doc.metadata.createdAt}
+                  updatedAt={doc.metadata.updatedAt}
+                  fallbackDate={doc.metadata.date}
+                  infoTable={doc.metadata.infoTable}
+                  darkMode={isNightWriter}
+                  onClose={() => setInspectorOpen(false)}
+                  onChangeInfoTable={(nextInfo) => {
+                    updateMetadata({ infoTable: nextInfo });
+                  }}
+                  onInitializeDefaults={() => {
+                    updateMetadata({
+                      infoTable: createDefaultInfoTable({
+                        genre: '',
+                        year: String(new Date().getFullYear()),
+                        status: 'Idea',
+                        uploaded: false,
+                        platforms: [],
+                      }),
+                    });
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Unified 3-Dot Drawer Shell for Find & Replace (🔍) */}
+            {findOpen && (
+              <div
+                className={`font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
+                  isNightWriter
+                    ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
+                    : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)]'
+                }`}
+              >
+                <FindReplaceBar
+                  query={findQuery}
+                  replaceText={replaceText}
+                  matchCount={searchMatches.length}
+                  activeMatchIndex={safeMatchIndex}
+                  darkMode={isNightWriter}
+                  onChangeQuery={(val) => {
+                    setFindQuery(val);
+                    setActiveMatchIndex(0);
+                  }}
+                  onChangeReplaceText={setReplaceText}
+                  onPrev={() => {
+                    if (searchMatches.length === 0) return;
+                    const prevIdx =
+                      (safeMatchIndex - 1 + searchMatches.length) % searchMatches.length;
+                    setActiveMatchIndex(prevIdx);
+                    jumpToSearchMatch(searchMatches[prevIdx]);
+                  }}
+                  onNext={() => {
+                    if (searchMatches.length === 0) return;
+                    const nextIdx = (safeMatchIndex + 1) % searchMatches.length;
+                    setActiveMatchIndex(nextIdx);
+                    jumpToSearchMatch(searchMatches[nextIdx]);
+                  }}
+                  onReplaceOne={handleReplaceOne}
+                  onReplaceAll={handleReplaceAll}
+                  onClose={() => setFindOpen(false)}
+                />
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -2740,9 +2794,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             ref={paperRef}
             onFocusCapture={() => {
               if (inspectorOpen) setInspectorOpen(false);
+              if (findOpen) setFindOpen(false);
             }}
             onInputCapture={() => {
               if (inspectorOpen) setInspectorOpen(false);
+              if (findOpen) setFindOpen(false);
             }}
             className={`relative flex-1 min-w-0 w-full max-w-4xl sq-lg px-11 sm:px-14 py-10 min-h-[78vh] transition-all duration-300 ${
               typewriterSliderActive && !selectionInfo ? 'writer-hide-native-caret' : ''
@@ -4592,37 +4648,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             setBubbleLinkTrigger(0);
             setSelectionInfo(null);
           }}
-        />
-      )}
-
-      {/* Floating Find & Replace Bar */}
-      {findOpen && (
-        <FindReplaceBar
-          query={findQuery}
-          replaceText={replaceText}
-          matchCount={searchMatches.length}
-          activeMatchIndex={safeMatchIndex}
-          onChangeQuery={(val) => {
-            setFindQuery(val);
-            setActiveMatchIndex(0);
-          }}
-          onChangeReplaceText={setReplaceText}
-          onPrev={() => {
-            if (searchMatches.length === 0) return;
-            const prevIdx =
-              (safeMatchIndex - 1 + searchMatches.length) % searchMatches.length;
-            setActiveMatchIndex(prevIdx);
-            jumpToSearchMatch(searchMatches[prevIdx]);
-          }}
-          onNext={() => {
-            if (searchMatches.length === 0) return;
-            const nextIdx = (safeMatchIndex + 1) % searchMatches.length;
-            setActiveMatchIndex(nextIdx);
-            jumpToSearchMatch(searchMatches[nextIdx]);
-          }}
-          onReplaceOne={handleReplaceOne}
-          onReplaceAll={handleReplaceAll}
-          onClose={() => setFindOpen(false)}
         />
       )}
 
