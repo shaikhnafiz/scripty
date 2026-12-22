@@ -84,27 +84,7 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidget[] = [
     kind: 'recent-scripts',
     spaceId: 'all',
     size: 'lg',
-  },
-  {
-    id: 'w_last_week_scripts',
-    title: "Last Week's Scripts",
-    kind: 'last-week-scripts',
-    spaceId: 'all',
-    size: 'sm',
-  },
-  {
-    id: 'w_spaces_overview',
-    title: 'Spaces Overview',
-    kind: 'spaces-overview',
-    spaceId: 'all',
-    size: 'sm',
-  },
-  {
-    id: 'w_archived_count',
-    title: 'Archived Scripts',
-    kind: 'archived-count',
-    spaceId: 'all',
-    size: 'sm',
+    recentViewMode: 'poster',
   },
 ];
 

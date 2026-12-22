@@ -193,10 +193,7 @@ export type WidgetKind =
   | 'total-words'
   | 'total-pages'
   | 'total-runtime'
-  | 'recent-scripts'
-  | 'last-week-scripts'
-  | 'spaces-overview'
-  | 'archived-count';
+  | 'recent-scripts';
 
 export interface DashboardWidget {
   id: string;
@@ -204,6 +201,7 @@ export interface DashboardWidget {
   kind: WidgetKind;
   spaceId: string; // 'all' or specific space id
   size: 'sm' | 'md' | 'lg';
+  recentViewMode?: 'poster' | 'thumbnail';
 }
 
 export interface FutureCloudSyncHook {

@@ -1,9 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Archive,
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
   BookOpen,
   CalendarClock,
   CalendarDays,
@@ -11,14 +7,16 @@ import {
   Clock,
   FilePlus2,
   FileText,
-  FolderKanban,
-  History,
+  Film,
+  GripVertical,
+  Image as ImageIcon,
   LayoutGrid,
   List,
   Pencil,
   Plus,
   RotateCcw,
   Settings2,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Type,
@@ -36,19 +34,15 @@ import { createId, formatFullDuration, normalizeTemplateKeyword } from '../utils
 import { AppleSelect } from './AppleDropdown';
 import { MediaImage } from './MediaImage';
 import { ScriptyLogo } from './ScriptyLogo';
-import { SpaceAvatar } from './SpaceAvatar';
 
 interface DashboardViewProps {
   scripts: ScriptMetadata[];
   spaces: Space[];
-  archivedCount: number;
   widgets: DashboardWidget[];
   templates: ScriptTemplate[];
   onUpdateWidgets: (widgets: DashboardWidget[]) => void;
   onRestoreDefaultWidgets: () => void;
   onOpenScript: (scriptId: string) => void;
-  onOpenSpace: (spaceId: string) => void;
-  onOpenArchive: () => void;
   onCreateScript: (targetSpaceId?: string, dateOverride?: string, templateId?: string) => void;
   onEditTemplate: (templateId: string) => void;
   onRenameTemplate: (templateId: string, name: string, keyword: string) => void;
@@ -57,67 +51,42 @@ interface DashboardViewProps {
 
 const PERMANENT_WIDGET_META: Record<
   WidgetKind,
-  { defaultTitle: string; label: string; defaultSize: DashboardWidget['size']; supportsSpaceScope: boolean }
+  { defaultTitle: string; label: string; defaultSize: DashboardWidget['size'] }
 > = {
   'week-scripts': {
     defaultTitle: "This Week's Scripts",
     label: "This Week's Scripts",
     defaultSize: 'sm',
-    supportsSpaceScope: true,
   },
   'month-scripts': {
     defaultTitle: "This Month's Scripts",
     label: "This Month's Scripts",
     defaultSize: 'sm',
-    supportsSpaceScope: true,
   },
   'total-scripts': {
     defaultTitle: 'Total Scripts',
     label: 'Total Scripts Counter',
     defaultSize: 'sm',
-    supportsSpaceScope: true,
   },
   'total-words': {
     defaultTitle: 'Total Words',
     label: 'Total Words Counter',
     defaultSize: 'sm',
-    supportsSpaceScope: true,
   },
   'total-pages': {
     defaultTitle: 'Total Pages',
     label: 'Total Pages Counter',
     defaultSize: 'sm',
-    supportsSpaceScope: true,
   },
   'total-runtime': {
     defaultTitle: 'Total Runtime',
     label: 'Total Runtime / Screen Time',
     defaultSize: 'sm',
-    supportsSpaceScope: true,
   },
   'recent-scripts': {
     defaultTitle: 'Recent & Active Scripts',
     label: 'Recent & Active Scripts',
     defaultSize: 'lg',
-    supportsSpaceScope: true,
-  },
-  'last-week-scripts': {
-    defaultTitle: "Last Week's Scripts",
-    label: "Last Week's Scripts",
-    defaultSize: 'sm',
-    supportsSpaceScope: true,
-  },
-  'spaces-overview': {
-    defaultTitle: 'Spaces Overview',
-    label: 'Spaces Overview',
-    defaultSize: 'sm',
-    supportsSpaceScope: false,
-  },
-  'archived-count': {
-    defaultTitle: 'Archived Scripts',
-    label: 'Archived Count',
-    defaultSize: 'sm',
-    supportsSpaceScope: false,
   },
 };
 
@@ -137,14 +106,10 @@ function getTimeBoundaries(nowMs: number) {
   startOfWeek.setHours(0, 0, 0, 0);
   startOfWeek.setDate(startOfWeek.getDate() - mondayOffset);
 
-  const startOfLastWeek = new Date(startOfWeek);
-  startOfLastWeek.setDate(startOfLastWeek.getDate() - 7);
-
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
 
   return {
     startOfWeekMs: startOfWeek.getTime(),
-    startOfLastWeekMs: startOfLastWeek.getTime(),
     startOfMonthMs: startOfMonth.getTime(),
   };
 }
@@ -198,20 +163,21 @@ function summarizeTemplateBlocks(tpl: ScriptTemplate): string {
 export const DashboardView: React.FC<DashboardViewProps> = ({
   scripts,
   spaces,
-  archivedCount,
   widgets,
   templates,
   onUpdateWidgets,
   onRestoreDefaultWidgets,
   onOpenScript,
-  onOpenSpace,
-  onOpenArchive,
   onCreateScript,
   onEditTemplate,
   onRenameTemplate,
   onDeleteTemplate,
 }) => {
   const [configuringWidget, setConfiguringWidget] = useState<DashboardWidget | null>(null);
+  const [openMenuWidgetId, setOpenMenuWidgetId] = useState<string | null>(null);
+  const [dragReadyId, setDragReadyId] = useState<string | null>(null);
+  const [draggingWidgetId, setDraggingWidgetId] = useState<string | null>(null);
+  const [dragOverWidgetId, setDragOverWidgetId] = useState<string | null>(null);
   const [templateViewMode, setTemplateViewMode] = useState<'grid' | 'list'>('grid');
   const [newScriptModal, setNewScriptModal] = useState<{
     spaceId: string;
@@ -224,6 +190,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } | null>(null);
   const [deletingTemplate, setDeletingTemplate] = useState<ScriptTemplate | null>(null);
   const [nowTs] = useState(() => Date.now());
+  const widgetMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openMenuWidgetId) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (widgetMenuRef.current?.contains(e.target as Node)) return;
+      setOpenMenuWidgetId(null);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuWidgetId(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [openMenuWidgetId]);
 
   useEffect(() => {
     if (!configuringWidget && !newScriptModal && !renamingTemplate && !deletingTemplate) return;
@@ -240,12 +224,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [configuringWidget, newScriptModal, renamingTemplate, deletingTemplate]);
 
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
-  const { startOfWeekMs, startOfLastWeekMs, startOfMonthMs } = useMemo(
-    () => getTimeBoundaries(nowTs),
-    [nowTs]
-  );
+  const { startOfWeekMs, startOfMonthMs } = useMemo(() => getTimeBoundaries(nowTs), [nowTs]);
 
-  const moveWidget = (index: number, delta: -1 | 1) => {
+  const reorderWidget = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const fromIdx = widgets.findIndex((w) => w.id === fromId);
+    const toIdx = widgets.findIndex((w) => w.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...widgets];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onUpdateWidgets(next);
+  };
+
+  const nudgeWidget = (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (target < 0 || target >= widgets.length) return;
     const next = [...widgets];
@@ -255,6 +247,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const removeWidget = (id: string) => {
+    setOpenMenuWidgetId(null);
     onUpdateWidgets(widgets.filter((w) => w.id !== id));
   };
 
@@ -274,7 +267,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const normalized: DashboardWidget = {
       ...configuringWidget,
       title: configuringWidget.title.trim() || meta.defaultTitle,
-      spaceId: meta.supportsSpaceScope ? configuringWidget.spaceId : 'all',
+      recentViewMode:
+        configuringWidget.kind === 'recent-scripts'
+          ? configuringWidget.recentViewMode || 'poster'
+          : undefined,
     };
     const exists = widgets.some((w) => w.id === normalized.id);
     if (exists) {
@@ -285,6 +281,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setConfiguringWidget(null);
   };
 
+  const setRecentViewMode = (widgetId: string, mode: 'poster' | 'thumbnail') => {
+    onUpdateWidgets(
+      widgets.map((w) => (w.id === widgetId ? { ...w, recentViewMode: mode } : w))
+    );
+  };
+
   const openNewScriptFlow = (preselectedTemplateId = '') => {
     if (spaces.length === 0) return;
     setNewScriptModal({
@@ -292,6 +294,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       templateId: preselectedTemplateId,
     });
   };
+
+  const renderCounterBody = (
+    primaryValue: string,
+    unitLabel: string,
+    supportingText: string,
+    accent = false
+  ) => (
+    <div className="flex-1 flex flex-col justify-between pt-2 min-h-[88px]">
+      <div className="text-[14px] text-[#6E6E73] leading-snug">{supportingText}</div>
+      <div className="mt-4 flex items-baseline justify-end gap-2 text-right">
+        <span
+          className={`text-[36px] sm:text-[40px] font-bold tracking-tight tabular-nums leading-none ${
+            accent ? 'text-[#800020]' : 'text-[#1D1D1F]'
+          }`}
+        >
+          {primaryValue}
+        </span>
+        {unitLabel && (
+          <span className="text-[14px] font-medium text-[#86868B]">{unitLabel}</span>
+        )}
+      </div>
+    </div>
+  );
 
   const renderWidgetBody = (widget: DashboardWidget) => {
     const scopedScripts =
@@ -301,62 +326,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       const weekList = scopedScripts.filter((s) => getActivityTimestamp(s) >= startOfWeekMs);
       const weekWords = weekList.reduce((acc, s) => acc + s.wordCount, 0);
       const weekRuntime = weekList.reduce((acc, s) => acc + s.durationMinutes, 0);
-
-      return (
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[36px] font-bold tracking-tight text-[#800020] tabular-nums">
-              {weekList.length}
-            </span>
-            <span className="text-[14px] text-[#6E6E73]">
-              {weekList.length === 1 ? 'script' : 'scripts'} this week
-            </span>
-          </div>
-          <div className="mt-2 text-[14px] text-[#86868B] tabular-nums">
-            {weekWords.toLocaleString()} words · {formatFullDuration(weekRuntime)}
-          </div>
-        </div>
+      return renderCounterBody(
+        String(weekList.length),
+        weekList.length === 1 ? 'script' : 'scripts',
+        `${weekWords.toLocaleString()} words · ${formatFullDuration(weekRuntime)}`,
+        true
       );
     }
 
     if (widget.kind === 'month-scripts') {
       const monthList = scopedScripts.filter((s) => getActivityTimestamp(s) >= startOfMonthMs);
       const monthWords = monthList.reduce((acc, s) => acc + s.wordCount, 0);
-
-      return (
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[36px] font-bold tracking-tight text-[#1D1D1F] tabular-nums">
-              {monthList.length}
-            </span>
-            <span className="text-[14px] text-[#6E6E73]">
-              {monthList.length === 1 ? 'script' : 'scripts'} this month
-            </span>
-          </div>
-          <div className="mt-2 text-[14px] text-[#86868B] tabular-nums">
-            {monthWords.toLocaleString()} words written
-          </div>
-        </div>
+      return renderCounterBody(
+        String(monthList.length),
+        monthList.length === 1 ? 'script' : 'scripts',
+        `${monthWords.toLocaleString()} words written this month`
       );
     }
 
     if (widget.kind === 'total-scripts') {
-      return (
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[36px] font-bold tracking-tight text-[#1D1D1F] tabular-nums">
-              {scopedScripts.length}
-            </span>
-            <span className="text-[14px] text-[#6E6E73]">
-              active {scopedScripts.length === 1 ? 'script' : 'scripts'}
-            </span>
-          </div>
-          <div className="mt-2 text-[14px] text-[#86868B]">
-            {widget.spaceId === 'all'
-              ? `Across ${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'}`
-              : `In ${spaceMap.get(widget.spaceId)?.name || 'Space'}`}
-          </div>
-        </div>
+      const contextLabel =
+        widget.spaceId === 'all'
+          ? `Across ${spaces.length} ${spaces.length === 1 ? 'space' : 'spaces'}`
+          : `Inside ${spaceMap.get(widget.spaceId)?.name || 'Space'}`;
+      return renderCounterBody(
+        String(scopedScripts.length),
+        scopedScripts.length === 1 ? 'script' : 'scripts',
+        contextLabel
       );
     }
 
@@ -364,183 +360,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       const totalWords = scopedScripts.reduce((acc, s) => acc + s.wordCount, 0);
       const avgWords =
         scopedScripts.length > 0 ? Math.round(totalWords / scopedScripts.length) : 0;
-
-      return (
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[36px] font-bold tracking-tight text-[#800020] tabular-nums">
-              {totalWords.toLocaleString()}
-            </span>
-            <span className="text-[14px] text-[#6E6E73]">words</span>
-          </div>
-          <div className="mt-2 text-[14px] text-[#86868B] tabular-nums">
-            ~{avgWords.toLocaleString()} words per script
-          </div>
-        </div>
+      return renderCounterBody(
+        totalWords.toLocaleString(),
+        'words',
+        `~${avgWords.toLocaleString()} words per script`,
+        true
       );
     }
 
     if (widget.kind === 'total-pages') {
       const rawPages = scopedScripts.reduce((acc, s) => acc + s.pageCount, 0);
       const roundedPages = Math.round(rawPages * 10) / 10;
-
-      return (
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <span className="text-[36px] font-bold tracking-tight text-[#1D1D1F] tabular-nums">
-              {roundedPages.toLocaleString()}
-            </span>
-            <span className="text-[14px] text-[#6E6E73]">
-              {roundedPages === 1 ? 'page' : 'pages'}
-            </span>
-          </div>
-          <div className="mt-2 text-[14px] text-[#86868B]">Estimated at 250 words per page</div>
-        </div>
+      return renderCounterBody(
+        roundedPages.toLocaleString(),
+        roundedPages === 1 ? 'page' : 'pages',
+        'Estimated at 250 words per page'
       );
     }
 
     if (widget.kind === 'total-runtime') {
       const totalMinutes = scopedScripts.reduce((acc, s) => acc + s.durationMinutes, 0);
-
       return (
-        <div>
-          <div className="text-[30px] font-bold tracking-tight text-[#1D1D1F] tabular-nums leading-tight">
-            {formatFullDuration(totalMinutes)}
-          </div>
-          <div className="mt-2 text-[14px] text-[#86868B]">
+        <div className="flex-1 flex flex-col justify-between pt-2 min-h-[88px]">
+          <div className="text-[14px] text-[#6E6E73] leading-snug">
             Estimated spoken screen time
           </div>
-        </div>
-      );
-    }
-
-    if (widget.kind === 'last-week-scripts') {
-      const lastWeekList = scopedScripts
-        .filter((s) => {
-          const ts = getActivityTimestamp(s);
-          return ts >= startOfLastWeekMs && ts < startOfWeekMs;
-        })
-        .sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
-        .slice(0, 5);
-
-      if (lastWeekList.length === 0) {
-        return (
-          <div className="py-6 text-center text-[14px] text-[#86868B]">
-            No scripts updated during last week.
+          <div className="mt-4 flex justify-end text-right">
+            <span className="text-[28px] sm:text-[32px] font-bold tracking-tight text-[#1D1D1F] tabular-nums leading-tight">
+              {formatFullDuration(totalMinutes)}
+            </span>
           </div>
-        );
-      }
-
-      return (
-        <div className="space-y-2">
-          {lastWeekList.map((sc) => {
-            const sp = spaceMap.get(sc.spaceId);
-            return (
-              <button
-                key={sc.id}
-                type="button"
-                onClick={() => onOpenScript(sc.id)}
-                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-[#E8DFD3]/75 text-left transition-colors group"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-[14.5px] font-semibold text-[#1D1D1F] truncate group-hover:text-[#800020] transition-colors">
-                    {sc.title || 'Untitled Script'}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-2 text-[14px] text-[#86868B] tabular-nums">
-                    {sp && <span className="truncate max-w-[120px]">{sp.name}</span>}
-                    {sp && <span>·</span>}
-                    <span className="shrink-0">
-                      {formatDateBadge(sc.updatedAt || sc.createdAt)}
-                    </span>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#86868B] group-hover:text-[#800020] shrink-0 transition-colors" />
-              </button>
-            );
-          })}
         </div>
       );
     }
 
-    if (widget.kind === 'spaces-overview') {
-      if (spaces.length === 0) {
-        return (
-          <div className="py-6 text-center text-[14px] text-[#86868B]">
-            No Spaces created yet.
-          </div>
-        );
-      }
+    // 'recent-scripts' — Dual Media Grids (Poster 2:3 Grid or Thumbnail 16:9 Grid)
+    const viewMode = widget.recentViewMode === 'thumbnail' ? 'thumbnail' : 'poster';
+    const sortedRecent = [...scopedScripts].sort(
+      (a, b) => getActivityTimestamp(b) - getActivityTimestamp(a)
+    );
 
-      return (
-        <div className="space-y-2 max-h-[260px] overflow-y-auto pr-0.5">
-          {spaces.map((sp) => {
-            const spScripts = scripts.filter((s) => s.spaceId === sp.id);
-            const spWords = spScripts.reduce((acc, s) => acc + s.wordCount, 0);
-            const spMinutes = spScripts.reduce((acc, s) => acc + s.durationMinutes, 0);
-
-            return (
-              <button
-                key={sp.id}
-                type="button"
-                onClick={() => onOpenSpace(sp.id)}
-                className="w-full flex items-center justify-between gap-3 px-3 py-2 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-[#E8DFD3]/75 text-left transition-colors group"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <SpaceAvatar space={sp} sizeClassName="w-9 h-9" iconClassName="w-4 h-4 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[14.5px] font-semibold text-[#1D1D1F] truncate group-hover:text-[#800020] transition-colors">
-                      {sp.name}
-                    </div>
-                    <div className="text-[14px] text-[#86868B] tabular-nums truncate">
-                      {spWords.toLocaleString()} words · {formatFullDuration(spMinutes)}
-                    </div>
-                  </div>
-                </div>
-                <span className="px-2.5 py-0.5 sq-xs bg-white border border-black/[0.06] text-[14px] font-semibold text-[#800020] tabular-nums shrink-0">
-                  {spScripts.length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
-
-    if (widget.kind === 'archived-count') {
-      return (
-        <div className="flex flex-col justify-between h-full gap-4">
-          <div>
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-[36px] font-bold tracking-tight text-[#1D1D1F] tabular-nums">
-                {archivedCount}
-              </span>
-              <span className="text-[14px] text-[#6E6E73]">
-                {archivedCount === 1 ? 'script in Archive' : 'scripts in Archive'}
-              </span>
-            </div>
-            <div className="mt-2 text-[14px] text-[#86868B]">
-              Recoverable until their auto-delete timer ends.
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenArchive}
-            className="w-full inline-flex items-center justify-center gap-2 h-9 px-3.5 sq-sm bg-[#F3E6D5]/80 hover:bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold transition-colors"
-          >
-            <Archive className="w-4 h-4 shrink-0" />
-            <span>Open Archive</span>
-          </button>
-        </div>
-      );
-    }
-
-    // 'recent-scripts' — Recent & Active Scripts
-    const recentList = [...scopedScripts]
-      .sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
-      .slice(0, 6);
-
-    if (recentList.length === 0) {
+    if (sortedRecent.length === 0) {
       return (
         <div className="text-[14px] text-[#86868B] py-8 text-center">
           No scripts created yet. Click New Script to get started.
@@ -548,54 +408,138 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       );
     }
 
+    if (viewMode === 'poster') {
+      const posterScripts = sortedRecent.filter((s) => Boolean(s.posterMediaId)).slice(0, 10);
+
+      if (posterScripts.length === 0) {
+        return (
+          <div className="py-8 text-center space-y-2">
+            <p className="text-[14px] text-[#6E6E73]">
+              No scripts have a poster assigned yet.
+            </p>
+            <button
+              type="button"
+              onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sq-sm bg-[#F3E6D5]/80 hover:bg-[#F3E6D5] text-[#800020] text-[14px] font-medium transition-colors"
+            >
+              <ImageIcon className="w-4 h-4" />
+              <span>Switch to Thumbnail Grid</span>
+            </button>
+          </div>
+        );
+      }
+
+      return (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+          {posterScripts.map((sc) => {
+            const sp = spaceMap.get(sc.spaceId);
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => onOpenScript(sc.id)}
+                aria-label={sc.title || 'Untitled Script'}
+                className="group relative aspect-[2/3] sq-md overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+              >
+                <MediaImage
+                  mediaId={sc.posterMediaId}
+                  alt={sc.title || 'Poster'}
+                  variant="poster"
+                  fit="cover"
+                  className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+
+                <div className="absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 bg-gradient-to-t from-black/85 via-black/35 to-transparent flex flex-col justify-end p-3.5 pointer-events-none">
+                  <div className="text-[15px] font-semibold text-white leading-snug line-clamp-2">
+                    {sc.title || 'Untitled Script'}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[14px] text-white/90 tabular-nums">
+                    {sp && (
+                      <span className="inline-flex items-center px-2 py-0.5 sq-xs bg-white/20 backdrop-blur-sm text-white font-medium">
+                        {sp.name}
+                      </span>
+                    )}
+                    <span>{sc.date}</span>
+                    <span>·</span>
+                    <span>{sc.wordCount} words</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      );
+    }
+
+    // Thumbnail Grid Mode: clean 16:9 edge-to-edge thumbnails with zero heavy NO THUMBNAIL frames
+    const thumbGridItems = sortedRecent.slice(0, 6);
+
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-        {recentList.map((sc) => {
+        {thumbGridItems.map((sc) => {
           const sp = spaceMap.get(sc.spaceId);
-          const mediaId =
-            sc.thumbnailMediaId || sc.firstInlineImageId || sc.posterMediaId;
-          const variant =
-            !sc.thumbnailMediaId && !sc.firstInlineImageId && sc.posterMediaId
-              ? 'poster'
-              : 'thumbnail';
+          const thumbId = sc.thumbnailMediaId || sc.firstInlineImageId;
 
+          if (thumbId) {
+            return (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => onOpenScript(sc.id)}
+                aria-label={sc.title || 'Untitled Script'}
+                className="group relative aspect-video sq-md overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+              >
+                <MediaImage
+                  mediaId={thumbId}
+                  alt={sc.title || 'Thumbnail'}
+                  variant="thumbnail"
+                  fit="cover"
+                  className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+
+                <div className="absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200 bg-gradient-to-t from-black/85 via-black/35 to-transparent flex flex-col justify-end p-4 pointer-events-none">
+                  <div className="text-[15.5px] font-semibold text-white leading-snug line-clamp-2">
+                    {sc.title || 'Untitled Script'}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[14px] text-white/90 tabular-nums">
+                    {sp && (
+                      <span className="inline-flex items-center px-2 py-0.5 sq-xs bg-white/20 backdrop-blur-sm text-white font-medium">
+                        {sp.name}
+                      </span>
+                    )}
+                    <span>{formatRelativeUpdated(sc.updatedAt || sc.createdAt, nowTs)}</span>
+                    <span>·</span>
+                    <span>{sc.wordCount} words</span>
+                  </div>
+                </div>
+              </button>
+            );
+          }
+
+          // Clean borderless typographic tile when a script has no thumbnail (no heavy NO THUMBNAIL box)
           return (
             <button
               key={sc.id}
               type="button"
               onClick={() => onOpenScript(sc.id)}
-              className="group flex items-stretch gap-3 p-2.5 sq-md bg-[#FFF9F2] hover:bg-[#F3E6D5]/65 border border-[#E8DFD3]/85 text-left transition-all cursor-pointer min-w-0"
+              className="group aspect-video sq-md p-4 bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-[#E8DFD3]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
             >
-              <div className="w-24 aspect-video shrink-0 sq-sm overflow-hidden bg-black/[0.04] border border-black/[0.06] flex items-center justify-center">
-                <MediaImage
-                  mediaId={mediaId}
-                  alt={sc.title || 'Script preview'}
-                  variant={variant}
-                  fit="cover"
-                  fadedPlaceholder={!mediaId}
-                  className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
-                />
+              <div className="text-[16px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
+                {sc.title || 'Untitled Script'}
               </div>
-
-              <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-                <div className="text-[15px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
-                  {sc.title || 'Untitled Script'}
-                </div>
-
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-[#6E6E73]">
-                  {sp && (
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 sq-xs bg-white border border-black/[0.06] text-[13.5px] font-medium text-[#3A3A3C] max-w-[130px] truncate">
-                      <span
-                        className="w-2 h-2 rounded-[3px] shrink-0"
-                        style={{ backgroundColor: sp.color }}
-                      />
-                      <span className="truncate">{sp.name}</span>
-                    </span>
-                  )}
-                  <span className="text-[#86868B] tabular-nums truncate">
-                    Updated {formatRelativeUpdated(sc.updatedAt || sc.createdAt, nowTs)}
+              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#6E6E73] tabular-nums">
+                {sp && (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 sq-xs bg-white border border-black/[0.06] text-[#3A3A3C] font-medium">
+                    <span
+                      className="w-2 h-2 rounded-[3px] shrink-0"
+                      style={{ backgroundColor: sp.color }}
+                    />
+                    <span>{sp.name}</span>
                   </span>
-                </div>
+                )}
+                <span>Updated {formatRelativeUpdated(sc.updatedAt || sc.createdAt, nowTs)}</span>
+                <span>·</span>
+                <span>{sc.wordCount} words</span>
               </div>
             </button>
           );
@@ -620,12 +564,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         return <Clock className="w-5 h-5 text-[#D45060] shrink-0" />;
       case 'recent-scripts':
         return <CalendarClock className="w-5 h-5 text-[#800020] shrink-0" />;
-      case 'last-week-scripts':
-        return <History className="w-5 h-5 text-[#D45060] shrink-0" />;
-      case 'spaces-overview':
-        return <FolderKanban className="w-5 h-5 text-[#800020] shrink-0" />;
-      case 'archived-count':
-        return <Archive className="w-5 h-5 text-[#6E6E73] shrink-0" />;
     }
   };
 
@@ -647,7 +585,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Dashboard
             </h1>
             <p className="text-[15px] text-[#6E6E73] mt-0.5">
-              Writing continuity, permanent library counts, and saved templates.
+              Permanent library counts, recent scripts, and reusable templates.
             </p>
           </div>
         </div>
@@ -709,67 +647,179 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   ? 'lg:col-span-6'
                   : 'lg:col-span-4';
 
-            const meta = PERMANENT_WIDGET_META[widget.kind];
-            const scopeLabel = meta.supportsSpaceScope
-              ? widget.spaceId === 'all'
+            const scopeLabel =
+              widget.spaceId === 'all'
                 ? 'All Spaces'
-                : spaceMap.get(widget.spaceId)?.name || 'Space'
-              : 'Workspace';
+                : spaceMap.get(widget.spaceId)?.name || 'Space';
+
+            const isDragging = draggingWidgetId === widget.id;
+            const isDropTarget =
+              dragOverWidgetId === widget.id &&
+              draggingWidgetId !== null &&
+              draggingWidgetId !== widget.id;
+            const recentViewMode = widget.recentViewMode === 'thumbnail' ? 'thumbnail' : 'poster';
 
             return (
-              <div key={widget.id} className={`apple-card sq-lg p-5 flex flex-col ${spanClass}`}>
-                <div className="flex items-start justify-between gap-2.5 mb-3.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-9 h-9 sq-sm bg-[#F3E6D5]/75 flex items-center justify-center shrink-0">
-                      {widgetIcon(widget.kind)}
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-[17px] font-semibold text-[#1D1D1F] truncate leading-snug">
-                        {widget.title}
-                      </h2>
-                      <div className="text-[14px] text-[#86868B] truncate">{scopeLabel}</div>
+              <div
+                key={widget.id}
+                draggable={dragReadyId === widget.id}
+                onDragStart={(e) => {
+                  setDraggingWidgetId(widget.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', widget.id);
+                }}
+                onDragOver={(e) => {
+                  if (!draggingWidgetId || draggingWidgetId === widget.id) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverWidgetId !== widget.id) {
+                    setDragOverWidgetId(widget.id);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggingWidgetId && draggingWidgetId !== widget.id) {
+                    reorderWidget(draggingWidgetId, widget.id);
+                  }
+                  setDragReadyId(null);
+                  setDraggingWidgetId(null);
+                  setDragOverWidgetId(null);
+                }}
+                onDragEnd={() => {
+                  setDragReadyId(null);
+                  setDraggingWidgetId(null);
+                  setDragOverWidgetId(null);
+                }}
+                className={`apple-card sq-lg p-5 flex flex-col transition-all ${spanClass} ${
+                  isDragging ? 'opacity-55 scale-[0.99]' : ''
+                } ${isDropTarget ? 'ring-2 ring-[#800020]/45 bg-[#FFF9F2]' : ''}`}
+              >
+                {/* Minimal Widget Header: Top-Left Drag Grip + Full Title + Right Controls */}
+                <div className="mb-2">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        aria-label={`Reorder ${widget.title}`}
+                        title="Drag to reorder widget"
+                        onPointerDown={() => setDragReadyId(widget.id)}
+                        onPointerUp={() => setDragReadyId(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                            e.preventDefault();
+                            nudgeWidget(idx, -1);
+                          } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                            e.preventDefault();
+                            nudgeWidget(idx, 1);
+                          }
+                        }}
+                        className="mt-0.5 p-1 -ml-1 sq-xs text-[#AEAEB2] hover:text-[#800020] hover:bg-[#F3E6D5]/70 cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </button>
+
+                      <span className="w-8 h-8 sq-sm bg-[#F3E6D5]/75 flex items-center justify-center shrink-0">
+                        {widgetIcon(widget.kind)}
+                      </span>
+
+                      <div className="min-w-0 flex-1 pt-0.5">
+                        <h2 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words">
+                          {widget.title}
+                        </h2>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {widget.kind === 'recent-scripts' && (
+                        <div
+                          role="group"
+                          aria-label="Recent scripts grid layout"
+                          className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[#F3E6D5]/75 border border-black/[0.06]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setRecentViewMode(widget.id, 'poster')}
+                            aria-pressed={recentViewMode === 'poster'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                              recentViewMode === 'poster'
+                                ? 'bg-white text-[#800020] shadow-2xs'
+                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            }`}
+                          >
+                            <Film className="w-3.5 h-3.5" />
+                            <span>Poster</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
+                            aria-pressed={recentViewMode === 'thumbnail'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                              recentViewMode === 'thumbnail'
+                                ? 'bg-white text-[#800020] shadow-2xs'
+                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            }`}
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>Thumbnail</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <div
+                        className="relative"
+                        ref={openMenuWidgetId === widget.id ? widgetMenuRef : undefined}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenMenuWidgetId((cur) =>
+                              cur === widget.id ? null : widget.id
+                            )
+                          }
+                          aria-label={`Widget settings for ${widget.title}`}
+                          aria-expanded={openMenuWidgetId === widget.id}
+                          title="Widget options"
+                          className={`p-1.5 sq-xs transition-colors ${
+                            openMenuWidgetId === widget.id
+                              ? 'bg-[#F3E6D5] text-[#800020]'
+                              : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
+                          }`}
+                        >
+                          <SlidersHorizontal className="w-4 h-4" />
+                        </button>
+
+                        {openMenuWidgetId === widget.id && (
+                          <div className="absolute right-0 top-full mt-1.5 w-48 sq-md bg-white border border-black/[0.08] shadow-xl p-1.5 z-30 animate-apple-popover space-y-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuWidgetId(null);
+                                setConfiguringWidget({ ...widget });
+                              }}
+                              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#1D1D1F] hover:bg-[#F3E6D5]/70 transition-colors text-left"
+                            >
+                              <Settings2 className="w-4 h-4 text-[#800020] shrink-0" />
+                              <span>Edit Widget</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeWidget(widget.id)}
+                              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#800020] hover:bg-[#D45060]/12 transition-colors text-left"
+                            >
+                              <Trash2 className="w-4 h-4 shrink-0" />
+                              <span>Hide / Remove</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-0.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => moveWidget(idx, -1)}
-                      disabled={idx === 0}
-                      title="Move earlier"
-                      className="p-1.5 sq-xs text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
-                    >
-                      <ArrowUp className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveWidget(idx, 1)}
-                      disabled={idx === widgets.length - 1}
-                      title="Move later"
-                      className="p-1.5 sq-xs text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] disabled:opacity-30"
-                    >
-                      <ArrowDown className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfiguringWidget({ ...widget })}
-                      title="Configure widget"
-                      className="p-1.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/60"
-                    >
-                      <Settings2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeWidget(widget.id)}
-                      title="Hide widget"
-                      className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {/* Dedicated Sub-Row for Secondary Scope Metadata */}
+                  <div className="mt-1 pl-[30px] text-[14px] text-[#86868B]">{scopeLabel}</div>
                 </div>
 
-                <div className="flex-1">{renderWidgetBody(widget)}</div>
+                <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
               </div>
             );
           })}
@@ -854,7 +904,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   className="apple-card sq-lg overflow-hidden flex flex-col justify-between"
                 >
                   <div>
-                    {/* Visual / Editorial Preview Header */}
                     {previewId ? (
                       <div className="w-full h-40 bg-black/[0.03] border-b border-black/[0.06] overflow-hidden">
                         <MediaImage
@@ -892,7 +941,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                     )}
 
-                    {/* Template Info */}
                     <div className="p-4 space-y-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <h3 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2">
@@ -913,7 +961,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Card Actions */}
                   <div className="px-4 pb-4 pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05]">
                     <button
                       type="button"
@@ -1147,31 +1194,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
               </div>
 
-              {PERMANENT_WIDGET_META[configuringWidget.kind].supportsSpaceScope && (
-                <div>
-                  <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
-                    Space Scope
-                  </label>
-                  <AppleSelect
-                    ariaLabel="Space Scope"
-                    value={configuringWidget.spaceId}
-                    onChange={(val) =>
-                      setConfiguringWidget({
-                        ...configuringWidget,
-                        spaceId: val,
-                      })
-                    }
-                    options={[
-                      { value: 'all', label: 'All Spaces' },
-                      ...spaces.map((sp) => ({
-                        value: sp.id,
-                        label: sp.name,
-                        swatchColor: sp.color,
-                      })),
-                    ]}
-                  />
-                </div>
-              )}
+              <div>
+                <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                  Space Scope
+                </label>
+                <AppleSelect
+                  ariaLabel="Space Scope"
+                  value={configuringWidget.spaceId}
+                  onChange={(val) =>
+                    setConfiguringWidget({
+                      ...configuringWidget,
+                      spaceId: val,
+                    })
+                  }
+                  options={[
+                    { value: 'all', label: 'All Spaces' },
+                    ...spaces.map((sp) => ({
+                      value: sp.id,
+                      label: sp.name,
+                      swatchColor: sp.color,
+                    })),
+                  ]}
+                />
+              </div>
             </div>
 
             <div className="mt-6 flex items-center justify-between gap-3">

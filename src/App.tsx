@@ -60,9 +60,6 @@ const PERMANENT_WIDGET_KINDS = new Set<WidgetKind>([
   'total-pages',
   'total-runtime',
   'recent-scripts',
-  'last-week-scripts',
-  'spaces-overview',
-  'archived-count',
 ]);
 
 function cloneBlockDraftsFromDoc(
@@ -275,14 +272,17 @@ export function App() {
         await storageService.saveTemplates(loadedTemplates);
       }
 
-      // Ensure settings defaults & migrate legacy fragile dashboard widgets cleanly
+      // Ensure settings defaults & migrate removed/legacy dashboard widgets cleanly
       const rawWidgets = loadedIndex.settings?.dashboardWidgets;
-      const hasLegacyOrMissingWidgets =
+      const filteredWidgets = Array.isArray(rawWidgets)
+        ? rawWidgets.filter((w) => PERMANENT_WIDGET_KINDS.has(w.kind))
+        : [];
+      const needsWidgetMigration =
         !Array.isArray(rawWidgets) ||
-        rawWidgets.some((w) => !PERMANENT_WIDGET_KINDS.has(w.kind));
-      const migratedWidgets = hasLegacyOrMissingWidgets
-        ? DEFAULT_DASHBOARD_WIDGETS
-        : rawWidgets;
+        filteredWidgets.length !== rawWidgets.length ||
+        filteredWidgets.length === 0;
+      const migratedWidgets =
+        filteredWidgets.length > 0 ? filteredWidgets : DEFAULT_DASHBOARD_WIDGETS;
 
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
@@ -290,7 +290,7 @@ export function App() {
         dashboardWidgets: migratedWidgets,
       };
       loadedIndex = { ...loadedIndex, settings: mergedSettings };
-      if (hasLegacyOrMissingWidgets) {
+      if (needsWidgetMigration) {
         await storageService.saveIndex(loadedIndex);
       }
 
@@ -1275,17 +1275,11 @@ export function App() {
           <DashboardView
             scripts={activeScripts}
             spaces={index.spaces}
-            archivedCount={archivedScripts.length}
             widgets={index.settings.dashboardWidgets}
             templates={templates}
             onUpdateWidgets={handleUpdateWidgets}
             onRestoreDefaultWidgets={() => handleUpdateWidgets(DEFAULT_DASHBOARD_WIDGETS)}
             onOpenScript={handleOpenScript}
-            onOpenSpace={(spaceId) => {
-              setActiveSpaceId(spaceId);
-              setActiveView('space');
-            }}
-            onOpenArchive={() => setActiveView('archive')}
             onCreateScript={(spId, dateOverride, templateId) =>
               void handleCreateScript(spId, dateOverride, templateId)
             }
