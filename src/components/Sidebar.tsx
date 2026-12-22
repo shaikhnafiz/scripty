@@ -293,23 +293,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Brand Header */}
       <div
-        className={`pt-5 pb-3 flex items-center ${
+        className={`pt-5 pb-3 flex items-center window-drag-region ${
           collapsed ? 'justify-center px-2' : 'px-4'
         }`}
       >
-        <Tooltip content="Scripty — Local Script Studio" side="right">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
-            {!collapsed && (
-              <div className="truncate">
-                <div className="text-[16px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-                  Scripty
+        <div className="window-no-drag">
+          <Tooltip content="Scripty — Local Script Studio" side="right">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
+              {!collapsed && (
+                <div className="truncate">
+                  <div className="text-[16px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+                    Scripty
+                  </div>
+                  <div className="text-[13px] text-[#86868B] leading-tight">Local Studio</div>
                 </div>
-                <div className="text-[13px] text-[#86868B] leading-tight">Local Studio</div>
-              </div>
-            )}
-          </div>
-        </Tooltip>
+              )}
+            </div>
+          </Tooltip>
+        </div>
       </div>
 
       {/* Top: Dashboard */}

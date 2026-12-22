@@ -55,6 +55,14 @@
   font-family: var(--scripty-font-stack);
 }
 
+.window-drag-region {
+  -webkit-app-region: drag;
+}
+
+.window-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* Squircle Shape System (progressive enhancement with smooth continuous fallbacks) */
 .sq-xs {
   border-radius: var(--r-xs);

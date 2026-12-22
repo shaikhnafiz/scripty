@@ -34,6 +34,7 @@ declare global {
       downloadUpdate?: () => Promise<AppUpdateStatus>;
       installUpdate?: () => Promise<boolean>;
       openExternal?: (url: string) => Promise<boolean>;
+      setTitleBarTheme?: (isDark: boolean) => Promise<boolean>;
       onUpdateStatus?: (callback: (status: AppUpdateStatus) => void) => () => void;
     };
     queryLocalFonts?: () => Promise<Array<{ family: string; fullName?: string; style?: string }>>;

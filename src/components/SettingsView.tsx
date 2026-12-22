@@ -335,7 +335,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const canRunBackup = folderStatus.fsSupported && folderStatus.backupFolderConnected;
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-9 max-w-4xl mx-auto space-y-9">
+    <div className="h-full overflow-y-auto px-8 pt-6 pb-9 max-w-4xl mx-auto space-y-9">
       {/* Header */}
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>

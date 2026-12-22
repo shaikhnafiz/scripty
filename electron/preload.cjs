@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
   downloadUpdate: () => ipcRenderer.invoke('scripty:download-update'),
   installUpdate: () => ipcRenderer.invoke('scripty:install-update'),
   openExternal: (url) => ipcRenderer.invoke('scripty:open-external', url),
+  setTitleBarTheme: (isDark) => ipcRenderer.invoke('scripty:set-titlebar-theme', Boolean(isDark)),
   onUpdateStatus: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, payload) => callback(payload);

@@ -343,6 +343,16 @@ function createMainWindow() {
     ...(windowIcon ? { icon: windowIcon } : {}),
     backgroundColor: '#FFF9F2',
     autoHideMenuBar: true,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform !== 'darwin'
+      ? {
+          titleBarOverlay: {
+            color: '#FFF9F2',
+            symbolColor: '#1D1D1F',
+            height: 36,
+          },
+        }
+      : {}),
     show: false,
     webPreferences: {
       contextIsolation: true,
@@ -498,6 +508,22 @@ app.whenReady().then(() => {
       (targetUrl.startsWith('https://') || targetUrl.startsWith('http://'))
     ) {
       await shell.openExternal(targetUrl);
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle('scripty:set-titlebar-theme', (_event, isDark) => {
+    if (
+      mainWindow &&
+      !mainWindow.isDestroyed() &&
+      typeof mainWindow.setTitleBarOverlay === 'function'
+    ) {
+      mainWindow.setTitleBarOverlay(
+        isDark
+          ? { color: '#0E0C0C', symbolColor: '#D8CEC0', height: 36 }
+          : { color: '#FFF9F2', symbolColor: '#1D1D1F', height: 36 }
+      );
       return true;
     }
     return false;

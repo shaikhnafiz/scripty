@@ -1330,6 +1330,18 @@ export function App() {
     });
   };
 
+  const editorDocForTheme = editingTemplate ? editingTemplateDraft : activeScript;
+  const isNightWriterShell =
+    !loading &&
+    Boolean(index) &&
+    activeView === 'editor' &&
+    Boolean(editorDocForTheme) &&
+    writerMode === 'night';
+
+  useEffect(() => {
+    void window.scriptyDesktop?.setTitleBarTheme?.(isNightWriterShell);
+  }, [isNightWriterShell]);
+
   if (loading || !index) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#6E6E73] text-[15px]">
@@ -1344,7 +1356,9 @@ export function App() {
   const editorDoc = editingTemplate ? editingTemplateDraft : activeScript;
   const activeWriterMode: WriterMode =
     activeView === 'editor' && editorDoc ? writerMode : 'off';
-  const isNightWriterShell = activeWriterMode === 'night';
+  const isDesktopApp = Boolean(
+    typeof window !== 'undefined' && window.scriptyDesktop?.isDesktop
+  );
   const defaultWriterPrefs: WriterModePrefs = {
     spotlightIntensity: 'focused',
     lineFocusDimming: true,
@@ -1411,7 +1425,17 @@ export function App() {
         }}
       />
 
-      <main className="flex-1 h-full overflow-hidden">
+      <div className="flex-1 h-full flex flex-col min-w-0 overflow-hidden">
+        {isDesktopApp && (
+          <div
+            aria-hidden="true"
+            className={`h-[36px] w-full shrink-0 window-drag-region transition-colors duration-300 ${
+              isNightWriterShell ? 'bg-[#0E0C0C]' : 'bg-[#FFF9F2]'
+            }`}
+          />
+        )}
+
+        <main className="flex-1 min-h-0 overflow-hidden">
         {activeView === 'dashboard' && (
           <DashboardView
             scripts={activeScripts}
@@ -1571,7 +1595,8 @@ export function App() {
             }}
           />
         )}
-      </main>
+        </main>
+      </div>
 
       {recoveryNotice && (
         <div
