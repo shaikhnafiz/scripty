@@ -327,6 +327,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const previewStack = buildDualFontStack(settings.englishFont, settings.banglaFont);
+  const backupFolderDisplay = folderStatus.backupFolderName || settings.backupFolderName || '';
+  const hasBackupTarget = Boolean(folderStatus.backupFolderConnected || backupFolderDisplay);
+  const effectiveLastBackupAt = hasBackupTarget
+    ? folderStatus.lastBackupAt || settings.lastBackupAt
+    : undefined;
+  const canRunBackup = folderStatus.fsSupported && folderStatus.backupFolderConnected;
 
   return (
     <div className="h-full overflow-y-auto px-8 py-9 max-w-4xl mx-auto">
@@ -344,7 +350,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* Folders & Backup */}
-      <section className="py-7 border-b border-[#800020]/[0.09] space-y-5">
+      <section className="py-7 border-b border-[#800020]/[0.09] space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
@@ -354,25 +360,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </h2>
             </div>
             <p className="text-[14px] text-[#6E6E73] mt-1">
-              Choose where Scripty saves your work and keeps a mirror copy.
+              Choose where Scripty saves your work and keeps an automatic backup copy.
             </p>
           </div>
 
-          <button
-            onClick={async () => {
-              setBackingUp(true);
-              await onRunBackupNow();
-              setBackingUp(false);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 text-[14px] font-medium text-[#1D1D1F] transition-colors"
+          <Tooltip
+            content={
+              !folderStatus.fsSupported
+                ? 'Folder selection is unavailable in this environment'
+                : !folderStatus.backupFolderConnected
+                  ? 'Select a Backup Folder first to enable backups'
+                  : 'Copy all scripts, templates, and media to your Backup Folder'
+            }
+            side="top"
           >
-            <RefreshCw className={`w-4 h-4 text-[#800020] ${backingUp ? 'animate-spin' : ''}`} />
-            <span>Backup Now</span>
-          </button>
+            <button
+              type="button"
+              disabled={!canRunBackup || backingUp}
+              onClick={async () => {
+                if (!canRunBackup) return;
+                setBackingUp(true);
+                await onRunBackupNow();
+                setBackingUp(false);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 disabled:opacity-45 disabled:hover:bg-[#FFF9F2] text-[14px] font-medium text-[#1D1D1F] transition-colors"
+            >
+              <RefreshCw className={`w-4 h-4 text-[#800020] ${backingUp ? 'animate-spin' : ''}`} />
+              <span>{backingUp ? 'Backing up…' : 'Backup Now'}</span>
+            </button>
+          </Tooltip>
         </div>
 
-        <div className="bg-[#FFF9F2]/75 border border-[#800020]/[0.09] sq-md grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#800020]/[0.08]">
-          <div className="p-4 flex items-center justify-between gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-[#6E6E73]">Main Folder</div>
               <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
@@ -392,16 +412,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-          <div className="p-4 flex items-center justify-between gap-4">
+          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-[#6E6E73]">Backup Folder</div>
               <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
-                {folderStatus.backupFolderName || settings.backupFolderName || 'Not selected'}
+                {backupFolderDisplay || 'Not selected'}
               </div>
               <p className="text-[14px] text-[#6E6E73] mt-0.5 leading-snug">
-                {settings.lastBackupAt
-                  ? `Last mirrored: ${new Date(settings.lastBackupAt).toLocaleTimeString()}`
-                  : 'Automatic mirror copy for safety.'}
+                {!hasBackupTarget
+                  ? 'Select a folder for automatic copies.'
+                  : effectiveLastBackupAt
+                    ? `Last backed up: ${new Date(effectiveLastBackupAt).toLocaleTimeString()}${
+                        !folderStatus.backupFolderConnected ? ' (reconnect folder to update)' : ''
+                      }`
+                    : 'Not backed up yet.'}
               </p>
             </div>
             <button
@@ -410,7 +434,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.09] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-[#F3E6D5]/65 transition-colors"
             >
               <ShieldCheck className="w-4 h-4 text-[#800020]" />
-              <span>Select</span>
+              <span>{backupFolderDisplay && !folderStatus.backupFolderConnected ? 'Reconnect' : 'Select'}</span>
             </button>
           </div>
         </div>
@@ -430,7 +454,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Primary & Secondary Fonts */}
-      <section className="py-7 border-b border-[#800020]/[0.09] space-y-5">
+      <section className="py-7 border-b border-[#800020]/[0.09] space-y-4">
         <div>
           <div className="flex items-center gap-2.5">
             <Type className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
@@ -486,9 +510,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        <div className="bg-[#FFF9F2]/75 border border-[#800020]/[0.09] sq-md grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#800020]/[0.08]">
-          {/* Primary Font Column */}
-          <div className="p-4 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Primary Font Card */}
+          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <label className="text-[14px] font-semibold text-[#1D1D1F] block">
@@ -526,8 +550,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </div>
 
-          {/* Secondary Font Column */}
-          <div className="p-4 space-y-3">
+          {/* Secondary Font Card */}
+          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <label className="text-[14px] font-semibold text-[#1D1D1F] block">
@@ -566,9 +590,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Clean Live Preview Strip */}
+        {/* Softly Framed Live Preview Card */}
         <div
-          className="px-4 py-3.5 sq-md bg-[#F3E6D5]/30 border border-[#800020]/[0.08] space-y-1"
+          className="px-5 py-4 sq-md bg-[#FFF9F2]/90 border border-[#800020]/[0.09] space-y-1"
           style={{ fontFamily: previewStack }}
         >
           <div className="text-[14px] font-semibold text-[#6E6E73]">
@@ -599,7 +623,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
 
-        <div className="px-4 py-3.5 sq-md bg-[#FFF9F2]/75 border border-[#800020]/[0.09] flex flex-wrap items-center justify-between gap-4">
+        <div className="px-4 py-3.5 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex flex-wrap items-center justify-between gap-4">
           <div className="text-[14px] text-[#3A3A3C]">
             Auto-delete after{' '}
             <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
@@ -608,7 +632,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F3E6D5]">
+            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F3E6D5]/85 border border-[#800020]/[0.07]">
               {ARCHIVE_RETENTION_PRESETS.map((days) => {
                 const active = retentionMode === 'preset' && defaultRetention === days;
                 return (
@@ -737,7 +761,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Understated Inline Update Status Strip */}
         {updateStatus.state !== 'idle' && (
-          <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/40 border border-[#800020]/[0.08] flex flex-wrap items-center justify-between gap-3 text-[14px]">
+          <div className="px-4 py-3 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex flex-wrap items-center justify-between gap-3 text-[14px]">
             <div className="flex items-center gap-2 min-w-0">
               {updateStatus.state === 'checking' && (
                 <>

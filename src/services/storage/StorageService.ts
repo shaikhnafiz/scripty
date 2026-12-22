@@ -278,15 +278,24 @@ class StorageService {
     const templates = (await this.idb.loadTemplates()) ?? [];
     if (!index) return null;
 
-    let timestamp: string | null = await this.idb.runBackupNow();
-    if (this.fs.hasBackupFolder) {
-      const scripts: ScriptDocument[] = [];
-      for (const meta of index.scripts) {
-        const doc = await this.idb.loadScript(meta.id);
-        if (doc) scripts.push(doc);
-      }
-      timestamp = await this.fs.mirrorFilesToBackup(index, templates, scripts, this.docxCache);
+    // Keep internal IndexedDB snapshot refreshed silently, without claiming an external folder backup.
+    await this.idb.runBackupNow();
+
+    if (!this.fs.hasBackupFolder) {
+      return null;
     }
+
+    const scripts: ScriptDocument[] = [];
+    for (const meta of index.scripts) {
+      const doc = await this.idb.loadScript(meta.id);
+      if (doc) scripts.push(doc);
+    }
+    const timestamp = await this.fs.mirrorFilesToBackup(
+      index,
+      templates,
+      scripts,
+      this.docxCache
+    );
 
     if (timestamp && this.onBackupComplete) {
       this.onBackupComplete(timestamp);

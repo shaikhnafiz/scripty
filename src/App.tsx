@@ -321,14 +321,21 @@ export function App() {
         if (!seenSections.has(sid)) cleanedSections.push(sid);
       }
 
+      const currentFolderStatus = storageService.getStatus();
+      const hasKnownBackupTarget = Boolean(
+        currentFolderStatus.backupFolderConnected || loadedIndex.settings?.backupFolderName
+      );
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
+        lastBackupAt: hasKnownBackupTarget ? loadedIndex.settings?.lastBackupAt : undefined,
         dashboardWidgets: migratedWidgets,
         dashboardSectionOrder: cleanedSections,
       };
+      const clearedStaleBackupAt =
+        !hasKnownBackupTarget && Boolean(loadedIndex.settings?.lastBackupAt);
       loadedIndex = { ...loadedIndex, settings: mergedSettings };
-      if (needsWidgetMigration || !Array.isArray(rawSectionOrder)) {
+      if (needsWidgetMigration || !Array.isArray(rawSectionOrder) || clearedStaleBackupAt) {
         await storageService.saveIndex(loadedIndex);
       }
 
@@ -1549,8 +1556,13 @@ export function App() {
             onPickBackupFolder={async () => {
               const name = await storageService.pickBackupFolder();
               if (name) {
-                handleUpdateSettings({ ...index.settings, backupFolderName: name });
-                setFolderStatus(storageService.getStatus());
+                const nextStatus = storageService.getStatus();
+                handleUpdateSettings({
+                  ...index.settings,
+                  backupFolderName: name,
+                  lastBackupAt: nextStatus.lastBackupAt ?? index.settings.lastBackupAt,
+                });
+                setFolderStatus(nextStatus);
               }
             }}
             onRunBackupNow={async () => {

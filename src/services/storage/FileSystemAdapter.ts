@@ -440,6 +440,7 @@ export class FileSystemAdapter implements StorageAdapter {
   }
 
   async runBackupNow(): Promise<string | null> {
+    if (!this.backupHandle) return null;
     this.lastBackupAt = new Date().toISOString();
     return this.lastBackupAt;
   }
