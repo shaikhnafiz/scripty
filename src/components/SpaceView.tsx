@@ -9,7 +9,6 @@ import {
   Columns2,
   EyeOff,
   FileText,
-  FileUp,
   Image as ImageIcon,
   LayoutGrid,
   MoveVertical,
@@ -19,6 +18,7 @@ import {
   SlidersHorizontal,
   Table2,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { storageService } from '../services/storage/StorageService';
@@ -653,10 +653,11 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               type="button"
               disabled={importingDocx}
               onClick={() => docxImportInputRef.current?.click()}
-              className="inline-flex items-center gap-2 h-11 px-4 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs disabled:opacity-50 transition-all shrink-0"
+              title="Import Word document (.docx)"
+              className="inline-flex items-center gap-2 h-11 px-4 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs whitespace-nowrap disabled:opacity-50 transition-all shrink-0"
             >
-              <FileUp className="w-4 h-4 text-[#78716C]" />
-              <span>{importingDocx ? 'Importing...' : 'Import .docx'}</span>
+              <Upload className="w-[17px] h-[17px] text-[#78716C] shrink-0" strokeWidth={2} />
+              <span>{importingDocx ? 'Importing...' : 'Import'}</span>
             </button>
 
             <button
