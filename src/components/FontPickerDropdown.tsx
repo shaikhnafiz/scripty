@@ -1,0 +1,511 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, Cloud, HardDrive, Loader2, Monitor, Search, X } from 'lucide-react';
+import {
+  formatFontSubsetsHint,
+  type GoogleFontCatalogEntry,
+} from '../services/fonts/googleFontsCatalog';
+import type { CustomFont } from '../types/scripty';
+import { computeApplePopoverPosition, type PopoverLayout } from '../utils/popoverPosition';
+import { Tooltip } from './Tooltip';
+
+type SourceFilter = 'all' | 'loaded' | 'system' | 'google';
+
+interface FontPickerDropdownProps {
+  ariaLabel: string;
+  target: 'primary' | 'secondary';
+  value: string;
+  customFonts: CustomFont[];
+  systemFonts: string[];
+  googleFonts: GoogleFontCatalogEntry[];
+  loadingGoogleFamily?: string | null;
+  onSelectFont: (family: string) => void;
+  onSelectGoogleFont: (entry: GoogleFontCatalogEntry) => Promise<void>;
+}
+
+const FEATURED_PRIMARY_GOOGLE = new Set([
+  'Inter',
+  'Roboto',
+  'Open Sans',
+  'DM Sans',
+  'Plus Jakarta Sans',
+  'Work Sans',
+  'Source Serif 4',
+  'Merriweather',
+  'Lora',
+  'Playfair Display',
+  'JetBrains Mono',
+  'IBM Plex Sans',
+]);
+
+export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
+  ariaLabel,
+  target,
+  value,
+  customFonts,
+  systemFonts,
+  googleFonts,
+  loadingGoogleFamily,
+  onSelectFont,
+  onSelectGoogleFont,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
+  const [layout, setLayout] = useState<PopoverLayout | null>(null);
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const updatePosition = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.max(rect.width, 320);
+    const computed = computeApplePopoverPosition(rect, width, 380, { align: 'left' });
+    setLayout({ ...computed, minWidth: width });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 20);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onResizeOrScroll = (e: Event) => {
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) {
+        return;
+      }
+      updatePosition();
+    };
+    const handleOutside = (e: MouseEvent) => {
+      const node = e.target as Node;
+      if (triggerRef.current?.contains(node)) return;
+      if (menuRef.current?.contains(node)) return;
+      setOpen(false);
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    window.addEventListener('resize', onResizeOrScroll);
+    window.addEventListener('scroll', onResizeOrScroll, true);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      window.removeEventListener('resize', onResizeOrScroll);
+      window.removeEventListener('scroll', onResizeOrScroll, true);
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open, updatePosition]);
+
+  const cachedFamilyMap = useMemo(() => {
+    const map = new Map<string, CustomFont>();
+    for (const f of customFonts) {
+      map.set(f.family.toLowerCase(), f);
+    }
+    return map;
+  }, [customFonts]);
+
+  const systemFontSet = useMemo(
+    () => new Set(systemFonts.map((f) => f.toLowerCase())),
+    [systemFonts]
+  );
+
+  const normalizedQuery = useMemo(() => {
+    const raw = search.trim().toLowerCase();
+    // Map everyday search terms like "bangla" -> "bengali"
+    if (raw === 'bangla') return 'bengali';
+    return raw;
+  }, [search]);
+
+  const filteredLoaded = useMemo(() => {
+    if (sourceFilter !== 'all' && sourceFilter !== 'loaded') return [];
+    const list = [...customFonts].sort((a, b) => {
+      const aMatchesTarget =
+        (target === 'secondary' &&
+          (a.scriptTarget === 'secondary' || a.scriptTarget === 'bangla')) ||
+        (target === 'primary' &&
+          (a.scriptTarget === 'primary' || a.scriptTarget === 'english'));
+      const bMatchesTarget =
+        (target === 'secondary' &&
+          (b.scriptTarget === 'secondary' || b.scriptTarget === 'bangla')) ||
+        (target === 'primary' &&
+          (b.scriptTarget === 'primary' || b.scriptTarget === 'english'));
+      if (aMatchesTarget !== bMatchesTarget) return aMatchesTarget ? -1 : 1;
+      return a.family.localeCompare(b.family);
+    });
+    if (!normalizedQuery) return list;
+    return list.filter(
+      (f) =>
+        f.family.toLowerCase().includes(normalizedQuery) ||
+        (f.subsets || []).some((s) => s.toLowerCase().includes(normalizedQuery))
+    );
+  }, [customFonts, normalizedQuery, sourceFilter, target]);
+
+  const filteredSystem = useMemo(() => {
+    if (sourceFilter !== 'all' && sourceFilter !== 'system') return [];
+    const deduped = systemFonts.filter((f) => !cachedFamilyMap.has(f.toLowerCase()));
+    if (!normalizedQuery) return deduped;
+    return deduped.filter((f) => f.toLowerCase().includes(normalizedQuery));
+  }, [cachedFamilyMap, normalizedQuery, sourceFilter, systemFonts]);
+
+  const { visibleGoogle, totalMatchingGoogle } = useMemo(() => {
+    if (sourceFilter !== 'all' && sourceFilter !== 'google') {
+      return { visibleGoogle: [] as GoogleFontCatalogEntry[], totalMatchingGoogle: 0 };
+    }
+
+    const available = googleFonts.filter((g) => !cachedFamilyMap.has(g.family.toLowerCase()));
+
+    if (!normalizedQuery) {
+      // Browse view: highlight target-relevant fonts first + top 60 entries for instant 60fps rendering
+      const prioritized: GoogleFontCatalogEntry[] = [];
+      const others: GoogleFontCatalogEntry[] = [];
+      for (const g of available) {
+        const isPriority =
+          target === 'secondary'
+            ? g.subsets.includes('bengali')
+            : FEATURED_PRIMARY_GOOGLE.has(g.family);
+        if (isPriority) prioritized.push(g);
+        else others.push(g);
+      }
+      const combined = [...prioritized, ...others];
+      return {
+        visibleGoogle: combined.slice(0, 60),
+        totalMatchingGoogle: available.length,
+      };
+    }
+
+    const rawQ = search.trim().toLowerCase();
+    const matches = available.filter((g) => {
+      if (g.family.toLowerCase().includes(rawQ)) return true;
+      if (g.category.toLowerCase().includes(rawQ)) return true;
+      if (g.subsets.some((s) => s.toLowerCase().includes(normalizedQuery))) return true;
+      return false;
+    });
+
+    return {
+      visibleGoogle: matches.slice(0, 100),
+      totalMatchingGoogle: matches.length,
+    };
+  }, [cachedFamilyMap, googleFonts, normalizedQuery, search, sourceFilter, target]);
+
+  const currentSourceBadge = useMemo(() => {
+    if (loadingGoogleFamily) return 'Loading...';
+    const customMatch = cachedFamilyMap.get(value.toLowerCase());
+    if (customMatch) {
+      return customMatch.source === 'google' ? 'Cached' : `Local .${customMatch.format}`;
+    }
+    if (systemFontSet.has(value.toLowerCase())) return 'System';
+    if (googleFonts.some((g) => g.family.toLowerCase() === value.toLowerCase())) return 'Google';
+    return undefined;
+  }, [cachedFamilyMap, googleFonts, loadingGoogleFamily, systemFontSet, value]);
+
+  const handleOpenToggle = () => {
+    if (open) {
+      setOpen(false);
+    } else {
+      setSearch('');
+      setOpen(true);
+    }
+  };
+
+  const hasAnyMatches =
+    filteredLoaded.length > 0 || filteredSystem.length > 0 || visibleGoogle.length > 0;
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={handleOpenToggle}
+        className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 sq-sm bg-white border transition-all text-left outline-none ${
+          open
+            ? 'border-[#D45060]/60 ring-2 ring-[#D45060]/20'
+            : 'border-black/[0.09] hover:border-[#D45060]/45'
+        }`}
+      >
+        <span className="flex items-center gap-2 min-w-0 flex-1">
+          {loadingGoogleFamily ? (
+            <Loader2 className="w-4 h-4 text-[#800020] animate-spin shrink-0" />
+          ) : null}
+          <span
+            className="truncate text-[15px] font-medium text-[#1D1D1F]"
+            style={{
+              fontFamily: value.includes(' ') ? `"${value}", sans-serif` : `${value}, sans-serif`,
+            }}
+          >
+            {loadingGoogleFamily ? `Loading ${loadingGoogleFamily}...` : value}
+          </span>
+        </span>
+
+        <span className="flex items-center gap-2 shrink-0">
+          {currentSourceBadge && (
+            <span className="px-2 py-0.5 sq-xs bg-[#F3E6D5]/80 text-[#800020] text-[13px] font-medium">
+              {currentSourceBadge}
+            </span>
+          )}
+          <ChevronDown
+            className={`w-4 h-4 text-[#86868B] transition-transform duration-150 ${
+              open ? 'rotate-180 text-[#800020]' : ''
+            }`}
+          />
+        </span>
+      </button>
+
+      {open &&
+        layout &&
+        createPortal(
+          <div
+            ref={menuRef}
+            data-apple-dropdown-portal="true"
+            role="listbox"
+            aria-label={ariaLabel}
+            style={{
+              position: 'fixed',
+              top: layout.top,
+              left: layout.left,
+              width: layout.minWidth,
+              maxHeight: Math.min(410, layout.maxHeight),
+              zIndex: 9999,
+              transformOrigin: layout.placement === 'bottom' ? 'top center' : 'bottom center',
+            }}
+            className="apple-popover flex flex-col overflow-hidden animate-apple-popover"
+          >
+            {/* Search & Source Filter Header */}
+            <div className="p-2.5 border-b border-black/[0.06] space-y-2 bg-[#FFF9F2]/90 shrink-0">
+              <div className="relative flex items-center">
+                <Search className="w-4 h-4 text-[#86868B] absolute left-3 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search fonts, serif, Bengali..."
+                  aria-label="Search fonts"
+                  className="w-full h-9 pl-9 pr-8 sq-xs bg-white border border-black/[0.08] text-[14px] text-[#1D1D1F] placeholder:text-[#8E8E93] outline-none focus:border-[#D45060]/60 focus:ring-2 focus:ring-[#D45060]/15"
+                />
+                {search && (
+                  <Tooltip content="Clear search" side="top">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('');
+                        searchInputRef.current?.focus();
+                      }}
+                      aria-label="Clear font search"
+                      className="absolute right-2 p-1 sq-xs text-[#86868B] hover:text-[#800020]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+
+              <div className="grid grid-cols-4 gap-1 p-0.5 sq-xs bg-[#F3E6D5]/70">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'loaded', label: 'Loaded' },
+                    { id: 'system', label: 'System' },
+                    { id: 'google', label: 'Google' },
+                  ] as const
+                ).map((tab) => {
+                  const active = sourceFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSourceFilter(tab.id)}
+                      className={`py-1 px-2 sq-xs text-[13.5px] font-medium transition-all ${
+                        active
+                          ? 'bg-white text-[#800020] shadow-2xs'
+                          : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Scrollable Grouped Results */}
+            <div className="flex-1 overflow-y-auto p-1.5 space-y-2.5">
+              {!hasAnyMatches && (
+                <div className="py-8 px-4 text-center text-[14px] text-[#86868B]">
+                  No fonts match "{search}"
+                </div>
+              )}
+
+              {/* Group 1: Loaded / Custom Fonts */}
+              {filteredLoaded.length > 0 && (
+                <div className="space-y-0.5">
+                  <div className="px-2.5 py-1 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wider text-[#800020]">
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Loaded / Custom Fonts</span>
+                  </div>
+                  {filteredLoaded.map((f) => {
+                    const selected = f.family.toLowerCase() === value.toLowerCase();
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          onSelectFont(f.family);
+                          setOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
+                          selected
+                            ? 'bg-[#F3E6D5]/70 text-[#800020]'
+                            : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                        }`}
+                      >
+                        <span
+                          className="text-[14.5px] font-medium truncate"
+                          style={{
+                            fontFamily: f.family.includes(' ')
+                              ? `"${f.family}", sans-serif`
+                              : `${f.family}, sans-serif`,
+                          }}
+                        >
+                          {f.family}
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="text-[13px] text-[#86868B]">
+                            {f.source === 'google' ? 'Cached' : `.${f.format}`}
+                          </span>
+                          {selected && <Check className="w-4 h-4 text-[#800020]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Group 2: System Fonts */}
+              {filteredSystem.length > 0 && (
+                <div className="space-y-0.5">
+                  <div className="px-2.5 py-1 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>System Fonts</span>
+                  </div>
+                  {filteredSystem.map((family) => {
+                    const selected = family.toLowerCase() === value.toLowerCase();
+                    return (
+                      <button
+                        key={family}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          onSelectFont(family);
+                          setOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
+                          selected
+                            ? 'bg-[#F3E6D5]/70 text-[#800020]'
+                            : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                        }`}
+                      >
+                        <span
+                          className="text-[14.5px] font-medium truncate"
+                          style={{
+                            fontFamily: family.includes(' ')
+                              ? `"${family}", sans-serif`
+                              : `${family}, sans-serif`,
+                          }}
+                        >
+                          {family}
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="text-[13px] text-[#86868B]">System</span>
+                          {selected && <Check className="w-4 h-4 text-[#800020]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Group 3: Google Fonts Catalog */}
+              {visibleGoogle.length > 0 && (
+                <div className="space-y-0.5">
+                  <div className="px-2.5 py-1 flex items-center justify-between gap-2 text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                    <span className="flex items-center gap-1.5">
+                      <Cloud className="w-3.5 h-3.5 text-[#D45060]" />
+                      <span>Google Fonts</span>
+                    </span>
+                    {totalMatchingGoogle > visibleGoogle.length && (
+                      <span className="normal-case font-normal text-[12.5px] text-[#86868B]">
+                        {visibleGoogle.length} of {totalMatchingGoogle}
+                      </span>
+                    )}
+                  </div>
+                  {visibleGoogle.map((entry) => {
+                    const selected = entry.family.toLowerCase() === value.toLowerCase();
+                    const isLoading =
+                      loadingGoogleFamily?.toLowerCase() === entry.family.toLowerCase();
+                    return (
+                      <button
+                        key={entry.family}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setOpen(false);
+                          void onSelectGoogleFont(entry);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
+                          selected
+                            ? 'bg-[#F3E6D5]/70 text-[#800020]'
+                            : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                        }`}
+                      >
+                        <span className="text-[14.5px] font-medium truncate">
+                          {entry.family}
+                        </span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="text-[13px] text-[#86868B]">
+                            {formatFontSubsetsHint(entry.subsets)}
+                          </span>
+                          {isLoading ? (
+                            <Loader2 className="w-3.5 h-3.5 text-[#800020] animate-spin" />
+                          ) : selected ? (
+                            <Check className="w-4 h-4 text-[#800020]" />
+                          ) : null}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {totalMatchingGoogle > visibleGoogle.length && !normalizedQuery && (
+                    <div className="px-2.5 py-2 text-[13px] text-[#86868B] text-center">
+                      Type in search to browse all {googleFonts.length.toLocaleString()} Google Fonts
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};

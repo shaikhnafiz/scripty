@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Archive,
   CloudOff,
   FolderOpen,
@@ -10,10 +11,19 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { BUILTIN_BANGLA_FONTS, BUILTIN_ENGLISH_FONTS } from '../data/seedData';
-import { buildDualFontStack, registerFontBuffer } from '../services/fonts/fontLoader';
+import {
+  buildDualFontStack,
+  ensureGoogleFontCached,
+  getSystemFontFamilies,
+  GoogleFontLoadError,
+  loadLocalFontFile,
+  removeCustomFontAssets,
+} from '../services/fonts/fontLoader';
+import {
+  type GoogleFontCatalogEntry,
+  loadGoogleFontsCatalog,
+} from '../services/fonts/googleFontsCatalog';
 import type { FolderConnectionStatus } from '../services/storage/StorageAdapter';
-import { storageService } from '../services/storage/StorageService';
 import type { AppSettings, CustomFont } from '../types/scripty';
 import {
   ARCHIVE_RETENTION_PRESETS,
@@ -22,8 +32,8 @@ import {
   MIN_RETENTION_DAYS,
 } from '../utils/archive';
 import { useAppVersion } from '../utils/appVersion';
-import { createId } from '../utils/metrics';
-import { AppleSelect } from './AppleDropdown';
+import { FontPickerDropdown } from './FontPickerDropdown';
+import { Tooltip } from './Tooltip';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -51,45 +61,114 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       : 'custom'
   );
   const [customRetentionInput, setCustomRetentionInput] = useState(String(defaultRetention));
-  const banglaFontInputRef = useRef<HTMLInputElement>(null);
-  const englishFontInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFontUpload = async (file: File, scriptTarget: 'bangla' | 'english') => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'ttf' && ext !== 'otf' && ext !== 'woff2') return;
+  const [systemFonts, setSystemFonts] = useState<string[]>([]);
+  const [googleFonts, setGoogleFonts] = useState<GoogleFontCatalogEntry[]>([]);
+  const [loadingFont, setLoadingFont] = useState<{
+    target: 'primary' | 'secondary';
+    family: string;
+  } | null>(null);
+  const [fontNotice, setFontNotice] = useState<string | null>(null);
 
-    const fontId = createId('font');
-    const family = file.name.replace(/\.(ttf|otf|woff2)$/i, '').replace(/[_-]+/g, ' ');
-    const buffer = await storageService.saveFontFile(fontId, file, file.name);
-    await registerFontBuffer(family, buffer, scriptTarget);
+  const primaryFontInputRef = useRef<HTMLInputElement>(null);
+  const secondaryFontInputRef = useRef<HTMLInputElement>(null);
 
-    const newFont: CustomFont = {
-      id: fontId,
-      family,
-      fileName: file.name,
-      mediaId: fontId,
-      format: ext,
-      scriptTarget,
-      addedAt: new Date().toISOString(),
+  useEffect(() => {
+    let active = true;
+    void getSystemFontFamilies().then((list) => {
+      if (active) setSystemFonts(list);
+    });
+    void loadGoogleFontsCatalog().then((catalog) => {
+      if (active) setGoogleFonts(catalog);
+    });
+    return () => {
+      active = false;
     };
+  }, []);
 
+  const handleLoadFontFile = async (file: File, target: 'primary' | 'secondary') => {
+    setFontNotice(null);
+    const loaded = await loadLocalFontFile(file, target);
+    if (!loaded) {
+      setFontNotice('Please select a valid .ttf, .otf, or .woff2 font file.');
+      return;
+    }
+
+    const filtered = settings.customFonts.filter(
+      (f) => f.family.toLowerCase() !== loaded.family.toLowerCase()
+    );
     onUpdateSettings({
       ...settings,
-      customFonts: [...settings.customFonts, newFont],
-      banglaFont: scriptTarget === 'bangla' ? family : settings.banglaFont,
-      englishFont: scriptTarget === 'english' ? family : settings.englishFont,
+      customFonts: [...filtered, loaded],
+      englishFont: target === 'primary' ? loaded.family : settings.englishFont,
+      banglaFont: target === 'secondary' ? loaded.family : settings.banglaFont,
     });
   };
 
-  const removeCustomFont = (fontId: string) => {
+  const handleSelectGoogleFont = async (
+    entry: GoogleFontCatalogEntry,
+    target: 'primary' | 'secondary'
+  ) => {
+    setFontNotice(null);
+    setLoadingFont({ target, family: entry.family });
+    try {
+      const { font, alreadyCached } = await ensureGoogleFontCached(
+        entry,
+        target,
+        settings.customFonts
+      );
+
+      const nextCustomFonts = alreadyCached
+        ? settings.customFonts
+        : [
+            ...settings.customFonts.filter(
+              (f) => f.family.toLowerCase() !== font.family.toLowerCase()
+            ),
+            font,
+          ];
+
+      onUpdateSettings({
+        ...settings,
+        customFonts: nextCustomFonts,
+        englishFont: target === 'primary' ? font.family : settings.englishFont,
+        banglaFont: target === 'secondary' ? font.family : settings.banglaFont,
+      });
+    } catch (err) {
+      if (err instanceof GoogleFontLoadError) {
+        setFontNotice(err.message);
+      } else {
+        setFontNotice(
+          `Could not download "${entry.family}". Your current font was kept active.`
+        );
+      }
+    } finally {
+      setLoadingFont(null);
+    }
+  };
+
+  const handleRemoveCustomFont = async (font: CustomFont) => {
+    await removeCustomFontAssets(font);
+    const remaining = settings.customFonts.filter((f) => f.id !== font.id);
     onUpdateSettings({
       ...settings,
-      customFonts: settings.customFonts.filter((f) => f.id !== fontId),
+      customFonts: remaining,
+      englishFont:
+        settings.englishFont.toLowerCase() === font.family.toLowerCase()
+          ? 'Inter'
+          : settings.englishFont,
+      banglaFont:
+        settings.banglaFont.toLowerCase() === font.family.toLowerCase()
+          ? 'Noto Sans Bengali'
+          : settings.banglaFont,
     });
   };
 
-  const banglaCustom = settings.customFonts.filter((f) => f.scriptTarget === 'bangla');
-  const englishCustom = settings.customFonts.filter((f) => f.scriptTarget === 'english');
+  const primaryCustom = settings.customFonts.filter(
+    (f) => f.scriptTarget === 'primary' || f.scriptTarget === 'english'
+  );
+  const secondaryCustom = settings.customFonts.filter(
+    (f) => f.scriptTarget === 'secondary' || f.scriptTarget === 'bangla'
+  );
   const previewStack = buildDualFontStack(settings.englishFont, settings.banglaFont);
 
   return (
@@ -98,7 +177,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div>
           <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
           <p className="text-[15px] text-[#6E6E73] mt-0.5">
-            Manage local workspace folders, debounced auto-backup, and separate Bangla & English typography.
+            Manage workspace folders, automatic backups, fonts, and archive rules.
           </p>
         </div>
         <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5] border border-[#800020]/[0.1] shadow-2xs text-[14px] font-semibold text-[#800020] tabular-nums">
@@ -106,17 +185,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </span>
       </div>
 
-      {/* Local-First Storage & Backup Folders */}
+      {/* Folders & Backup */}
       <section className="apple-card sq-lg p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <HardDrive className="w-6 h-6 text-[#800020] shrink-0" />
             <div>
-              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">
-                Local Folders & Debounced Backup
-              </h2>
+              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Folders & Backup</h2>
               <p className="text-[14px] text-[#6E6E73]">
-                Browser File System Access API with IndexedDB fallback (Tauri v2 migration-ready).
+                Choose where Scripty saves your work and keeps a backup copy.
               </p>
             </div>
           </div>
@@ -141,10 +218,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Main Folder
               </div>
               <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
-                {folderStatus.mainFolderName || settings.mainFolderName || 'Browser IndexedDB (Default)'}
+                {folderStatus.mainFolderName || settings.mainFolderName || 'App Storage (Default)'}
               </div>
               <div className="text-[14px] text-[#6E6E73] mt-0.5">
-                Stores spaces, covers, DPs, scripts (.json + .docx), templates, media & fonts
+                Stores your active scripts, spaces, posters, and media.
               </div>
             </div>
             <button
@@ -160,15 +237,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
-                Backup Folder (Auto-Mirror)
+                Backup Folder
               </div>
               <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
-                {folderStatus.backupFolderName || settings.backupFolderName || 'Not connected'}
+                {folderStatus.backupFolderName || settings.backupFolderName || 'Not selected'}
               </div>
               <div className="text-[14px] text-[#6E6E73] mt-0.5">
                 {settings.lastBackupAt
                   ? `Last mirrored: ${new Date(settings.lastBackupAt).toLocaleTimeString()}`
-                  : `Debounced (${settings.backupDebounceMs}ms) auto-mirror on save`}
+                  : 'Keeps an automatic mirror copy for safety.'}
               </div>
             </div>
             <button
@@ -182,160 +259,202 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Clean Disabled Future Google Drive Hook */}
         <div className="p-4 sq-md bg-[#F3E6D5]/30 border border-dashed border-[#800020]/[0.15] flex items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
           <div className="flex items-center gap-2.5">
-            <CloudOff className="w-4 h-4 text-[#86868B]" />
+            <CloudOff className="w-4 h-4 text-[#86868B] shrink-0" />
             <span>
-              <strong className="text-[#3A3A3C]">Google Drive Sync:</strong> Disabled in local-first prototype (reserved future hook).
+              <strong className="text-[#3A3A3C]">Google Drive Sync:</strong> Coming soon — local
+              storage only for now.
             </span>
           </div>
           <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-medium shrink-0">
-            Future Hook
+            Coming Soon
           </span>
         </div>
       </section>
 
-      {/* Dual Font Settings: Separate Bangla & English */}
+      {/* Primary & Secondary Fonts */}
       <section className="apple-card sq-lg p-6 space-y-6">
         <div className="flex items-center gap-3">
           <Type className="w-6 h-6 text-[#D45060] shrink-0" />
           <div>
             <h2 className="text-[19px] font-semibold text-[#1D1D1F]">
-              Dual Typography (Separate Bangla & English Fonts)
+              Primary & Secondary Fonts
             </h2>
             <p className="text-[14px] text-[#6E6E73]">
-              Bengali characters automatically use your Bangla font while Latin text uses your English font.
+              Choose your main writing font and a secondary font for alternate scripts. Selected
+              Google Fonts are saved locally for offline use.
             </p>
           </div>
         </div>
 
         <input
-          ref={banglaFontInputRef}
+          ref={primaryFontInputRef}
           type="file"
           accept=".ttf,.otf,.woff2"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) void handleFontUpload(f, 'bangla');
+            if (f) void handleLoadFontFile(f, 'primary');
             e.target.value = '';
           }}
         />
         <input
-          ref={englishFontInputRef}
+          ref={secondaryFontInputRef}
           type="file"
           accept=".ttf,.otf,.woff2"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) void handleFontUpload(f, 'english');
+            if (f) void handleLoadFontFile(f, 'secondary');
             e.target.value = '';
           }}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Bangla Font Column */}
-          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020]">
-                Bangla Font (বাংলা)
-              </label>
+        {fontNotice && (
+          <div className="px-4 py-3 sq-md bg-[#FFF9F2] border border-[#D45060]/30 flex items-center justify-between gap-3 text-[14px] text-[#800020]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{fontNotice}</span>
+            </div>
+            <Tooltip content="Dismiss notice" side="top">
               <button
-                onClick={() => banglaFontInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors"
+                type="button"
+                onClick={() => setFontNotice(null)}
+                aria-label="Dismiss font notice"
+                className="p-1 sq-xs text-[#800020]/70 hover:text-[#800020] hover:bg-[#F3E6D5]/70 shrink-0"
               >
-                <Upload className="w-4 h-4 text-[#800020]" />
-                <span>Load .ttf/.otf/.woff2</span>
+                <X className="w-4 h-4" />
               </button>
+            </Tooltip>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Primary Font Column */}
+          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020] block">
+                  Primary Font
+                </label>
+                <span className="text-[13.5px] text-[#6E6E73]">English / Default</span>
+              </div>
+              <Tooltip content="Load font file (.ttf, .otf, .woff2)" side="top">
+                <button
+                  type="button"
+                  onClick={() => primaryFontInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                >
+                  <Upload className="w-4 h-4 text-[#800020]" />
+                  <span>Load Font</span>
+                </button>
+              </Tooltip>
             </div>
 
-            <AppleSelect
-              ariaLabel="Bangla Font"
-              value={settings.banglaFont}
-              onChange={(val) => onUpdateSettings({ ...settings, banglaFont: val })}
-              options={[
-                ...BUILTIN_BANGLA_FONTS.map((f) => ({
-                  value: f.id,
-                  label: f.label,
-                  fontFamily: f.id,
-                })),
-                ...banglaCustom.map((f) => ({
-                  value: f.family,
-                  label: f.family,
-                  hint: `Local .${f.format}`,
-                  fontFamily: f.family,
-                })),
-              ]}
+            <FontPickerDropdown
+              ariaLabel="Primary Font"
+              target="primary"
+              value={settings.englishFont}
+              customFonts={settings.customFonts}
+              systemFonts={systemFonts}
+              googleFonts={googleFonts}
+              loadingGoogleFamily={
+                loadingFont?.target === 'primary' ? loadingFont.family : null
+              }
+              onSelectFont={(family) =>
+                onUpdateSettings({ ...settings, englishFont: family })
+              }
+              onSelectGoogleFont={(entry) => handleSelectGoogleFont(entry, 'primary')}
             />
 
-            {banglaCustom.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {banglaCustom.map((f) => (
+            {primaryCustom.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {primaryCustom.map((f) => (
                   <span
                     key={f.id}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] text-[14px]"
                   >
-                    {f.family}
-                    <button
-                      onClick={() => removeCustomFont(f.id)}
-                      className="text-[#86868B] hover:text-[#D45060]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                    <span>{f.family}</span>
+                    <span className="text-[12.5px] text-[#86868B]">
+                      {f.source === 'google' ? 'Cached' : `.${f.format}`}
+                    </span>
+                    <Tooltip content="Remove saved font" side="top">
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveCustomFont(f)}
+                        aria-label={`Remove ${f.family}`}
+                        className="text-[#86868B] hover:text-[#D45060]"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </Tooltip>
                   </span>
                 ))}
               </div>
             )}
           </div>
 
-          {/* English Font Column */}
+          {/* Secondary Font Column */}
           <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020]">
-                English Font (Latin)
-              </label>
-              <button
-                onClick={() => englishFontInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors"
-              >
-                <Upload className="w-4 h-4 text-[#800020]" />
-                <span>Load .ttf/.otf/.woff2</span>
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020] block">
+                  Secondary Font
+                </label>
+                <span className="text-[13.5px] text-[#6E6E73]">
+                  Bangla / Secondary script
+                </span>
+              </div>
+              <Tooltip content="Load font file (.ttf, .otf, .woff2)" side="top">
+                <button
+                  type="button"
+                  onClick={() => secondaryFontInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                >
+                  <Upload className="w-4 h-4 text-[#800020]" />
+                  <span>Load Font</span>
+                </button>
+              </Tooltip>
             </div>
 
-            <AppleSelect
-              ariaLabel="English Font"
-              value={settings.englishFont}
-              onChange={(val) => onUpdateSettings({ ...settings, englishFont: val })}
-              options={[
-                ...BUILTIN_ENGLISH_FONTS.map((f) => ({
-                  value: f.id,
-                  label: f.label,
-                  fontFamily: f.id,
-                })),
-                ...englishCustom.map((f) => ({
-                  value: f.family,
-                  label: f.family,
-                  hint: `Local .${f.format}`,
-                  fontFamily: f.family,
-                })),
-              ]}
+            <FontPickerDropdown
+              ariaLabel="Secondary Font"
+              target="secondary"
+              value={settings.banglaFont}
+              customFonts={settings.customFonts}
+              systemFonts={systemFonts}
+              googleFonts={googleFonts}
+              loadingGoogleFamily={
+                loadingFont?.target === 'secondary' ? loadingFont.family : null
+              }
+              onSelectFont={(family) =>
+                onUpdateSettings({ ...settings, banglaFont: family })
+              }
+              onSelectGoogleFont={(entry) => handleSelectGoogleFont(entry, 'secondary')}
             />
 
-            {englishCustom.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {englishCustom.map((f) => (
+            {secondaryCustom.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {secondaryCustom.map((f) => (
                   <span
                     key={f.id}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] text-[14px]"
                   >
-                    {f.family}
-                    <button
-                      onClick={() => removeCustomFont(f.id)}
-                      className="text-[#86868B] hover:text-[#D45060]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                    <span>{f.family}</span>
+                    <span className="text-[12.5px] text-[#86868B]">
+                      {f.source === 'google' ? 'Cached' : `.${f.format}`}
+                    </span>
+                    <Tooltip content="Remove saved font" side="top">
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveCustomFont(f)}
+                        aria-label={`Remove ${f.family}`}
+                        className="text-[#86868B] hover:text-[#D45060]"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </Tooltip>
                   </span>
                 ))}
               </div>
@@ -343,35 +462,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Live Bilingual Preview */}
+        {/* Compact Live Preview */}
         <div
           className="p-5 sq-md bg-white border border-black/[0.08] space-y-1.5"
           style={{ fontFamily: previewStack }}
         >
           <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
-            Live Dual-Font Preview
+            Live Preview
           </div>
           <div className="text-[18px] font-semibold text-[#1D1D1F]">
             Shutter Island (2010) — রহস্যময় টাইম লুপ এবং সম্পূর্ণ গল্প ব্যাখ্যা
           </div>
           <div className="text-[15px] text-[#3A3A3C]">
-            Every English word uses <strong>{settings.englishFont}</strong>, এবং প্রতিটি বাংলা শব্দ স্বয়ংক্রিয়ভাবে <strong>{settings.banglaFont}</strong> ফন্টে দেখাবে।
+            Primary text uses <strong>{settings.englishFont}</strong>, while secondary script text
+            appears in <strong>{settings.banglaFont}</strong> (এবং বাংলা লেখা স্বয়ংক্রিয়ভাবে এই
+            ফন্টে দেখাবে).
           </div>
         </div>
       </section>
 
-      {/* Archive & Auto-Purge Retention Policy */}
+      {/* Archive Retention */}
       <section className="apple-card sq-lg p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Archive className="w-6 h-6 text-[#800020] shrink-0" />
             <div>
-              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">
-                Archive / Auto-Purge Retention
-              </h2>
+              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Archive Retention</h2>
               <p className="text-[14px] text-[#6E6E73]">
-                Archived scripts are retained globally for this duration (default: 30 days) before
-                permanent deletion.
+                Keep archived scripts for this long (default: 30 days) before permanent removal.
               </p>
             </div>
           </div>
@@ -379,11 +497,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="text-[15px] font-semibold text-[#1D1D1F]">
-              Global Retention Schedule
-            </div>
+            <div className="text-[15px] font-semibold text-[#1D1D1F]">Retention Period</div>
             <div className="text-[14px] text-[#6E6E73] mt-0.5">
-              Currently set to auto-purge archived scripts after{' '}
+              Archived scripts are permanently removed after{' '}
               <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
               {defaultRetention === 1 ? 'day' : 'days'}.
             </div>

@@ -1,8 +1,81 @@
-const { app, BrowserWindow, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const { execFile } = require('node:child_process');
+const path = require('node:path');
 
 const DEV_SERVER_URL = process.env.SCRIPTY_DEV_SERVER_URL || 'http://localhost:5173';
 
 let mainWindow = null;
+let cachedSystemFonts = null;
+
+function execFileAsync(command, args) {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      args,
+      { windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout) => {
+        if (error) {
+          resolve('');
+          return;
+        }
+        resolve(stdout || '');
+      }
+    );
+  });
+}
+
+function cleanWindowsRegistryFontName(rawName) {
+  let name = rawName
+    .replace(/\s*\((TrueType|OpenType|All res|WOFF2?|TTC|Type 1)\)\s*$/i, '')
+    .trim();
+  // Strip common weight/style suffixes while keeping base family names intact (including Arial Black).
+  name = name
+    .replace(
+      /(?:\s+(?:Regular|Bold|Italic|Oblique|Light|SemiLight|Semilight|SemiBold|Semibold|Medium|Thin|ExtraLight|ExtraBold|UltraLight|Heavy|Condensed|SemiCondensed))+$/i,
+      ''
+    )
+    .trim();
+  return name;
+}
+
+async function discoverSystemFonts() {
+  if (cachedSystemFonts) return cachedSystemFonts;
+  const families = new Set();
+
+  if (process.platform === 'win32') {
+    const keys = [
+      'HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts',
+      'HKCU\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts',
+    ];
+    for (const key of keys) {
+      const out = await execFileAsync('reg', ['query', key]);
+      for (const line of out.split(/\r?\n/)) {
+        const match = line.match(/^\s*(.+?)\s+REG_(?:SZ|EXPAND_SZ)\s+/i);
+        if (!match) continue;
+        const raw = match[1].trim();
+        for (const segment of raw.split(/\s+&\s+/)) {
+          const cleaned = cleanWindowsRegistryFontName(segment);
+          if (cleaned && !cleaned.startsWith('@')) {
+            families.add(cleaned);
+          }
+        }
+      }
+    }
+  } else {
+    const out = await execFileAsync('fc-list', [':', 'family']);
+    for (const line of out.split(/\r?\n/)) {
+      for (const part of line.split(',')) {
+        const cleaned = part.trim();
+        if (cleaned && !cleaned.startsWith('.')) {
+          families.add(cleaned);
+        }
+      }
+    }
+  }
+
+  cachedSystemFonts = Array.from(families).sort((a, b) => a.localeCompare(b));
+  return cachedSystemFonts;
+}
 
 function isLocalAppUrl(targetUrl) {
   try {
@@ -30,6 +103,7 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       devTools: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
@@ -46,7 +120,7 @@ function createMainWindow() {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       try {
         const info = await mainWindow.webContents.executeJavaScript(
-          '({ title: document.title, rootChildren: document.getElementById("root")?.children.length || 0, hasIDB: !!window.indexedDB, hasDirPicker: "showDirectoryPicker" in window })'
+          '(async () => ({ title: document.title, rootChildren: document.getElementById("root")?.children.length || 0, hasIDB: !!window.indexedDB, hasDirPicker: "showDirectoryPicker" in window, systemFontsCount: window.scriptyDesktop?.getSystemFonts ? (await window.scriptyDesktop.getSystemFonts()).length : 0 }))()'
         );
         console.log('[scripty:smoke]', JSON.stringify(info));
       } finally {
@@ -119,6 +193,14 @@ function createMainWindow() {
 app.setName('Scripty');
 
 app.whenReady().then(() => {
+  ipcMain.handle('scripty:get-system-fonts', async () => {
+    try {
+      return await discoverSystemFonts();
+    } catch {
+      return [];
+    }
+  });
+
   // Preserve Chromium File System Access API (showDirectoryPicker) when users pick folders.
   session.defaultSession.on('file-system-access-restricted', async (_event, details, callback) => {
     const { response } = await dialog.showMessageBox({

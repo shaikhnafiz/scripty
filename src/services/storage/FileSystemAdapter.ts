@@ -320,11 +320,58 @@ export class FileSystemAdapter implements StorageAdapter {
   async saveFontFile(_fontId: string, blob: Blob, fileName: string): Promise<void> {
     if (!this.mainHandle) return;
     const fontsDir = await getSubDir(this.mainHandle, ['fonts'], true);
-    await writeFileToDir(fontsDir, fileName, blob);
+    const safeName = fileName.replace(/[/\\]/g, '_');
+    await writeFileToDir(fontsDir, safeName, blob);
   }
 
-  async loadFontBuffer(_fontId: string): Promise<ArrayBuffer | null> {
-    return null;
+  async loadFontBuffer(fontId: string, fileName?: string): Promise<ArrayBuffer | null> {
+    if (!this.mainHandle) return null;
+    try {
+      const fontsDir = await getSubDir(this.mainHandle, ['fonts'], false);
+      if (fileName) {
+        const safeName = fileName.replace(/[/\\]/g, '_');
+        const exact = await readFileFromDir(fontsDir, safeName);
+        if (exact) return exact.arrayBuffer();
+      }
+      const entries = (fontsDir as unknown as {
+        values: () => AsyncIterable<FileSystemHandle>;
+      }).values();
+      for await (const entry of entries) {
+        if (entry.kind === 'file' && entry.name.startsWith(fontId)) {
+          const file = await (entry as FileSystemFileHandle).getFile();
+          return file.arrayBuffer();
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  async deleteFontFile(fontId: string, fileName?: string): Promise<void> {
+    if (!this.mainHandle) return;
+    try {
+      const fontsDir = await getSubDir(this.mainHandle, ['fonts'], false);
+      if (fileName) {
+        const safeName = fileName.replace(/[/\\]/g, '_');
+        try {
+          await fontsDir.removeEntry(safeName);
+        } catch {
+          // Ignore if absent
+        }
+        return;
+      }
+      const entries = (fontsDir as unknown as {
+        values: () => AsyncIterable<FileSystemHandle>;
+      }).values();
+      for await (const entry of entries) {
+        if (entry.kind === 'file' && entry.name.startsWith(fontId)) {
+          await fontsDir.removeEntry(entry.name);
+        }
+      }
+    } catch {
+      // Ignore if absent
+    }
   }
 
   async mirrorFilesToBackup(

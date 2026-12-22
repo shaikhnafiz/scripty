@@ -16,7 +16,11 @@ import {
   SEED_TEMPLATES,
 } from './data/seedData';
 import { generateDocxBlob } from './services/export/docxExport';
-import { applyDualFontCSS, restoreCustomFonts } from './services/fonts/fontLoader';
+import {
+  applyDualFontCSS,
+  getSystemFontFamilies,
+  restoreCustomFonts,
+} from './services/fonts/fontLoader';
 import { parseDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
@@ -332,6 +336,7 @@ export function App() {
 
       await restoreCustomFonts(mergedSettings.customFonts);
       applyDualFontCSS(mergedSettings.englishFont, mergedSettings.banglaFont);
+      void getSystemFontFamilies();
 
       storageService.setOnBackupComplete((timestamp) => {
         setIndex((prev) =>

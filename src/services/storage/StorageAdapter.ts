@@ -40,7 +40,8 @@ export interface StorageAdapter {
   deleteMedia(mediaId: string): Promise<void>;
 
   saveFontFile(fontId: string, blob: Blob, fileName: string): Promise<void>;
-  loadFontBuffer(fontId: string): Promise<ArrayBuffer | null>;
+  loadFontBuffer(fontId: string, fileName?: string): Promise<ArrayBuffer | null>;
+  deleteFontFile(fontId: string, fileName?: string): Promise<void>;
 
   runBackupNow(): Promise<string | null>;
 }

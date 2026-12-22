@@ -61,6 +61,29 @@ class StorageService {
           const doc = await this.idb.loadScript(meta.id);
           if (doc) await this.fs.saveScript(doc, this.docxCache.get(meta.id));
         }
+        for (const font of index.settings.customFonts || []) {
+          if (font.faces && font.faces.length > 0) {
+            for (const part of font.faces) {
+              const buf = await this.idb.loadFontBuffer(part.mediaId);
+              if (buf) {
+                await this.fs.saveFontFile(
+                  part.mediaId,
+                  new Blob([buf]),
+                  part.fileName
+                );
+              }
+            }
+          } else {
+            const buf = await this.idb.loadFontBuffer(font.mediaId);
+            if (buf) {
+              await this.fs.saveFontFile(
+                font.mediaId,
+                new Blob([buf]),
+                font.fileName
+              );
+            }
+          }
+        }
       }
     }
     return name;
@@ -223,8 +246,24 @@ class StorageService {
     return blob.arrayBuffer();
   }
 
-  async loadFontBuffer(fontId: string): Promise<ArrayBuffer | null> {
-    return this.idb.loadFontBuffer(fontId);
+  async loadFontBuffer(fontId: string, fileName?: string): Promise<ArrayBuffer | null> {
+    const fromIdb = await this.idb.loadFontBuffer(fontId);
+    if (fromIdb) return fromIdb;
+    if (this.fs.hasMainFolder) {
+      const fromFs = await this.fs.loadFontBuffer(fontId, fileName);
+      if (fromFs) {
+        await this.idb.saveFontFile(fontId, new Blob([fromFs]), fileName || fontId);
+        return fromFs;
+      }
+    }
+    return null;
+  }
+
+  async deleteFontFile(fontId: string, fileName?: string): Promise<void> {
+    await this.idb.deleteFontFile(fontId, fileName);
+    if (this.fs.hasMainFolder) {
+      await this.fs.deleteFontFile(fontId, fileName);
+    }
   }
 
   scheduleBackup(debounceMs = 1200): void {

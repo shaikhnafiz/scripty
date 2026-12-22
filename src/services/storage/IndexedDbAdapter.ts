@@ -224,10 +224,14 @@ export class IndexedDbAdapter implements StorageAdapter {
     await this.put(STORES.FONTS, fontId, blob);
   }
 
-  async loadFontBuffer(fontId: string): Promise<ArrayBuffer | null> {
+  async loadFontBuffer(fontId: string, _fileName?: string): Promise<ArrayBuffer | null> {
     const blob = await this.get<Blob>(STORES.FONTS, fontId);
     if (!blob) return null;
     return blob.arrayBuffer();
+  }
+
+  async deleteFontFile(fontId: string, _fileName?: string): Promise<void> {
+    await this.del(STORES.FONTS, fontId);
   }
 
   async runBackupNow(): Promise<string | null> {

@@ -176,13 +176,25 @@ export interface ScriptTemplate {
   updatedAt: string;
 }
 
+export interface CustomFontFacePart {
+  mediaId: string;
+  fileName: string;
+  weight?: string;
+  style?: string;
+  unicodeRange?: string;
+  subset?: string;
+}
+
 export interface CustomFont {
   id: string;
   family: string;
   fileName: string;
   mediaId: string;
   format: 'ttf' | 'otf' | 'woff2';
-  scriptTarget: 'bangla' | 'english';
+  scriptTarget: 'bangla' | 'english' | 'primary' | 'secondary';
+  source?: 'local' | 'google';
+  subsets?: string[];
+  faces?: CustomFontFacePart[];
   addedAt: string;
 }
 
