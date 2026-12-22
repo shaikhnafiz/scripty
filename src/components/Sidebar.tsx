@@ -21,6 +21,7 @@ import { storageService } from '../services/storage/StorageService';
 import type { CreateSpacePayload, NavView, Space } from '../types/scripty';
 import { useAppVersion } from '../utils/appVersion';
 import type { AnchorRect } from '../utils/popoverPosition';
+import { Tooltip } from './Tooltip';
 import {
   prepareSquareAvatarImage,
   renderSpaceIcon,
@@ -271,23 +272,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }`}
     >
       {/* Modern Edge-Rail Collapse / Expand Control */}
-      <button
-        type="button"
-        onClick={() => setCollapsed((c) => !c)}
-        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        className={`absolute top-6 -right-3.5 z-20 w-7 h-7 sq-sm bg-[#FFF9F2] hover:bg-white border border-black/[0.1] hover:border-[#800020]/30 shadow-sm text-[#78716C] hover:text-[#800020] flex items-center justify-center transition-all duration-200 ${
-          collapsed
-            ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 pointer-events-none group-hover/sidebar:opacity-100 group-hover/sidebar:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
-        }`}
-      >
-        {collapsed ? (
-          <ChevronRight className="w-4 h-4" strokeWidth={2.1} />
-        ) : (
-          <ChevronLeft className="w-4 h-4" strokeWidth={2.1} />
-        )}
-      </button>
+      <Tooltip content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className={`absolute top-6 -right-3.5 z-20 w-7 h-7 sq-sm bg-[#FFF9F2] hover:bg-white border border-black/[0.1] hover:border-[#800020]/30 shadow-sm text-[#78716C] hover:text-[#800020] flex items-center justify-center transition-all duration-200 ${
+            collapsed
+              ? 'opacity-100 pointer-events-auto'
+              : 'opacity-0 pointer-events-none group-hover/sidebar:opacity-100 group-hover/sidebar:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+          }`}
+        >
+          {collapsed ? (
+            <ChevronRight className="w-4 h-4" strokeWidth={2.1} />
+          ) : (
+            <ChevronLeft className="w-4 h-4" strokeWidth={2.1} />
+          )}
+        </button>
+      </Tooltip>
 
       {/* Brand Header */}
       <div
@@ -295,44 +297,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
           collapsed ? 'justify-center px-2' : 'px-4'
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0" title="Scripty — Local Script Studio">
-          <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
-          {!collapsed && (
-            <div className="truncate">
-              <div className="text-[16px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-                Scripty
+        <Tooltip content="Scripty — Local Script Studio" side="right">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
+            {!collapsed && (
+              <div className="truncate">
+                <div className="text-[16px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+                  Scripty
+                </div>
+                <div className="text-[13px] text-[#86868B] leading-tight">Local Studio</div>
               </div>
-              <div className="text-[13px] text-[#86868B] leading-tight">Local Studio</div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </Tooltip>
       </div>
 
       {/* Top: Dashboard */}
       <div className="px-3 pt-2">
-        <button
-          onClick={onSelectDashboard}
-          title="Dashboard"
-          className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
-          } sq-sm text-[15px] font-medium transition-all ${
-            activeView === 'dashboard'
-              ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-              : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
-          }`}
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-[43px] h-[43px] shrink-0 flex items-center justify-center">
-              <LayoutDashboard
-                strokeWidth={1.75}
-                className={`w-[34px] h-[34px] shrink-0 ${
-                  activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
-                }`}
-              />
-            </span>
-            {!collapsed && <span className="truncate">Dashboard</span>}
-          </div>
-        </button>
+        <Tooltip content="Dashboard" side="right" disabled={!collapsed}>
+          <button
+            onClick={onSelectDashboard}
+            className={`w-full flex items-center ${
+              collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
+            } sq-sm text-[15px] font-medium transition-all ${
+              activeView === 'dashboard'
+                ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+                : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-[43px] h-[43px] shrink-0 flex items-center justify-center">
+                <LayoutDashboard
+                  strokeWidth={1.75}
+                  className={`w-[34px] h-[34px] shrink-0 ${
+                    activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                  }`}
+                />
+              </span>
+              {!collapsed && <span className="truncate">Dashboard</span>}
+            </div>
+          </button>
+        </Tooltip>
       </div>
 
       {/* Middle: Spaces */}
@@ -347,21 +352,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
               Spaces
             </span>
           )}
-          <button
-            ref={addSpaceBtnRef}
-            type="button"
-            onClick={openCreatorPopover}
-            title="New Space"
-            aria-label="Create new space"
-            aria-expanded={editorModal?.mode === 'create'}
-            className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
-              editorModal?.mode === 'create'
-                ? 'text-[#800020] bg-[#800020]/[0.1]'
-                : 'text-[#6E6E73] hover:text-[#800020] hover:bg-[#800020]/[0.07]'
-            }`}
-          >
-            <Plus className="w-[19px] h-[19px]" strokeWidth={2.1} />
-          </button>
+          <Tooltip content="New Space" side={collapsed ? 'right' : 'top'}>
+            <button
+              ref={addSpaceBtnRef}
+              type="button"
+              onClick={openCreatorPopover}
+              aria-label="Create new space"
+              aria-expanded={editorModal?.mode === 'create'}
+              className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
+                editorModal?.mode === 'create'
+                  ? 'text-[#800020] bg-[#800020]/[0.1]'
+                  : 'text-[#6E6E73] hover:text-[#800020] hover:bg-[#800020]/[0.07]'
+              }`}
+            >
+              <Plus className="w-[19px] h-[19px]" strokeWidth={2.1} />
+            </button>
+          </Tooltip>
         </div>
 
         <div className="space-y-1.5">
@@ -372,38 +378,40 @@ export const Sidebar: React.FC<SidebarProps> = ({
             const isMenuOpenForThis = spaceMenu?.space.id === space.id;
             return (
               <div key={space.id} className="group/space relative flex items-center">
-                <button
-                  onClick={() => onSelectSpace(space.id)}
-                  title={`${space.name} (${count})`}
-                  className={`w-full flex items-center ${
-                    collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
-                  } sq-sm text-[15px] font-medium transition-all ${
-                    isSelected
-                      ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-                      : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <SpaceAvatar space={space} />
-                    {!collapsed && <span className="truncate">{space.name}</span>}
-                  </div>
-                  {!collapsed && (
-                    <span
-                      className={`text-[14px] text-[#86868B] font-normal tabular-nums ml-2 w-6 text-center transition-opacity ${
-                        isMenuOpenForThis ? 'opacity-0' : 'group-hover/space:opacity-0 group-focus-within/space:opacity-0'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
+                <Tooltip content={`${space.name} (${count})`} side="right" disabled={!collapsed}>
+                  <button
+                    onClick={() => onSelectSpace(space.id)}
+                    className={`w-full flex items-center ${
+                      collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
+                    } sq-sm text-[15px] font-medium transition-all ${
+                      isSelected
+                        ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+                        : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <SpaceAvatar space={space} />
+                      {!collapsed && <span className="truncate">{space.name}</span>}
+                    </div>
+                    {!collapsed && (
+                      <span
+                        className={`text-[14px] text-[#86868B] font-normal tabular-nums ml-2 w-6 text-center transition-opacity ${
+                          isMenuOpenForThis ? 'opacity-0' : 'group-hover/space:opacity-0 group-focus-within/space:opacity-0'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                </Tooltip>
 
                 {!collapsed && (
-                  <button
-                    type="button"
-                    aria-label={`${space.name} options`}
-                    aria-expanded={isMenuOpenForThis}
-                    onClick={(e) => {
+                  <Tooltip content={`${space.name} options`} side="right">
+                    <button
+                      type="button"
+                      aria-label={`${space.name} options`}
+                      aria-expanded={isMenuOpenForThis}
+                      onClick={(e) => {
                       e.stopPropagation();
                       const rect = e.currentTarget.getBoundingClientRect();
                       setSpaceMenu((cur) =>
@@ -425,9 +433,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
                         : 'opacity-0 pointer-events-none group-hover/space:opacity-100 group-hover/space:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
                     }`}
-                  >
-                    <MoreVertical className="w-4 h-4" />
-                  </button>
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </Tooltip>
                 )}
               </div>
             );
@@ -437,42 +446,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom: Archive + Settings + Dynamic App Version */}
       <div className="p-3 border-t border-[#800020]/[0.09] space-y-1">
-        <button
-          onClick={onSelectArchive}
-          title={archivedCount > 0 ? `Archive (${archivedCount})` : 'Archive'}
-          className={`w-full relative flex items-center ${
-            collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
-          } sq-sm text-[15px] font-medium transition-all ${
-            activeView === 'archive'
-              ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-              : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
-          }`}
+        <Tooltip
+          content={archivedCount > 0 ? `Archive (${archivedCount})` : 'Archive'}
+          side="right"
+          disabled={!collapsed}
         >
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-[43px] h-[34px] shrink-0 flex items-center justify-center">
-              <Archive
-                strokeWidth={1.85}
-                className={`w-[22px] h-[22px] shrink-0 ${
-                  activeView === 'archive' ? 'text-[#800020]' : 'text-[#6E6E73]'
-                }`}
-              />
+          <button
+            onClick={onSelectArchive}
+            className={`w-full relative flex items-center ${
+              collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
+            } sq-sm text-[15px] font-medium transition-all ${
+              activeView === 'archive'
+                ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
+                : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+            }`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <span className="w-[43px] h-[34px] shrink-0 flex items-center justify-center">
+                <Archive
+                  strokeWidth={1.85}
+                  className={`w-[22px] h-[22px] shrink-0 ${
+                    activeView === 'archive' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                  }`}
+                />
+              </span>
+              {!collapsed && <span className="truncate">Archive</span>}
             </span>
-            {!collapsed && <span className="truncate">Archive</span>}
-          </span>
-          {!collapsed && archivedCount > 0 && (
-            <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[14px] text-[#800020] font-semibold tabular-nums">
-              {archivedCount}
-            </span>
-          )}
-          {collapsed && archivedCount > 0 && (
-            <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[#D45060]" />
-          )}
-        </button>
+            {!collapsed && archivedCount > 0 && (
+              <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[14px] text-[#800020] font-semibold tabular-nums">
+                {archivedCount}
+              </span>
+            )}
+            {collapsed && archivedCount > 0 && (
+              <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[#D45060]" />
+            )}
+          </button>
+        </Tooltip>
 
-        <button
-          onClick={onSelectSettings}
-          title={`Settings · v${appVersion}`}
-          className={`w-full flex items-center ${
+        <Tooltip content={`Settings · v${appVersion}`} side="right" disabled={!collapsed}>
+          <button
+            onClick={onSelectSettings}
+            className={`w-full flex items-center ${
             collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
           } sq-sm text-[15px] font-medium transition-all ${
             activeView === 'settings'
@@ -497,6 +511,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </span>
           )}
         </button>
+        </Tooltip>
       </div>
 
       {/* PORTAL: Per-Space Overflow Menu (Edit / Delete) */}
@@ -691,23 +706,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {filteredIcons.map(({ id, label, Icon }) => {
                           const active = newIcon === id;
                           return (
-                            <button
-                              key={id}
-                              type="button"
-                              title={label}
-                              aria-label={label}
-                              onClick={() => setNewIcon(id)}
-                              className={`h-10 sq-xs flex items-center justify-center transition-all ${
-                                active
-                                  ? 'bg-[#F3E6D5]/95 ring-1 ring-[#800020]/40 shadow-2xs'
-                                  : 'bg-white/60 text-[#4A4138] hover:bg-white hover:text-[#1D1D1F]'
-                              }`}
-                            >
-                              <Icon
-                                className="w-[19px] h-[19px]"
-                                style={active ? { color: newColor } : undefined}
-                              />
-                            </button>
+                            <Tooltip key={id} content={label} side="top">
+                              <button
+                                type="button"
+                                aria-label={label}
+                                onClick={() => setNewIcon(id)}
+                                className={`h-10 sq-xs flex items-center justify-center transition-all ${
+                                  active
+                                    ? 'bg-[#F3E6D5]/95 ring-1 ring-[#800020]/40 shadow-2xs'
+                                    : 'bg-white/60 text-[#4A4138] hover:bg-white hover:text-[#1D1D1F]'
+                                }`}
+                              >
+                                <Icon
+                                  className="w-[19px] h-[19px]"
+                                  style={active ? { color: newColor } : undefined}
+                                />
+                              </button>
+                            </Tooltip>
                           );
                         })}
                       </div>
@@ -740,18 +755,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           >
                             Change
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUploadedDataUrl(null);
-                              setUploadedBlob(null);
-                            }}
-                            title="Remove uploaded image"
-                            aria-label="Remove uploaded image"
-                            className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] transition-colors"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Remove uploaded image" side="top">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUploadedDataUrl(null);
+                                setUploadedBlob(null);
+                              }}
+                              aria-label="Remove uploaded image"
+                              className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         </div>
                       </>
                     ) : (
@@ -779,34 +795,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     {SPACE_COLORS.map((c) => {
                       const active = newColor.toUpperCase() === c.toUpperCase();
                       return (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setNewColor(c)}
-                          title={`Color ${c}`}
-                          aria-label={`Select color ${c}`}
-                          className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform ${
-                            active
-                              ? 'scale-110 ring-2 ring-offset-1 ring-[#800020]/50'
-                              : 'hover:scale-105'
-                          }`}
-                          style={{ backgroundColor: c }}
-                        />
+                        <Tooltip key={c} content={`Color ${c}`} side="top">
+                          <button
+                            type="button"
+                            onClick={() => setNewColor(c)}
+                            aria-label={`Select color ${c}`}
+                            className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform ${
+                              active
+                                ? 'scale-110 ring-2 ring-offset-1 ring-[#800020]/50'
+                                : 'hover:scale-105'
+                            }`}
+                            style={{ backgroundColor: c }}
+                          />
+                        </Tooltip>
                       );
                     })}
-                    <label
-                      title="Pick custom color"
-                      className="relative w-7 h-7 rounded-[8px] border border-[#E8DFD3] bg-white flex items-center justify-center cursor-pointer hover:border-[#800020]/45 transition-colors"
-                    >
-                      <Pipette className="w-4 h-4 text-[#800020]" />
-                      <input
-                        type="color"
-                        value={newColor}
-                        onChange={(e) => setNewColor(e.target.value)}
-                        aria-label="Custom accent color"
-                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                      />
-                    </label>
+                    <Tooltip content="Pick custom color" side="top">
+                      <label
+                        className="relative w-7 h-7 rounded-[8px] border border-[#E8DFD3] bg-white flex items-center justify-center cursor-pointer hover:border-[#800020]/45 transition-colors"
+                      >
+                        <Pipette className="w-4 h-4 text-[#800020]" />
+                        <input
+                          type="color"
+                          value={newColor}
+                          onChange={(e) => setNewColor(e.target.value)}
+                          aria-label="Custom accent color"
+                          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                        />
+                      </label>
+                    </Tooltip>
                   </div>
                 </div>
               </div>

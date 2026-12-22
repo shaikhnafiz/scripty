@@ -21,6 +21,7 @@ import {
   Type,
   X,
 } from 'lucide-react';
+import { Tooltip } from './Tooltip';
 import type {
   DashboardSectionId,
   DashboardWidget,
@@ -609,24 +610,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         className="relative shrink-0"
         ref={isMenuOpen ? widgetMenuRef : undefined}
       >
-        <button
-          type="button"
-          onClick={() =>
-            setOpenMenuWidgetId((cur) => (cur === widget.id ? null : widget.id))
-          }
-          aria-label={`Widget settings for ${widget.title}`}
-          aria-expanded={isMenuOpen}
-          title="Widget options"
-          className={`p-1.5 sq-xs transition-all duration-150 ${
-            isMenuOpen
-              ? 'opacity-100 pointer-events-auto bg-black/[0.06] text-[#1C1917]'
-              : revealed
-                ? 'opacity-100 pointer-events-auto text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04]'
-                : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
-          }`}
-        >
-          <SlidersHorizontal className="w-4 h-4" />
-        </button>
+        <Tooltip content="Widget options" side="top">
+          <button
+            type="button"
+            onClick={() =>
+              setOpenMenuWidgetId((cur) => (cur === widget.id ? null : widget.id))
+            }
+            aria-label={`Widget settings for ${widget.title}`}
+            aria-expanded={isMenuOpen}
+            className={`p-1.5 sq-xs transition-all duration-150 ${
+              isMenuOpen
+                ? 'opacity-100 pointer-events-auto bg-black/[0.06] text-[#1C1917]'
+                : revealed
+                  ? 'opacity-100 pointer-events-auto text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                  : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+          </button>
+        </Tooltip>
 
         {isMenuOpen && (
           <div className="absolute right-0 top-full mt-1.5 w-48 sq-md bg-white border border-black/[0.08] shadow-xl p-1.5 z-30 animate-apple-popover space-y-0.5">
@@ -671,11 +673,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         >
           {/* Quiet Section Grip Row (Section grip sits cleanly in left margin on sm+) */}
           <div className="relative flex items-center">
-            <button
-              type="button"
-              aria-label="Drag to reorder Metric Cards section"
-              title="Drag to reorder section"
-              onPointerDown={(e) => sectionSortable.startDrag('metrics', e)}
+            <Tooltip content="Drag to reorder section" side="left">
+              <button
+                type="button"
+                aria-label="Drag to reorder Metric Cards section"
+                onPointerDown={(e) => sectionSortable.startDrag('metrics', e)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp') {
                   e.preventDefault();
@@ -695,6 +697,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             >
               <GripVertical className="w-4 h-4" />
             </button>
+            </Tooltip>
             <span className="text-[14px] font-medium text-[#78716C] select-none">
               Library Metrics
             </span>
@@ -721,43 +724,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   : spaceMap.get(widget.spaceId)?.name || 'Space';
 
               return (
-                <div
-                  key={widget.id}
-                  ref={metricSortable.registerItem(widget.id)}
-                  onPointerDown={(e) => {
-                    const target = e.target as HTMLElement;
-                    if (
-                      target.closest('button, a, input, select, textarea, [role="button"], [role="menu"]')
-                    ) {
-                      return;
-                    }
-                    metricSortable.startDrag(widget.id, e, { thresholdPx: 5 });
-                  }}
-                  title="Drag card to reorder"
-                  className={`group/card apple-card sq-lg p-5 flex flex-col select-none cursor-grab active:cursor-grabbing transition-shadow ${spanClass} ${
-                    isDraggingCard
-                      ? 'opacity-80 scale-[0.985] shadow-xl ring-2 ring-[#800020]/30 z-20 relative'
-                      : ''
-                  }`}
-                >
-                  <div className="mb-1">
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        {widgetIcon(widget.kind)}
+                <Tooltip key={widget.id} content="Drag card to reorder" side="top" delay={500}>
+                  <div
+                    ref={metricSortable.registerItem(widget.id)}
+                    onPointerDown={(e) => {
+                      const target = e.target as HTMLElement;
+                      if (
+                        target.closest('button, a, input, select, textarea, [role="button"], [role="menu"]')
+                      ) {
+                        return;
+                      }
+                      metricSortable.startDrag(widget.id, e, { thresholdPx: 5 });
+                    }}
+                    className={`group/card apple-card sq-lg p-5 flex flex-col select-none cursor-grab active:cursor-grabbing transition-shadow ${spanClass} ${
+                      isDraggingCard
+                        ? 'opacity-80 scale-[0.985] shadow-xl ring-2 ring-[#800020]/30 z-20 relative'
+                        : ''
+                    }`}
+                  >
+                    <div className="mb-1">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          {widgetIcon(widget.kind)}
 
-                        <h2 className="text-[16.5px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0 flex-1">
-                          {widget.title}
-                        </h2>
+                          <h2 className="text-[16.5px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0 flex-1">
+                            {widget.title}
+                          </h2>
+                        </div>
+
+                        {renderWidgetOptionsMenu(widget, isDraggingCard)}
                       </div>
 
-                      {renderWidgetOptionsMenu(widget, isDraggingCard)}
+                      <div className="mt-1 text-[14px] text-[#78716C]">{scopeLabel}</div>
                     </div>
 
-                    <div className="mt-1 text-[14px] text-[#78716C]">{scopeLabel}</div>
+                    <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
                   </div>
-
-                  <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
-                </div>
+                </Tooltip>
               );
             })}
           </div>
@@ -792,11 +795,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <div className="relative mb-1">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex items-center min-w-0 flex-1">
-                      <button
-                        type="button"
-                        aria-label={`Reorder ${widget.title} section`}
-                        title="Drag to reorder section"
-                        onPointerDown={(e) => sectionSortable.startDrag('recent', e)}
+                      <Tooltip content="Drag to reorder section" side="left">
+                        <button
+                          type="button"
+                          aria-label={`Reorder ${widget.title} section`}
+                          onPointerDown={(e) => sectionSortable.startDrag('recent', e)}
                         onKeyDown={(e) => {
                           if (e.key === 'ArrowUp') {
                             e.preventDefault();
@@ -816,6 +819,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       >
                         <GripVertical className="w-4 h-4" />
                       </button>
+                      </Tooltip>
 
                       <h2 className="text-[20px] font-bold tracking-tight text-[#1C1917] leading-snug whitespace-normal break-words min-w-0">
                         {widget.title}
@@ -828,32 +832,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         aria-label="Recent scripts grid layout"
                         className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[#F3ECE2] border border-black/[0.05]"
                       >
-                        <button
-                          type="button"
-                          onClick={() => setRecentViewMode(widget.id, 'poster')}
-                          aria-pressed={recentViewMode === 'poster'}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                            recentViewMode === 'poster'
-                              ? 'bg-white text-[#800020] shadow-2xs'
-                              : 'text-[#78716C] hover:text-[#1C1917]'
-                          }`}
-                        >
-                          <Film className="w-3.5 h-3.5" />
-                          <span>Poster</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
-                          aria-pressed={recentViewMode === 'thumbnail'}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                            recentViewMode === 'thumbnail'
-                              ? 'bg-white text-[#800020] shadow-2xs'
-                              : 'text-[#78716C] hover:text-[#1C1917]'
-                          }`}
-                        >
-                          <ImageIcon className="w-3.5 h-3.5" />
-                          <span>Thumbnail</span>
-                        </button>
+                        <Tooltip content="Poster layout (2:3)" side="top">
+                          <button
+                            type="button"
+                            onClick={() => setRecentViewMode(widget.id, 'poster')}
+                            aria-pressed={recentViewMode === 'poster'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                              recentViewMode === 'poster'
+                                ? 'bg-white text-[#800020] shadow-2xs'
+                                : 'text-[#78716C] hover:text-[#1C1917]'
+                            }`}
+                          >
+                            <Film className="w-3.5 h-3.5" />
+                            <span>Poster</span>
+                          </button>
+                        </Tooltip>
+                        <Tooltip content="Thumbnail layout (16:9)" side="top">
+                          <button
+                            type="button"
+                            onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
+                            aria-pressed={recentViewMode === 'thumbnail'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                              recentViewMode === 'thumbnail'
+                                ? 'bg-white text-[#800020] shadow-2xs'
+                                : 'text-[#78716C] hover:text-[#1C1917]'
+                            }`}
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>Thumbnail</span>
+                          </button>
+                        </Tooltip>
                       </div>
 
                       {renderWidgetOptionsMenu(widget, isSectionDragging)}
@@ -884,11 +892,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       >
         <div className="relative flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start">
-            <button
-              type="button"
-              aria-label="Drag to reorder Saved Templates section"
-              title="Drag to reorder section"
-              onPointerDown={(e) => sectionSortable.startDrag('templates', e)}
+            <Tooltip content="Drag to reorder section" side="left">
+              <button
+                type="button"
+                aria-label="Drag to reorder Saved Templates section"
+                onPointerDown={(e) => sectionSortable.startDrag('templates', e)}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowUp') {
                   e.preventDefault();
@@ -908,6 +916,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             >
               <GripVertical className="w-4 h-4" />
             </button>
+            </Tooltip>
 
             <div>
               <div className="flex items-center gap-2.5">
@@ -1016,31 +1025,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <span>Edit</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRenamingTemplate({
-                            id: tpl.id,
-                            name: tpl.name,
-                            keyword: tpl.keyword,
-                          })
-                        }
-                        title="Rename template"
-                        aria-label={`Rename ${tpl.name}`}
-                        className="h-9 px-2.5 sq-sm text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04] text-[14px] font-medium transition-colors"
-                      >
-                        Rename
-                      </button>
+                      <Tooltip content="Rename template" side="top">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRenamingTemplate({
+                              id: tpl.id,
+                              name: tpl.name,
+                              keyword: tpl.keyword,
+                            })
+                          }
+                          aria-label={`Rename ${tpl.name}`}
+                          className="h-9 px-2.5 sq-sm text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04] text-[14px] font-medium transition-colors"
+                        >
+                          Rename
+                        </button>
+                      </Tooltip>
 
-                      <button
-                        type="button"
-                        onClick={() => setDeletingTemplate(tpl)}
-                        title="Delete template"
-                        aria-label={`Delete ${tpl.name}`}
-                        className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <Tooltip content="Delete template" side="top">
+                        <button
+                          type="button"
+                          onClick={() => setDeletingTemplate(tpl)}
+                          aria-label={`Delete ${tpl.name}`}
+                          className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </Tooltip>
                     </div>
                   </div>
                 </div>
@@ -1135,14 +1146,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={openAddWidget}
-            className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs transition-all"
-          >
-            <Plus className="w-4 h-4 text-[#78716C]" />
-            <span>Add Widget</span>
-          </button>
+          <Tooltip content="Pin a metric or recent scripts widget" side="bottom">
+            <button
+              type="button"
+              onClick={openAddWidget}
+              className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs transition-all"
+            >
+              <Plus className="w-4 h-4 text-[#78716C]" />
+              <span>Add Widget</span>
+            </button>
+          </Tooltip>
 
           <button
             type="button"

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+import { Tooltip } from './Tooltip';
 
 interface AppleColorPickerPopoverProps {
   anchor: AnchorRect;
@@ -285,21 +286,22 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
           {curatedSwatches.map((hex) => {
             const active = activeHex === hex;
             return (
-              <button
-                key={hex}
-                type="button"
-                title={hex}
-                onClick={() => {
-                  const next = hexToHsv(hex);
-                  setHsv(next);
-                  setHexDraft(hex);
-                  onChangeColor(hex);
-                }}
-                className={`w-6 h-6 sq-xs border border-black/15 transition-transform ${
-                  active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
-                }`}
-                style={{ backgroundColor: hex }}
-              />
+              <Tooltip key={hex} content={hex} side="top">
+                <button
+                  type="button"
+                  aria-label={`Color ${hex}`}
+                  onClick={() => {
+                    const next = hexToHsv(hex);
+                    setHsv(next);
+                    setHexDraft(hex);
+                    onChangeColor(hex);
+                  }}
+                  className={`w-6 h-6 sq-xs border border-black/15 transition-transform ${
+                    active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              </Tooltip>
             );
           })}
         </div>

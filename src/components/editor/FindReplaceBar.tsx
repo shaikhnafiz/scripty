@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ChevronDown, ChevronUp, Replace, Search, X } from 'lucide-react';
+import { Tooltip } from '../Tooltip';
 
 interface FindReplaceBarProps {
   query: string;
@@ -62,19 +63,20 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <span className={`text-[11.5px] font-semibold uppercase tracking-[0.07em] ${darkMode ? 'text-[#A8A29A]' : 'text-[#8C8278]'}`}>
           Find & Replace
         </span>
-        <button
-          type="button"
-          onClick={onClose}
-          title="Close Find & Replace (Esc)"
-          aria-label="Close Find & Replace"
-          className={`p-1 sq-xs transition-colors shrink-0 ${
-            darkMode
-              ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
-              : 'text-[#8C8278] hover:text-[#241B16] hover:bg-[#F4EEE4]/80'
-          }`}
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <Tooltip content="Close Find & Replace (Esc)" side="bottom">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Find & Replace"
+            className={`p-1 sq-xs transition-colors shrink-0 ${
+              darkMode
+                ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
+                : 'text-[#8C8278] hover:text-[#241B16] hover:bg-[#F4EEE4]/80'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </Tooltip>
       </div>
 
       <hr className={hrClass} />
@@ -117,34 +119,36 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={onPrev}
-            disabled={matchCount === 0}
-            title="Previous match (Shift+Enter)"
-            aria-label="Previous match"
-            className={`h-9 w-9 inline-flex items-center justify-center sq-sm border transition-colors disabled:opacity-35 shrink-0 ${
-              darkMode
-                ? 'bg-white/[0.04] border-white/[0.1] text-[#E6DDD0] hover:bg-white/[0.1]'
-                : 'bg-[#F4EEE4]/80 border-[#E8DFD3] text-[#3A322C] hover:bg-[#EAE0D2]'
-            }`}
-          >
-            <ChevronUp className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={matchCount === 0}
-            title="Next match (Enter)"
-            aria-label="Next match"
-            className={`h-9 w-9 inline-flex items-center justify-center sq-sm border transition-colors disabled:opacity-35 shrink-0 ${
-              darkMode
-                ? 'bg-white/[0.04] border-white/[0.1] text-[#E6DDD0] hover:bg-white/[0.1]'
-                : 'bg-[#F4EEE4]/80 border-[#E8DFD3] text-[#3A322C] hover:bg-[#EAE0D2]'
-            }`}
-          >
-            <ChevronDown className="w-4 h-4" />
-          </button>
+          <Tooltip content="Previous match (Shift+Enter)" side="top" disabled={matchCount === 0}>
+            <button
+              type="button"
+              onClick={onPrev}
+              disabled={matchCount === 0}
+              aria-label="Previous match"
+              className={`h-9 w-9 inline-flex items-center justify-center sq-sm border transition-colors disabled:opacity-35 shrink-0 ${
+                darkMode
+                  ? 'bg-white/[0.04] border-white/[0.1] text-[#E6DDD0] hover:bg-white/[0.1]'
+                  : 'bg-[#F4EEE4]/80 border-[#E8DFD3] text-[#3A322C] hover:bg-[#EAE0D2]'
+              }`}
+            >
+              <ChevronUp className="w-4 h-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Next match (Enter)" side="top" disabled={matchCount === 0}>
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={matchCount === 0}
+              aria-label="Next match"
+              className={`h-9 w-9 inline-flex items-center justify-center sq-sm border transition-colors disabled:opacity-35 shrink-0 ${
+                darkMode
+                  ? 'bg-white/[0.04] border-white/[0.1] text-[#E6DDD0] hover:bg-white/[0.1]'
+                  : 'bg-[#F4EEE4]/80 border-[#E8DFD3] text-[#3A322C] hover:bg-[#EAE0D2]'
+              }`}
+            >
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </Tooltip>
         </div>
       </div>
 

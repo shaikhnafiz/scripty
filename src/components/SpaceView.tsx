@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { storageService } from '../services/storage/StorageService';
+import { Tooltip } from './Tooltip';
 import type {
   CardDisplayMode,
   InfoCellValue,
@@ -307,9 +308,9 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     return (
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {visibleBadges.map((col) => (
-          <span key={col.id} title={col.name}>
-            {renderCellBadge(vals[col.id], col)}
-          </span>
+          <Tooltip key={col.id} content={col.name} side="top">
+            <span>{renderCellBadge(vals[col.id], col)}</span>
+          </Tooltip>
         ))}
       </div>
     );
@@ -442,11 +443,12 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
         {/* Space DP (130x130) + Title Header + Search + Icon-Only View Button & New Script */}
         <div className="mt-5 sm:mt-6 mb-7 flex flex-wrap items-center justify-between gap-4 relative z-20">
           <div className="flex items-center gap-5">
-            <button
-              onClick={() => dpInputRef.current?.click()}
-              title="Change Space DP"
-              className="relative -mt-14 sm:-mt-16 w-[130px] h-[130px] sq-avatar bg-white shadow-[0_12px_32px_rgba(128,0,32,0.14)] border-4 border-[#FFF9F2] ring-1 ring-[#800020]/[0.1] overflow-hidden group shrink-0 flex items-center justify-center"
-            >
+            <Tooltip content="Change Space DP" side="bottom">
+              <button
+                onClick={() => dpInputRef.current?.click()}
+                aria-label="Change Space DP"
+                className="relative -mt-14 sm:-mt-16 w-[130px] h-[130px] sq-avatar bg-white shadow-[0_12px_32px_rgba(128,0,32,0.14)] border-4 border-[#FFF9F2] ring-1 ring-[#800020]/[0.1] overflow-hidden group shrink-0 flex items-center justify-center"
+              >
               {resolvedDpUrl && !dpImgFailed ? (
                 <img
                   src={resolvedDpUrl}
@@ -461,6 +463,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 <Camera className="w-6 h-6" />
               </div>
             </button>
+            </Tooltip>
 
             <div>
               <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
@@ -497,12 +500,12 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
 
             {/* Icon-Only View & Display Options Trigger */}
             <div ref={viewSettingsRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setViewSettingsOpen((v) => !v)}
-                aria-label="View and display options"
-                title="View and display options"
-                className={`inline-flex items-center justify-center w-11 h-11 sq-sm border transition-all ${
+              <Tooltip content="View and display options" side="bottom">
+                <button
+                  type="button"
+                  onClick={() => setViewSettingsOpen((v) => !v)}
+                  aria-label="View and display options"
+                  className={`inline-flex items-center justify-center w-11 h-11 sq-sm border transition-all ${
                   viewSettingsOpen
                     ? 'bg-white border-[#800020]/45 text-[#800020] shadow-sm ring-2 ring-[#D45060]/20'
                     : 'bg-white border-black/[0.09] text-[#1D1D1F] shadow-xs hover:border-[#D45060]/45'
@@ -510,6 +513,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               >
                 <SlidersHorizontal className="w-5 h-5" />
               </button>
+              </Tooltip>
 
               {viewSettingsOpen && (
                 <div className="absolute right-0 top-full mt-2 w-84 apple-popover p-4 z-50 animate-apple-popover space-y-4">
@@ -649,16 +653,17 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               }}
             />
 
-            <button
-              type="button"
-              disabled={importingDocx}
-              onClick={() => docxImportInputRef.current?.click()}
-              title="Import Word document (.docx)"
-              className="inline-flex items-center gap-2 h-11 px-4 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs whitespace-nowrap disabled:opacity-50 transition-all shrink-0"
-            >
-              <Upload className="w-[17px] h-[17px] text-[#78716C] shrink-0" strokeWidth={2} />
-              <span>{importingDocx ? 'Importing...' : 'Import'}</span>
-            </button>
+            <Tooltip content="Import Word document (.docx)" side="bottom">
+              <button
+                type="button"
+                disabled={importingDocx}
+                onClick={() => docxImportInputRef.current?.click()}
+                className="inline-flex items-center gap-2 h-11 px-4 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs whitespace-nowrap disabled:opacity-50 transition-all shrink-0"
+              >
+                <Upload className="w-[17px] h-[17px] text-[#78716C] shrink-0" strokeWidth={2} />
+                <span>{importingDocx ? 'Importing...' : 'Import'}</span>
+              </button>
+            </Tooltip>
 
             <button
               onClick={() => onCreateScript(space.id)}
@@ -734,18 +739,19 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             <span className="text-[14px] text-[#86868B] tabular-nums truncate">
                               {script.date}
                             </span>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRequestArchiveScript(script);
-                              }}
-                              aria-label={`Archive ${script.title || 'Untitled Script'}`}
-                              title="Move to Archive"
-                              className="p-1 -mr-1 sq-xs text-[#A8A29E] opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:text-[#800020] hover:bg-[#D45060]/10 transition-all shrink-0"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <Tooltip content="Move to Archive" side="top">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRequestArchiveScript(script);
+                                }}
+                                aria-label={`Archive ${script.title || 'Untitled Script'}`}
+                                className="p-1 -mr-1 sq-xs text-[#A8A29E] opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:text-[#800020] hover:bg-[#D45060]/10 transition-all shrink-0"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </Tooltip>
                           </div>
 
                           {renderCardBadges(script)}
@@ -839,18 +845,19 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             </span>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRequestArchiveScript(script);
-                            }}
-                            aria-label={`Archive ${script.title || 'Untitled Script'}`}
-                            title="Move to Archive"
-                            className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Move to Archive" side="top">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRequestArchiveScript(script);
+                              }}
+                              aria-label={`Archive ${script.title || 'Untitled Script'}`}
+                              className="p-1.5 -mr-1 -mb-1 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         </div>
                       </div>
                     </div>
@@ -934,18 +941,19 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                             {renderCardBadges(sc)}
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onRequestArchiveScript(sc);
-                            }}
-                            aria-label={`Archive ${sc.title || 'Untitled Script'}`}
-                            title="Move to Archive"
-                            className="p-2 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0 self-end sm:self-center"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Move to Archive" side="top">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRequestArchiveScript(sc);
+                              }}
+                              aria-label={`Archive ${sc.title || 'Untitled Script'}`}
+                              className="p-2 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-all shrink-0 self-end sm:self-center"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         </div>
                       );
                     })}

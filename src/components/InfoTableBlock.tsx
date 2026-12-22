@@ -21,6 +21,7 @@ import type {
 import { createId } from '../utils/metrics';
 import { OPTION_COLOR_PRESETS, resolveOptionColor } from '../utils/optionColors';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+import { Tooltip } from './Tooltip';
 
 interface InfoTableBlockProps {
   data: InfoTableData;
@@ -334,18 +335,19 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
               className="min-w-[180px] max-w-xs px-2.5 py-0.5 sq-xs bg-white border border-[#D45060]/50 text-[15px] font-semibold text-[#1D1D1F] outline-none focus:ring-2 focus:ring-[#D45060]/25"
             />
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setDraftTitle(displayTitle);
-                setEditingTitle(true);
-              }}
-              title="Click to rename table"
-              className="group/title inline-flex items-center gap-1.5 px-2 py-0.5 -mx-2 sq-xs text-[15px] font-semibold text-[#1D1D1F] hover:bg-white/80 transition-colors truncate"
-            >
-              <span className="truncate">{displayTitle}</span>
-              <Pencil className="w-3.5 h-3.5 text-[#86868B] opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
-            </button>
+            <Tooltip content="Click to rename table" side="top">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftTitle(displayTitle);
+                  setEditingTitle(true);
+                }}
+                className="group/title inline-flex items-center gap-1.5 px-2 py-0.5 -mx-2 sq-xs text-[15px] font-semibold text-[#1D1D1F] hover:bg-white/80 transition-colors truncate"
+              >
+                <span className="truncate">{displayTitle}</span>
+                <Pencil className="w-3.5 h-3.5 text-[#86868B] opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0" />
+              </button>
+            </Tooltip>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -357,14 +359,16 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
             <Plus className="w-4 h-4 text-[#800020]" />
             <span>Column</span>
           </button>
-          <button
-            type="button"
-            onClick={onRemoveTable}
-            title="Remove /infotable"
-            className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 transition-colors"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <Tooltip content="Remove table" side="top">
+            <button
+              type="button"
+              onClick={onRemoveTable}
+              aria-label="Remove table"
+              className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </Tooltip>
         </div>
       </div>
 
@@ -419,11 +423,12 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                   </button>
 
                   {/* Drag Resize Handle */}
-                  <div
-                    onMouseDown={(e) => startColumnResize(e, col)}
-                    title="Drag to resize column"
-                    className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-[#D45060]/45 active:bg-[#800020] transition-colors"
-                  />
+                  <Tooltip content="Drag to resize column" side="top">
+                    <div
+                      onMouseDown={(e) => startColumnResize(e, col)}
+                      className="absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-[#D45060]/45 active:bg-[#800020] transition-colors"
+                    />
+                  </Tooltip>
                 </th>
               ))}
             </tr>
@@ -730,37 +735,40 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                         </button>
 
                         {/* Option Color Dot Trigger */}
-                        <button
-                          type="button"
-                          title="Change option color"
-                          onClick={() =>
-                            setColorEditingOption((cur) => (cur === opt ? null : opt))
-                          }
-                          className="p-1.5 sq-xs hover:bg-black/[0.05] shrink-0"
-                        >
-                          <span
-                            className="block w-3.5 h-3.5 sq-xs border border-black/15"
-                            style={{ backgroundColor: preset.dot }}
-                          />
-                        </button>
+                        <Tooltip content="Change option color" side="top">
+                          <button
+                            type="button"
+                            aria-label={`Change color for ${opt}`}
+                            onClick={() =>
+                              setColorEditingOption((cur) => (cur === opt ? null : opt))
+                            }
+                            className="p-1.5 sq-xs hover:bg-black/[0.05] shrink-0"
+                          >
+                            <span
+                              className="block w-3.5 h-3.5 sq-xs border border-black/15"
+                              style={{ backgroundColor: preset.dot }}
+                            />
+                          </button>
+                        </Tooltip>
                       </div>
 
                       {colorEditingOption === opt && (
                         <div className="px-2 py-1.5 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-1">
                           {OPTION_COLOR_PRESETS.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              title={c.label}
-                              onClick={() => {
-                                setOptionColor(activeColForCell.id, opt, c.id);
-                                setColorEditingOption(null);
-                              }}
-                              className={`w-4 h-4 sq-xs transition-transform ${
-                                preset.id === c.id ? 'scale-125 ring-2 ring-black/25' : ''
-                              }`}
-                              style={{ backgroundColor: c.dot }}
-                            />
+                            <Tooltip key={c.id} content={c.label} side="top">
+                              <button
+                                type="button"
+                                aria-label={c.label}
+                                onClick={() => {
+                                  setOptionColor(activeColForCell.id, opt, c.id);
+                                  setColorEditingOption(null);
+                                }}
+                                className={`w-4 h-4 sq-xs transition-transform ${
+                                  preset.id === c.id ? 'scale-125 ring-2 ring-black/25' : ''
+                                }`}
+                                style={{ backgroundColor: c.dot }}
+                              />
+                            </Tooltip>
                           ))}
                         </div>
                       )}

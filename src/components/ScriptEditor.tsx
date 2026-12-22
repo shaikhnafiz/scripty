@@ -111,6 +111,7 @@ import {
 import { ScriptPropertiesInspector } from './editor/ScriptPropertiesInspector';
 import { WriterSpotlightOverlay } from './editor/WriterSpotlightOverlay';
 import { MediaImage } from './MediaImage';
+import { Tooltip } from './Tooltip';
 
 interface ScriptEditorProps {
   document: ScriptDocument;
@@ -1923,23 +1924,25 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            onClick={() => {
-              if (templateEditMode?.hasUnsavedChanges) {
-                setDiscardLeaveConfirmOpen(true);
-              } else {
-                onBack();
-              }
-            }}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 sq-sm text-[14px] font-medium transition-colors shrink-0 ${
-              isNightWriter
-                ? 'bg-white/[0.06] hover:bg-white/[0.1] text-[#E6DDD0]'
-                : 'bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[#1D1D1F]'
-            }`}
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
+          <Tooltip content={templateEditMode ? 'Back to Dashboard' : 'Back to Space'} side="bottom">
+            <button
+              onClick={() => {
+                if (templateEditMode?.hasUnsavedChanges) {
+                  setDiscardLeaveConfirmOpen(true);
+                } else {
+                  onBack();
+                }
+              }}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 sq-sm text-[14px] font-medium transition-colors shrink-0 ${
+                isNightWriter
+                  ? 'bg-white/[0.06] hover:bg-white/[0.1] text-[#E6DDD0]'
+                  : 'bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[#1D1D1F]'
+              }`}
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Back</span>
+            </button>
+          </Tooltip>
 
           {templateEditMode ? (
             <div className="inline-flex items-center gap-2 px-3 py-1.5 sq-sm bg-[#F3E6D5] border border-[#800020]/20 text-[14px] font-semibold text-[#800020] min-w-0">
@@ -1958,27 +1961,30 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               </span>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => onFlushSave?.()}
-              title={
+            <Tooltip
+              content={
                 saveStatus === 'error'
                   ? 'Local JSON save failed — click to retry'
                   : saveStatus === 'saving'
                     ? 'Saving to local storage — click to flush immediately'
                     : 'All changes saved locally'
               }
-              aria-live="polite"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                saveStatus === 'error'
-                  ? 'text-[#800020] bg-[#D45060]/15 hover:bg-[#D45060]/25'
-                  : saveStatus === 'saving'
-                    ? 'text-[#D45060] bg-[#D45060]/10'
-                    : isNightWriter
-                      ? 'text-[#A8A29A]'
-                      : 'text-[#86868B]'
-              }`}
+              side="bottom"
             >
+              <button
+                type="button"
+                onClick={() => onFlushSave?.()}
+                aria-live="polite"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                  saveStatus === 'error'
+                    ? 'text-[#800020] bg-[#D45060]/15 hover:bg-[#D45060]/25'
+                    : saveStatus === 'saving'
+                      ? 'text-[#D45060] bg-[#D45060]/10'
+                      : isNightWriter
+                        ? 'text-[#A8A29A]'
+                        : 'text-[#86868B]'
+                }`}
+              >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   saveStatus === 'error'
@@ -1996,6 +2002,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     : 'Saved'}
               </span>
             </button>
+            </Tooltip>
           )}
         </div>
 
@@ -2013,98 +2020,104 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </span>
           )}
 
-          <button
-            type="button"
-            disabled={!canUndo}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleUndo}
-            title="Undo (Cmd/Ctrl+Z)"
-            aria-label="Undo"
-            className={`p-2 sq-sm disabled:opacity-30 transition-colors ${
-              isNightWriter
-                ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-            }`}
-          >
-            <Undo2 className="w-[18px] h-[18px]" />
-          </button>
+          <Tooltip content="Undo (Cmd/Ctrl+Z)" side="bottom" disabled={!canUndo}>
+            <button
+              type="button"
+              disabled={!canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleUndo}
+              aria-label="Undo"
+              className={`p-2 sq-sm disabled:opacity-30 transition-colors ${
+                isNightWriter
+                  ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+              }`}
+            >
+              <Undo2 className="w-[18px] h-[18px]" />
+            </button>
+          </Tooltip>
 
-          <button
-            type="button"
-            disabled={!canRedo}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleRedo}
-            title="Redo (Cmd/Ctrl+Shift+Z)"
-            aria-label="Redo"
-            className={`p-2 sq-sm disabled:opacity-30 transition-colors ${
-              isNightWriter
-                ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-            }`}
-          >
-            <Redo2 className="w-[18px] h-[18px]" />
-          </button>
+          <Tooltip content="Redo (Cmd/Ctrl+Shift+Z)" side="bottom" disabled={!canRedo}>
+            <button
+              type="button"
+              disabled={!canRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRedo}
+              aria-label="Redo"
+              className={`p-2 sq-sm disabled:opacity-30 transition-colors ${
+                isNightWriter
+                  ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+              }`}
+            >
+              <Redo2 className="w-[18px] h-[18px]" />
+            </button>
+          </Tooltip>
 
           <div ref={rightPanelsRef} className="relative flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                setInspectorOpen(false);
-                setFindOpen((v) => !v);
-              }}
-              title="Find & Replace (Cmd/Ctrl+F)"
-              aria-label="Find and Replace"
-              aria-expanded={findOpen}
-              className={`p-2 sq-sm transition-colors ${
-                findOpen
-                  ? 'bg-[#800020] text-white'
-                  : isNightWriter
-                    ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                    : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-              }`}
-            >
-              <Search className="w-[18px] h-[18px]" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                setFindOpen(false);
-                setInspectorOpen((v) => !v);
-              }}
-              title="Script Properties"
-              aria-label="Toggle Script Properties"
-              aria-expanded={inspectorOpen}
-              className={`p-2 sq-sm transition-colors ${
-                inspectorOpen
-                  ? 'bg-[#800020] text-white'
-                  : isNightWriter
-                    ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                    : 'text-[#1D1D1F] hover:bg-black/[0.06]'
-              }`}
-            >
-              <Info className="w-[18px] h-[18px]" />
-            </button>
-
-            <div ref={menuRef}>
+            <Tooltip content="Find & Replace (Cmd/Ctrl+F)" side="bottom">
               <button
+                type="button"
                 onClick={() => {
-                  setFindOpen(false);
+                  setMenuOpen(false);
                   setInspectorOpen(false);
-                  setMenuOpen((v) => !v);
+                  setFindOpen((v) => !v);
                 }}
-                aria-label="Script actions menu"
-                aria-expanded={menuOpen}
+                aria-label="Find and Replace"
+                aria-expanded={findOpen}
                 className={`p-2 sq-sm transition-colors ${
-                  isNightWriter
-                    ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                    : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                  findOpen
+                    ? 'bg-[#800020] text-white'
+                    : isNightWriter
+                      ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                      : 'text-[#1D1D1F] hover:bg-black/[0.06]'
                 }`}
               >
-                <MoreVertical className="w-5 h-5" />
+                <Search className="w-[18px] h-[18px]" />
               </button>
+            </Tooltip>
+
+            <Tooltip content="Script Properties" side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setFindOpen(false);
+                  setInspectorOpen((v) => !v);
+                }}
+                aria-label="Toggle Script Properties"
+                aria-expanded={inspectorOpen}
+                className={`p-2 sq-sm transition-colors ${
+                  inspectorOpen
+                    ? 'bg-[#800020] text-white'
+                    : isNightWriter
+                      ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                      : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                }`}
+              >
+                <Info className="w-[18px] h-[18px]" />
+              </button>
+            </Tooltip>
+
+            <div ref={menuRef}>
+              <Tooltip content="Script actions & reading menu" side="bottom">
+                <button
+                  onClick={() => {
+                    setFindOpen(false);
+                    setInspectorOpen(false);
+                    setMenuOpen((v) => !v);
+                  }}
+                  aria-label="Script actions menu"
+                  aria-expanded={menuOpen}
+                  className={`p-2 sq-sm transition-colors ${
+                    isNightWriter
+                      ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                      : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                  }`}
+                >
+                  <MoreVertical className="w-5 h-5" />
+                </button>
+              </Tooltip>
 
               {menuOpen && (
                 <div
@@ -2131,55 +2144,55 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             {
                               id: 'off',
                               label: 'Standard',
-                              title: 'Standard Editorial Sheet',
+                              tooltip: 'Standard Editorial Sheet',
                               Icon: Pilcrow,
                               iconSizeClass: 'w-[19px] h-[19px]',
                             },
                             {
                               id: 'day',
                               label: 'Day',
-                              title: 'Day Writer Mode (Soft-Cream Paper)',
+                              tooltip: 'Day Writer Mode (Soft-Cream Paper)',
                               Icon: Sun,
                               iconSizeClass: 'w-[23px] h-[23px]',
                             },
                             {
                               id: 'night',
                               label: 'Night',
-                              title: 'Night Writer Mode (Knob-Lamp Spotlight)',
+                              tooltip: 'Night Writer Mode (Knob-Lamp Spotlight)',
                               Icon: MoonStar,
                               iconSizeClass: 'w-[19px] h-[19px]',
                             },
                           ] as const
-                        ).map(({ id, label, title, Icon, iconSizeClass }) => {
+                        ).map(({ id, label, tooltip, Icon, iconSizeClass }) => {
                           const active = writerMode === id;
                           return (
-                            <button
-                              key={id}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              title={title}
-                              onClick={() =>
-                                onChangeWriterMode(active && id !== 'off' ? 'off' : id)
-                              }
-                              className={`flex flex-col items-center justify-center gap-1 py-2 px-2 sq-sm transition-all ${
-                                active
-                                  ? 'bg-white text-[#241B16] shadow-[0_1px_4px_rgba(36,27,22,0.08)] ring-1 ring-[#E8DFD3]'
-                                  : 'text-[#6B6257] hover:bg-white/60 hover:text-[#241B16]'
-                              }`}
-                            >
-                              <span className="h-[24px] flex items-center justify-center">
-                                <Icon
-                                  className={`${iconSizeClass} shrink-0 ${
-                                    active ? 'text-[#800020]' : 'text-current'
-                                  }`}
-                                  strokeWidth={1.85}
-                                />
-                              </span>
-                              <span className="text-[12.5px] font-medium leading-none">
-                                {label}
-                              </span>
-                            </button>
+                            <Tooltip key={id} content={tooltip} side="top">
+                              <button
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() =>
+                                  onChangeWriterMode(active && id !== 'off' ? 'off' : id)
+                                }
+                                className={`flex flex-col items-center justify-center gap-1 py-2 px-2 sq-sm transition-all ${
+                                  active
+                                    ? 'bg-white text-[#241B16] shadow-[0_1px_4px_rgba(36,27,22,0.08)] ring-1 ring-[#E8DFD3]'
+                                    : 'text-[#6B6257] hover:bg-white/60 hover:text-[#241B16]'
+                                }`}
+                              >
+                                <span className="h-[24px] flex items-center justify-center">
+                                  <Icon
+                                    className={`${iconSizeClass} shrink-0 ${
+                                      active ? 'text-[#800020]' : 'text-current'
+                                    }`}
+                                    strokeWidth={1.85}
+                                  />
+                                </span>
+                                <span className="text-[12.5px] font-medium leading-none">
+                                  {label}
+                                </span>
+                              </button>
+                            </Tooltip>
                           );
                         })}
                       </div>
@@ -2381,21 +2394,26 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   <span className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
                     Paragraph Font Size
                   </span>
-                  <button
-                    type="button"
+                  <Tooltip
+                    content="Reset paragraph font size"
+                    side="top"
                     disabled={!canResetBodyPreset}
-                    onClick={() =>
-                      updateMetadata({
-                        bodyFontSizePreset:
-                          templateBasePreset !== 'default' ? 'default' : undefined,
-                      })
-                    }
-                    title="Reset paragraph font size"
-                    className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[#6B6257] hover:text-[#800020] hover:bg-[#F4EEE4]/70 disabled:opacity-35 disabled:pointer-events-none transition-colors"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset</span>
-                  </button>
+                    <button
+                      type="button"
+                      disabled={!canResetBodyPreset}
+                      onClick={() =>
+                        updateMetadata({
+                          bodyFontSizePreset:
+                            templateBasePreset !== 'default' ? 'default' : undefined,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[#6B6257] hover:text-[#800020] hover:bg-[#F4EEE4]/70 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset</span>
+                    </button>
+                  </Tooltip>
                 </div>
                 <div
                   role="radiogroup"
@@ -2496,14 +2514,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               {tplPresetInfo.label}
                             </span>
                           </button>
-                          <button
-                            onClick={() => onDeleteTemplate(tpl.id)}
-                            title="Delete saved template"
-                            aria-label={`Delete template ${tpl.name}`}
-                            className="p-1.5 sq-xs text-[#8C8278] opacity-65 group-hover/tpl:opacity-100 hover:text-[#800020] transition-all shrink-0"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Delete saved template" side="top">
+                            <button
+                              onClick={() => onDeleteTemplate(tpl.id)}
+                              aria-label={`Delete template ${tpl.name}`}
+                              className="p-1.5 sq-xs text-[#8C8278] opacity-65 group-hover/tpl:opacity-100 hover:text-[#800020] transition-all shrink-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         </div>
                       );
                     })}
@@ -3039,30 +3058,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       </div>
                     )}
                     {/* Top-Right Hover-Only Color Trigger Button (Hidden at rest even on active block; matches left grip) */}
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTurnIntoMenu(null);
-                        setCustomColorPopover(null);
-                        setColorPaletteBlockId((cur) =>
-                          cur === block.id ? null : block.id
-                        );
-                      }}
-                      title="Text & Highlight Colors"
-                      aria-label="Toggle block color palette"
-                      aria-expanded={showFloatingColorBar}
-                      className={`absolute ${
-                        hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
-                      } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                        showFloatingColorBar
-                          ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                          : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
-                      }`}
-                    >
-                      <Palette className="w-[18px] h-[18px]" />
-                    </button>
+                    <Tooltip content="Text & Highlight Colors" side="top">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTurnIntoMenu(null);
+                          setCustomColorPopover(null);
+                          setColorPaletteBlockId((cur) =>
+                            cur === block.id ? null : block.id
+                          );
+                        }}
+                        aria-label="Toggle block color palette"
+                        aria-expanded={showFloatingColorBar}
+                        className={`absolute ${
+                          hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
+                        } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                          showFloatingColorBar
+                            ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                            : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                        }`}
+                      >
+                        <Palette className="w-[18px] h-[18px]" />
+                      </button>
+                    </Tooltip>
 
                     {/* Top-Right Thicker Floating Color Palette Popover (Trigger-Controlled) */}
                     {showFloatingColorBar && (
@@ -3080,44 +3100,46 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           {TEXT_COLORS.map((c) => {
                             const active = (block.textColor || '#1D1D1F').toUpperCase() === c;
                             return (
-                              <button
-                                key={c}
-                                type="button"
-                                title={`Text color ${c}`}
-                                onClick={() => updateBlockColors(block.id, { textColor: c })}
-                                className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                                  active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
-                                }`}
-                                style={{ backgroundColor: c }}
-                              />
+                              <Tooltip key={c} content={`Text color ${c}`} side="top">
+                                <button
+                                  type="button"
+                                  aria-label={`Text color ${c}`}
+                                  onClick={() => updateBlockColors(block.id, { textColor: c })}
+                                  className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                    active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
+                                  }`}
+                                  style={{ backgroundColor: c }}
+                                />
+                              </Tooltip>
                             );
                           })}
-                          <button
-                            type="button"
-                            title="Custom text color"
-                            aria-label="Custom text color"
-                            onClick={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setTurnIntoMenu(null);
-                              setCustomColorPopover((cur) =>
-                                cur?.blockId === block.id && cur.target === 'text'
-                                  ? null
-                                  : {
-                                      blockId: block.id,
-                                      target: 'text',
-                                      anchor: {
-                                        top: rect.top,
-                                        left: rect.left,
-                                        bottom: rect.bottom,
-                                        right: rect.right,
-                                      },
-                                    }
-                              );
-                            }}
-                            className="w-7 h-7 sq-xs flex items-center justify-center text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
-                          >
-                            <Pipette className="w-[18px] h-[18px]" />
-                          </button>
+                          <Tooltip content="Custom text color" side="top">
+                            <button
+                              type="button"
+                              aria-label="Custom text color"
+                              onClick={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setTurnIntoMenu(null);
+                                setCustomColorPopover((cur) =>
+                                  cur?.blockId === block.id && cur.target === 'text'
+                                    ? null
+                                    : {
+                                        blockId: block.id,
+                                        target: 'text',
+                                        anchor: {
+                                          top: rect.top,
+                                          left: rect.left,
+                                          bottom: rect.bottom,
+                                          right: rect.right,
+                                        },
+                                      }
+                                );
+                              }}
+                              className="w-7 h-7 sq-xs flex items-center justify-center text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
+                            >
+                              <Pipette className="w-[18px] h-[18px]" />
+                            </button>
+                          </Tooltip>
                         </div>
 
                         <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
@@ -3130,48 +3152,54 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           {HIGHLIGHT_COLORS.map((c, idx) => {
                             const active = (block.highlightColor || '') === c;
                             return (
-                              <button
+                              <Tooltip
                                 key={idx}
-                                type="button"
-                                title={c ? `Highlight ${c}` : 'Clear highlight'}
-                                onClick={() =>
-                                  updateBlockColors(block.id, { highlightColor: c || undefined })
-                                }
-                                className={`w-6 h-6 rounded-[8px] border border-black/15 flex items-center justify-center text-[15px] leading-none transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                                  active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
-                                }`}
-                                style={{ backgroundColor: c || '#FFFFFF' }}
+                                content={c ? `Highlight ${c}` : 'Clear highlight'}
+                                side="top"
                               >
-                                {!c && <span className="text-[#86868B] -mt-0.5">×</span>}
-                              </button>
+                                <button
+                                  type="button"
+                                  aria-label={c ? `Highlight ${c}` : 'Clear highlight'}
+                                  onClick={() =>
+                                    updateBlockColors(block.id, { highlightColor: c || undefined })
+                                  }
+                                  className={`w-6 h-6 rounded-[8px] border border-black/15 flex items-center justify-center text-[15px] leading-none transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                    active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
+                                  }`}
+                                  style={{ backgroundColor: c || '#FFFFFF' }}
+                                >
+                                  {!c && <span className="text-[#86868B] -mt-0.5">×</span>}
+                                </button>
+                              </Tooltip>
                             );
                           })}
-                          <button
-                            type="button"
-                            title="Custom highlight color"
-                            aria-label="Custom highlight color"
-                            onClick={(e) => {
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setTurnIntoMenu(null);
-                              setCustomColorPopover((cur) =>
-                                cur?.blockId === block.id && cur.target === 'highlight'
-                                  ? null
-                                  : {
-                                      blockId: block.id,
-                                      target: 'highlight',
-                                      anchor: {
-                                        top: rect.top,
-                                        left: rect.left,
-                                        bottom: rect.bottom,
-                                        right: rect.right,
-                                      },
-                                    }
-                              );
-                            }}
-                            className="w-7 h-7 sq-xs flex items-center justify-center text-[#D45060] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
-                          >
-                            <Pipette className="w-[18px] h-[18px]" />
-                          </button>
+                          <Tooltip content="Custom highlight color" side="top">
+                            <button
+                              type="button"
+                              aria-label="Custom highlight color"
+                              onClick={(e) => {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setTurnIntoMenu(null);
+                                setCustomColorPopover((cur) =>
+                                  cur?.blockId === block.id && cur.target === 'highlight'
+                                    ? null
+                                    : {
+                                        blockId: block.id,
+                                        target: 'highlight',
+                                        anchor: {
+                                          top: rect.top,
+                                          left: rect.left,
+                                          bottom: rect.bottom,
+                                          right: rect.right,
+                                        },
+                                      }
+                                );
+                              }}
+                              className="w-7 h-7 sq-xs flex items-center justify-center text-[#D45060] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
+                            >
+                              <Pipette className="w-[18px] h-[18px]" />
+                            </button>
+                          </Tooltip>
                         </div>
 
                         {block.type !== 'divider' &&
@@ -3193,21 +3221,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 ).map(({ id, label, Icon }) => {
                                   const active = (block.textAlign || 'left') === id;
                                   return (
-                                    <button
-                                      key={id}
-                                      type="button"
-                                      title={label}
-                                      aria-label={label}
-                                      aria-pressed={active}
-                                      onClick={() => updateBlockAlign(block.id, id)}
-                                      className={`w-7 h-7 sq-xs flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                                        active
-                                          ? 'bg-[#800020] text-white shadow-xs'
-                                          : 'text-[#5A4D41] hover:text-[#800020] hover:bg-[#F3E6D5]/80'
-                                      }`}
-                                    >
-                                      <Icon className="w-4 h-4" />
-                                    </button>
+                                    <Tooltip key={id} content={label} side="top">
+                                      <button
+                                        type="button"
+                                        aria-label={label}
+                                        aria-pressed={active}
+                                        onClick={() => updateBlockAlign(block.id, id)}
+                                        className={`w-7 h-7 sq-xs flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                          active
+                                            ? 'bg-[#800020] text-white shadow-xs'
+                                            : 'text-[#5A4D41] hover:text-[#800020] hover:bg-[#F3E6D5]/80'
+                                        }`}
+                                      >
+                                        <Icon className="w-4 h-4" />
+                                      </button>
+                                    </Tooltip>
                                   );
                                 })}
                               </div>
@@ -3216,18 +3244,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
                         <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setColorPaletteBlockId(null);
-                            setCustomColorPopover(null);
-                          }}
-                          title="Close color palette"
-                          aria-label="Close color palette"
-                          className="w-7 h-7 sq-xs flex items-center justify-center text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
-                        >
-                          <X className="w-[18px] h-[18px]" />
-                        </button>
+                        <Tooltip content="Close color palette" side="top">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setColorPaletteBlockId(null);
+                              setCustomColorPopover(null);
+                            }}
+                            aria-label="Close color palette"
+                            className="w-7 h-7 sq-xs flex items-center justify-center text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
+                          >
+                            <X className="w-[18px] h-[18px]" />
+                          </button>
+                        </Tooltip>
                       </div>
                     )}
 
@@ -3237,46 +3266,47 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         hasHighlight ? 'top-3.5' : 'top-2'
                       }`}
                     >
-                      <button
-                        type="button"
-                        draggable
-                        onDragStart={(e) => {
-                          setDragBlockId(block.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onDragEnd={() => {
-                          setDragBlockId(null);
-                          setDragOverTarget(null);
-                        }}
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setCustomColorPopover(null);
-                          setTurnIntoMenu((cur) =>
-                            cur?.blockId === block.id
-                              ? null
-                              : {
-                                  blockId: block.id,
-                                  anchor: {
-                                    top: rect.top,
-                                    left: rect.left,
-                                    bottom: rect.bottom,
-                                    right: rect.right,
-                                  },
-                                }
-                          );
-                        }}
-                        title="Turn Into or drag to reorder"
-                        aria-label="Block Turn Into and actions"
-                        className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
-                          turnIntoMenu?.blockId === block.id
-                            ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                            : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
-                        }`}
-                      >
-                        <GripVertical className="w-[18px] h-[18px]" />
-                      </button>
+                      <Tooltip content="Turn Into or drag to reorder" side="left">
+                        <button
+                          type="button"
+                          draggable
+                          onDragStart={(e) => {
+                            setDragBlockId(block.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragEnd={() => {
+                            setDragBlockId(null);
+                            setDragOverTarget(null);
+                          }}
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setCustomColorPopover(null);
+                            setTurnIntoMenu((cur) =>
+                              cur?.blockId === block.id
+                                ? null
+                                : {
+                                    blockId: block.id,
+                                    anchor: {
+                                      top: rect.top,
+                                      left: rect.left,
+                                      bottom: rect.bottom,
+                                      right: rect.right,
+                                    },
+                                  }
+                            );
+                          }}
+                          aria-label="Block Turn Into and actions"
+                          className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
+                            turnIntoMenu?.blockId === block.id
+                              ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                              : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+                          }`}
+                        >
+                          <GripVertical className="w-[18px] h-[18px]" />
+                        </button>
+                      </Tooltip>
                     </div>
 
                   {block.type === 'divider' && (
@@ -3553,34 +3583,36 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             : 'bg-[#F3E6D5]/70'
                       }`}
                     >
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          setCalloutIconMenu((cur) =>
-                            cur?.blockId === block.id
-                              ? null
-                              : {
-                                  blockId: block.id,
-                                  anchor: {
-                                    top: rect.top,
-                                    left: rect.left,
-                                    bottom: rect.bottom,
-                                    right: rect.right,
-                                  },
-                                }
-                          );
-                        }}
-                        title="Customize callout icon / cue"
-                        className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[#800020] flex items-center justify-center text-[16px] font-semibold transition-colors ${
-                          isWriterAny
-                            ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45'
-                            : 'bg-white/90 border-black/[0.08] hover:border-[#D45060]/50'
-                        }`}
-                      >
-                        {block.calloutIcon || '💡'}
-                      </button>
+                      <Tooltip content="Customize callout icon / cue" side="top">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setCalloutIconMenu((cur) =>
+                              cur?.blockId === block.id
+                                ? null
+                                : {
+                                    blockId: block.id,
+                                    anchor: {
+                                      top: rect.top,
+                                      left: rect.left,
+                                      bottom: rect.bottom,
+                                      right: rect.right,
+                                    },
+                                  }
+                            );
+                          }}
+                          aria-label="Customize callout icon or cue"
+                          className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[#800020] flex items-center justify-center text-[16px] font-semibold transition-colors ${
+                            isWriterAny
+                              ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45'
+                              : 'bg-white/90 border-black/[0.08] hover:border-[#D45060]/50'
+                          }`}
+                        >
+                          {block.calloutIcon || '💡'}
+                        </button>
+                      </Tooltip>
                       <div className="flex-1 min-w-0">
                         <RichInlineField
                           ref={registerRichField(block.id)}

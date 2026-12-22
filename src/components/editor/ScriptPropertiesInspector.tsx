@@ -23,6 +23,7 @@ import type {
 } from '../../types/scripty';
 import { useFlipSortable } from '../../utils/dragSort';
 import { createId } from '../../utils/metrics';
+import { Tooltip } from '../Tooltip';
 import {
   CURATED_TAG_COLOR_PRESETS,
   OPTION_COLOR_PRESETS,
@@ -400,19 +401,20 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
         <span className={`text-[11.5px] font-semibold uppercase tracking-[0.07em] ${darkMode ? 'text-[#A8A29A]' : 'text-[#8C8278]'}`}>
           Script Properties
         </span>
-        <button
-          type="button"
-          onClick={onClose}
-          title="Close Script Properties"
-          aria-label="Close Script Properties"
-          className={`p-1 sq-xs transition-colors shrink-0 ${
-            darkMode
-              ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
-              : 'text-[#8C8278] hover:text-[#241B16] hover:bg-[#F4EEE4]/80'
-          }`}
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <Tooltip content="Close Script Properties" side="bottom">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Script Properties"
+            className={`p-1 sq-xs transition-colors shrink-0 ${
+              darkMode
+                ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
+                : 'text-[#8C8278] hover:text-[#241B16] hover:bg-[#F4EEE4]/80'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </Tooltip>
       </div>
 
       <hr className={hrClass} />
@@ -424,40 +426,41 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           {/* Auto-Captured System Dates */}
           <div className={`flex items-center gap-2 px-2 py-1.5 sq-sm transition-colors ${rowHoverClass}`}>
             <div className="w-[40%] shrink-0 flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                title="Change icon"
-                aria-label="Change Created icon"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setOpenCellMenu(null);
-                  setOpenPropMenu(null);
-                  setIconSearch('');
-                  setIconPicker({
-                    kind: 'system',
-                    key: 'created',
-                    currentIcon: systemIcons.created,
-                    anchor: {
-                      top: rect.top,
-                      left: rect.left,
-                      bottom: rect.bottom,
-                      right: rect.right,
-                    },
-                  });
-                }}
-                className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
-                  darkMode
-                    ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
-                    : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
-                }`}
-              >
-                {renderPropertyIcon(
-                  systemIcons.created,
-                  undefined,
-                  'created',
-                  `w-4 h-4 ${iconColorClass}`
-                )}
-              </button>
+              <Tooltip content="Change icon" side="top">
+                <button
+                  type="button"
+                  aria-label="Change Created icon"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenCellMenu(null);
+                    setOpenPropMenu(null);
+                    setIconSearch('');
+                    setIconPicker({
+                      kind: 'system',
+                      key: 'created',
+                      currentIcon: systemIcons.created,
+                      anchor: {
+                        top: rect.top,
+                        left: rect.left,
+                        bottom: rect.bottom,
+                        right: rect.right,
+                      },
+                    });
+                  }}
+                  className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
+                    darkMode
+                      ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
+                      : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
+                  }`}
+                >
+                  {renderPropertyIcon(
+                    systemIcons.created,
+                    undefined,
+                    'created',
+                    `w-4 h-4 ${iconColorClass}`
+                  )}
+                </button>
+              </Tooltip>
               <span className={`text-[14px] font-medium truncate ${labelTextClass}`}>
                 Created
               </span>
@@ -469,20 +472,20 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
 
           <div className={`flex items-center gap-2 px-2 py-1.5 sq-sm transition-colors ${rowHoverClass}`}>
             <div className="w-[40%] shrink-0 flex items-center gap-2 min-w-0">
-              <button
-                type="button"
-                title="Change icon"
-                aria-label="Change Updated icon"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setOpenCellMenu(null);
-                  setOpenPropMenu(null);
-                  setIconSearch('');
-                  setIconPicker({
-                    kind: 'system',
-                    key: 'updated',
-                    currentIcon: systemIcons.updated,
-                    anchor: {
+              <Tooltip content="Change icon" side="top">
+                <button
+                  type="button"
+                  aria-label="Change Updated icon"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setOpenCellMenu(null);
+                    setOpenPropMenu(null);
+                    setIconSearch('');
+                    setIconPicker({
+                      kind: 'system',
+                      key: 'updated',
+                      currentIcon: systemIcons.updated,
+                      anchor: {
                       top: rect.top,
                       left: rect.left,
                       bottom: rect.bottom,
@@ -503,6 +506,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   `w-4 h-4 ${iconColorClass}`
                 )}
               </button>
+              </Tooltip>
               <span className={`text-[14px] font-medium truncate ${labelTextClass}`}>
                 Updated
               </span>
@@ -550,46 +554,48 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 >
                   {/* Left Key Column (~40% width) */}
                   <div className="w-[40%] shrink-0 flex items-center gap-2 min-w-0">
-                    <button
-                      type="button"
-                      title="Change icon"
-                      aria-label={`Change icon for ${col.name}`}
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setOpenCellMenu(null);
-                        setOpenPropMenu(null);
-                        setIconSearch('');
-                        setIconPicker({
-                          kind: 'column',
-                          colId: col.id,
-                          currentIcon: col.iconName,
-                          anchor: {
-                            top: rect.top,
-                            left: rect.left,
-                            bottom: rect.bottom,
-                            right: rect.right,
-                          },
-                        });
-                      }}
-                      className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
-                        darkMode
-                          ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
-                          : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
-                      }`}
-                    >
-                      {renderPropertyIcon(
-                        col.iconName,
-                        col.type,
-                        undefined,
-                        `w-4 h-4 ${iconColorClass}`
-                      )}
-                    </button>
-                    <span
-                      title={col.name}
-                      className={`text-[14px] font-medium truncate ${labelTextClass}`}
-                    >
-                      {col.name}
-                    </span>
+                    <Tooltip content="Change icon" side="top">
+                      <button
+                        type="button"
+                        aria-label={`Change icon for ${col.name}`}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setOpenCellMenu(null);
+                          setOpenPropMenu(null);
+                          setIconSearch('');
+                          setIconPicker({
+                            kind: 'column',
+                            colId: col.id,
+                            currentIcon: col.iconName,
+                            anchor: {
+                              top: rect.top,
+                              left: rect.left,
+                              bottom: rect.bottom,
+                              right: rect.right,
+                            },
+                          });
+                        }}
+                        className={`w-6 h-6 sq-xs flex items-center justify-center shrink-0 transition-all ${
+                          darkMode
+                            ? 'hover:bg-white/[0.08] hover:ring-1 hover:ring-[#D45060]/40'
+                            : 'hover:bg-[#F3E6D5]/80 hover:ring-1 hover:ring-[#800020]/25'
+                        }`}
+                      >
+                        {renderPropertyIcon(
+                          col.iconName,
+                          col.type,
+                          undefined,
+                          `w-4 h-4 ${iconColorClass}`
+                        )}
+                      </button>
+                    </Tooltip>
+                    <Tooltip content={col.name} side="top">
+                      <span
+                        className={`text-[14px] font-medium truncate ${labelTextClass}`}
+                      >
+                        {col.name}
+                      </span>
+                    </Tooltip>
                   </div>
 
                   {/* Right Value Column (~60% width) + Hover Actions (...) */}
@@ -748,42 +754,43 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     </div>
 
                     {/* Hover / Focus Revealed Row Options (...) */}
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setOpenCellMenu(null);
-                        setIconPicker(null);
-                        setColorEditingOption(null);
-                        setOpenPropMenu((cur) =>
-                          cur?.colId === col.id
-                            ? null
-                            : {
-                                colId: col.id,
-                                anchor: {
-                                  top: rect.top,
-                                  left: rect.left,
-                                  bottom: rect.bottom,
-                                  right: rect.right,
-                                },
-                              }
-                        );
-                      }}
-                      title="Property options"
-                      aria-label={`Edit ${col.name}`}
-                      className={`p-1 sq-xs shrink-0 transition-all ${
-                        isRowMenuOpen
-                          ? 'opacity-100 pointer-events-auto bg-[#F3E6D5]/80 text-[#800020]'
-                          : `opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto ${
-                              darkMode
-                                ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
-                                : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
-                            }`
-                      }`}
-                    >
-                      <MoreHorizontal className="w-4 h-4" />
-                    </button>
+                    <Tooltip content="Property options" side="left">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setOpenCellMenu(null);
+                          setIconPicker(null);
+                          setColorEditingOption(null);
+                          setOpenPropMenu((cur) =>
+                            cur?.colId === col.id
+                              ? null
+                              : {
+                                  colId: col.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                }
+                          );
+                        }}
+                        aria-label={`Edit ${col.name}`}
+                        className={`p-1 sq-xs shrink-0 transition-all ${
+                          isRowMenuOpen
+                            ? 'opacity-100 pointer-events-auto bg-[#F3E6D5]/80 text-[#800020]'
+                            : `opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto ${
+                                darkMode
+                                  ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
+                                  : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
+                              }`
+                        }`}
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </button>
+                    </Tooltip>
                   </div>
                 </div>
               );
@@ -838,21 +845,21 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                title="Change icon"
-                aria-label="Pick icon for new property"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setIconSearch('');
-                  setIconPicker({
-                    kind: 'new',
-                    currentIcon: newPropIcon,
-                    anchor: {
-                      top: rect.top,
-                      left: rect.left,
-                      bottom: rect.bottom,
-                      right: rect.right,
+              <Tooltip content="Change icon" side="top">
+                <button
+                  type="button"
+                  aria-label="Pick icon for new property"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setIconSearch('');
+                    setIconPicker({
+                      kind: 'new',
+                      currentIcon: newPropIcon,
+                      anchor: {
+                        top: rect.top,
+                        left: rect.left,
+                        bottom: rect.bottom,
+                        right: rect.right,
                     },
                   });
                 }}
@@ -864,6 +871,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
               >
                 {renderPropertyIcon(newPropIcon, newPropType, undefined, 'w-4 h-4')}
               </button>
+              </Tooltip>
               <input
                 autoFocus
                 value={newPropName}
@@ -968,20 +976,20 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   {filteredIcons.map(({ name, label, Icon }) => {
                     const active = iconPicker.currentIcon === name;
                     return (
-                      <button
-                        key={name}
-                        type="button"
-                        title={label}
-                        aria-label={label}
-                        onClick={() => applyPickedIcon(name)}
-                        className={`h-9 sq-xs flex items-center justify-center transition-colors ${
-                          active
-                            ? 'bg-[#800020] text-white'
-                            : 'text-[#3A3A3C] hover:bg-[#F3E6D5]/80 hover:text-[#800020]'
-                        }`}
-                      >
-                        <Icon className="w-[18px] h-[18px]" />
-                      </button>
+                      <Tooltip key={name} content={label} side="top">
+                        <button
+                          type="button"
+                          aria-label={label}
+                          onClick={() => applyPickedIcon(name)}
+                          className={`h-9 sq-xs flex items-center justify-center transition-colors ${
+                            active
+                              ? 'bg-[#800020] text-white'
+                              : 'text-[#3A3A3C] hover:bg-[#F3E6D5]/80 hover:text-[#800020]'
+                          }`}
+                        >
+                          <Icon className="w-[18px] h-[18px]" />
+                        </button>
+                      </Tooltip>
                     );
                   })}
                 </div>
@@ -1171,15 +1179,16 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                       ) : (
                         <div className="group/opt flex items-center gap-1">
                           {/* Left Drag-Grip Handle (Replaces Colored Square Dot) */}
-                          <button
-                            type="button"
-                            aria-label={`Reorder ${opt}`}
-                            title="Drag to reorder"
-                            onPointerDown={(e) => optionSortable.startDrag(opt, e)}
-                            className="p-1 sq-xs text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04] cursor-grab active:cursor-grabbing shrink-0 transition-colors"
-                          >
-                            <GripVertical className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Drag to reorder" side="left">
+                            <button
+                              type="button"
+                              aria-label={`Reorder ${opt}`}
+                              onPointerDown={(e) => optionSortable.startDrag(opt, e)}
+                              className="p-1 sq-xs text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04] cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
 
                           {/* Clean Pill Row */}
                           <button
@@ -1209,23 +1218,24 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                           </button>
 
                           {/* Right ⋮ Action Trigger (Replaces Colored Square) */}
-                          <button
-                            type="button"
-                            aria-label={`Options for ${opt}`}
-                            title="Rename or recolor"
-                            onClick={() => {
-                              setColorEditingOption(null);
-                              setRenamingOption(null);
-                              setOpenOptionMenu((cur) => (cur === opt ? null : opt));
-                            }}
-                            className={`p-1.5 sq-xs shrink-0 transition-colors ${
-                              isOptMenuOpen || isRecoloringThis
-                                ? 'bg-[#F3E6D5] text-[#800020]'
-                                : 'text-[#86868B] hover:text-[#1C1917] hover:bg-black/[0.05]'
-                            }`}
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
+                          <Tooltip content="Rename or recolor" side="top">
+                            <button
+                              type="button"
+                              aria-label={`Options for ${opt}`}
+                              onClick={() => {
+                                setColorEditingOption(null);
+                                setRenamingOption(null);
+                                setOpenOptionMenu((cur) => (cur === opt ? null : opt));
+                              }}
+                              className={`p-1.5 sq-xs shrink-0 transition-colors ${
+                                isOptMenuOpen || isRecoloringThis
+                                  ? 'bg-[#F3E6D5] text-[#800020]'
+                                  : 'text-[#86868B] hover:text-[#1C1917] hover:bg-black/[0.05]'
+                              }`}
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                          </Tooltip>
                         </div>
                       )}
 
@@ -1264,27 +1274,28 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                         <div className="ml-6 px-2.5 py-2 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             {CURATED_TAG_COLOR_PRESETS.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                title={c.label}
-                                onClick={() => {
-                                  setOptionColor(activeColForCell.id, opt, c.id);
-                                  setColorEditingOption(null);
-                                }}
-                                className={`w-5 h-5 sq-xs transition-transform border border-black/10 ${
-                                  preset.id === c.id ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
-                                }`}
-                                style={{ backgroundColor: c.dot }}
-                              />
+                              <Tooltip key={c.id} content={c.label} side="top">
+                                <button
+                                  type="button"
+                                  aria-label={c.label}
+                                  onClick={() => {
+                                    setOptionColor(activeColForCell.id, opt, c.id);
+                                    setColorEditingOption(null);
+                                  }}
+                                  className={`w-5 h-5 sq-xs transition-transform border border-black/10 ${
+                                    preset.id === c.id ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                                  }`}
+                                  style={{ backgroundColor: c.dot }}
+                                />
+                              </Tooltip>
                             ))}
                           </div>
 
-                          <button
-                            type="button"
-                            title="Custom color picker"
-                            aria-label="Open custom color picker"
-                            onClick={(e) => {
+                          <Tooltip content="Custom color picker" side="top">
+                            <button
+                              type="button"
+                              aria-label="Open custom color picker"
+                              onClick={(e) => {
                               const rect = e.currentTarget.getBoundingClientRect();
                               setCustomColorModal({
                                 colId: activeColForCell.id,
@@ -1302,6 +1313,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                           >
                             <Pipette className="w-3.5 h-3.5" />
                           </button>
+                          </Tooltip>
                         </div>
                       )}
                     </div>
