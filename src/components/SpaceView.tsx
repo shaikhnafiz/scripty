@@ -680,13 +680,13 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         onClick={() => onOpenScript(script.id)}
                         className="apple-card sq-lg overflow-hidden flex flex-col h-full cursor-pointer group min-w-0"
                       >
-                        {/* Large Top 9:16 Poster */}
-                        <div className="w-full aspect-[9/16] shrink-0 overflow-hidden bg-black/[0.03] border-b border-black/[0.06] flex items-center justify-center">
+                        {/* Large Top 2:3 Movie Poster */}
+                        <div className="w-full aspect-[2/3] shrink-0 overflow-hidden bg-black/[0.03] border-b border-black/[0.06] flex items-center justify-center">
                           <MediaImage
                             mediaId={posterSlotId}
                             alt={script.title || 'Poster'}
                             variant="poster"
-                            fit="contain"
+                            fit="cover"
                             fadedPlaceholder={!posterSlotId}
                             className="w-full h-full"
                           />

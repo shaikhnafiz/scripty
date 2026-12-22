@@ -81,7 +81,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
           }
         }}
         className={`${
-          fit === 'contain' ? 'object-contain' : 'object-cover'
+          fit === 'contain' ? 'object-contain' : 'object-cover object-center'
         } ${className}`}
       />
     );
