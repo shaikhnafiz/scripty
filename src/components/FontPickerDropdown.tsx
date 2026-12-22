@@ -1,6 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Cloud, HardDrive, Loader2, Monitor, Search, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  Cloud,
+  HardDrive,
+  Loader2,
+  Monitor,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import {
   formatFontSubsetsHint,
   type GoogleFontCatalogEntry,
@@ -14,13 +25,20 @@ type SourceFilter = 'all' | 'loaded' | 'system' | 'google';
 interface FontPickerDropdownProps {
   ariaLabel: string;
   target: 'primary' | 'secondary';
-  value: string;
+  /** Active font family name, or empty/undefined/null when inheriting app UI font. */
+  value?: string | null;
   customFonts: CustomFont[];
   systemFonts: string[];
   googleFonts: GoogleFontCatalogEntry[];
   loadingGoogleFamily?: string | null;
+  allowInherit?: boolean;
+  inheritLabel?: string;
+  inheritFontFamily?: string;
+  missingFont?: boolean;
+  compact?: boolean;
   onSelectFont: (family: string) => void;
   onSelectGoogleFont: (entry: GoogleFontCatalogEntry) => Promise<void>;
+  onSelectInherit?: () => void;
 }
 
 const FEATURED_PRIMARY_GOOGLE = new Set([
@@ -46,8 +64,14 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
   systemFonts,
   googleFonts,
   loadingGoogleFamily,
+  allowInherit = false,
+  inheritLabel = 'Use App Default',
+  inheritFontFamily,
+  missingFont = false,
+  compact = false,
   onSelectFont,
   onSelectGoogleFont,
+  onSelectInherit,
 }) => {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -58,14 +82,20 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const cleanValue = value?.trim() || '';
+  const isInherited = allowInherit && !cleanValue;
+  const effectivePreviewFont = cleanValue || inheritFontFamily || 'Inter';
+
   const updatePosition = useCallback(() => {
     const el = triggerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const width = Math.max(rect.width, 320);
-    const computed = computeApplePopoverPosition(rect, width, 380, { align: 'left' });
+    const width = Math.max(rect.width, compact ? 304 : 320);
+    const computed = computeApplePopoverPosition(rect, width, 380, {
+      align: compact ? 'right' : 'left',
+    });
     setLayout({ ...computed, minWidth: width });
-  }, []);
+  }, [compact]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -95,6 +125,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
       }
@@ -103,12 +134,12 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
     window.addEventListener('resize', onResizeOrScroll);
     window.addEventListener('scroll', onResizeOrScroll, true);
     document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener('keydown', handleEscape, true);
     return () => {
       window.removeEventListener('resize', onResizeOrScroll);
       window.removeEventListener('scroll', onResizeOrScroll, true);
       document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener('keydown', handleEscape, true);
     };
   }, [open, updatePosition]);
 
@@ -127,7 +158,6 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
 
   const normalizedQuery = useMemo(() => {
     const raw = search.trim().toLowerCase();
-    // Map everyday search terms like "bangla" -> "bengali"
     if (raw === 'bangla') return 'bengali';
     return raw;
   }, [search]);
@@ -171,7 +201,6 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
     const available = googleFonts.filter((g) => !cachedFamilyMap.has(g.family.toLowerCase()));
 
     if (!normalizedQuery) {
-      // Browse view: highlight target-relevant fonts first + top 60 entries for instant 60fps rendering
       const prioritized: GoogleFontCatalogEntry[] = [];
       const others: GoogleFontCatalogEntry[] = [];
       for (const g of available) {
@@ -205,14 +234,26 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
 
   const currentSourceBadge = useMemo(() => {
     if (loadingGoogleFamily) return 'Loading...';
-    const customMatch = cachedFamilyMap.get(value.toLowerCase());
+    if (isInherited) return 'App Default';
+    if (missingFont) return 'Missing · Fallback';
+    const customMatch = cachedFamilyMap.get(cleanValue.toLowerCase());
     if (customMatch) {
       return customMatch.source === 'google' ? 'Cached' : `Local .${customMatch.format}`;
     }
-    if (systemFontSet.has(value.toLowerCase())) return 'System';
-    if (googleFonts.some((g) => g.family.toLowerCase() === value.toLowerCase())) return 'Google';
+    if (systemFontSet.has(cleanValue.toLowerCase())) return 'System';
+    if (googleFonts.some((g) => g.family.toLowerCase() === cleanValue.toLowerCase())) {
+      return 'Google';
+    }
     return undefined;
-  }, [cachedFamilyMap, googleFonts, loadingGoogleFamily, systemFontSet, value]);
+  }, [
+    cachedFamilyMap,
+    cleanValue,
+    googleFonts,
+    isInherited,
+    loadingGoogleFamily,
+    missingFont,
+    systemFontSet,
+  ]);
 
   const handleOpenToggle = () => {
     if (open) {
@@ -235,29 +276,53 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={handleOpenToggle}
-        className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 sq-sm bg-white border transition-all text-left outline-none ${
+        className={`w-full flex items-center justify-between gap-2 ${
+          compact ? 'px-3 py-2' : 'px-3.5 py-2.5'
+        } sq-sm bg-white border transition-all text-left outline-none ${
           open
             ? 'border-[#D45060]/60 ring-2 ring-[#D45060]/20'
-            : 'border-black/[0.09] hover:border-[#D45060]/45'
+            : missingFont
+              ? 'border-[#D45060]/40 hover:border-[#800020]/50'
+              : 'border-black/[0.09] hover:border-[#D45060]/45'
         }`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1">
           {loadingGoogleFamily ? (
             <Loader2 className="w-4 h-4 text-[#800020] animate-spin shrink-0" />
+          ) : missingFont && !isInherited ? (
+            <AlertTriangle className="w-3.5 h-3.5 text-[#D45060] shrink-0" />
           ) : null}
           <span
-            className="truncate text-[15px] font-medium text-[#1D1D1F]"
+            className={`truncate ${compact ? 'text-[14px]' : 'text-[15px]'} font-medium text-[#1D1D1F]`}
             style={{
-              fontFamily: value.includes(' ') ? `"${value}", sans-serif` : `${value}, sans-serif`,
+              fontFamily: isInherited
+                ? 'var(--scripty-font-stack)'
+                : effectivePreviewFont.includes(' ')
+                  ? `"${effectivePreviewFont}", sans-serif`
+                  : `${effectivePreviewFont}, sans-serif`,
             }}
           >
-            {loadingGoogleFamily ? `Loading ${loadingGoogleFamily}...` : value}
+            {loadingGoogleFamily
+              ? `Loading ${loadingGoogleFamily}...`
+              : isInherited
+                ? inheritFontFamily
+                  ? `${inheritLabel} (${inheritFontFamily})`
+                  : inheritLabel
+                : cleanValue}
           </span>
         </span>
 
-        <span className="flex items-center gap-2 shrink-0">
+        <span className="flex items-center gap-1.5 shrink-0">
           {currentSourceBadge && (
-            <span className="px-2 py-0.5 sq-xs bg-[#F3E6D5]/80 text-[#800020] text-[13px] font-medium">
+            <span
+              className={`px-2 py-0.5 sq-xs text-[12.5px] font-medium ${
+                missingFont && !isInherited
+                  ? 'bg-[#D45060]/12 text-[#800020]'
+                  : isInherited
+                    ? 'bg-[#EFE7DB]/80 text-[#5A4D41]'
+                    : 'bg-[#F3E6D5]/80 text-[#800020]'
+              }`}
+            >
               {currentSourceBadge}
             </span>
           )}
@@ -284,6 +349,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
               width: layout.minWidth,
               maxHeight: Math.min(410, layout.maxHeight),
               zIndex: 9999,
+              fontFamily: 'var(--scripty-font-stack)',
               transformOrigin: layout.placement === 'bottom' ? 'top center' : 'bottom center',
             }}
             className="apple-popover flex flex-col overflow-hidden animate-apple-popover"
@@ -347,6 +413,39 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
 
             {/* Scrollable Grouped Results */}
             <div className="flex-1 overflow-y-auto p-1.5 space-y-2.5">
+              {/* Optional Inherit App Default Row */}
+              {allowInherit && onSelectInherit && !normalizedQuery && (
+                <div className="pb-1 border-b border-black/[0.06]">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={isInherited}
+                    onClick={() => {
+                      onSelectInherit();
+                      setOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
+                      isInherited
+                        ? 'bg-[#F3E6D5]/70 text-[#800020]'
+                        : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0 text-[#800020]" />
+                      <span className="text-[14px] font-medium truncate">{inheritLabel}</span>
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      {inheritFontFamily && (
+                        <span className="text-[12.5px] text-[#86868B] truncate max-w-[110px]">
+                          {inheritFontFamily}
+                        </span>
+                      )}
+                      {isInherited && <Check className="w-4 h-4 text-[#800020]" />}
+                    </span>
+                  </button>
+                </div>
+              )}
+
               {!hasAnyMatches && (
                 <div className="py-8 px-4 text-center text-[14px] text-[#86868B]">
                   No fonts match "{search}"
@@ -361,7 +460,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                     <span>Loaded / Custom Fonts</span>
                   </div>
                   {filteredLoaded.map((f) => {
-                    const selected = f.family.toLowerCase() === value.toLowerCase();
+                    const selected = !isInherited && f.family.toLowerCase() === cleanValue.toLowerCase();
                     return (
                       <button
                         key={f.id}
@@ -408,7 +507,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                     <span>System Fonts</span>
                   </div>
                   {filteredSystem.map((family) => {
-                    const selected = family.toLowerCase() === value.toLowerCase();
+                    const selected = !isInherited && family.toLowerCase() === cleanValue.toLowerCase();
                     return (
                       <button
                         key={family}
@@ -460,7 +559,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                     )}
                   </div>
                   {visibleGoogle.map((entry) => {
-                    const selected = entry.family.toLowerCase() === value.toLowerCase();
+                    const selected = !isInherited && entry.family.toLowerCase() === cleanValue.toLowerCase();
                     const isLoading =
                       loadingGoogleFamily?.toLowerCase() === entry.family.toLowerCase();
                     return (

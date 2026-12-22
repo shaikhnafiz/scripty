@@ -56,7 +56,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           onClose();
         }
       }}
-      className={`font-sans w-full space-y-4 ${darkMode ? 'text-[#F5EFE6]' : 'text-[#241B16]'}`}
+      className={`app-ui-font w-full space-y-4 ${darkMode ? 'text-[#F5EFE6]' : 'text-[#241B16]'}`}
     >
       {/* Unified Header Matching 3-Dot Drawer */}
       <div className="flex items-center justify-between gap-2 px-1">

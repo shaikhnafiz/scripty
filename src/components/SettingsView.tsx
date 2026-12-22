@@ -177,7 +177,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div>
           <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
           <p className="text-[15px] text-[#6E6E73] mt-0.5">
-            Manage workspace folders, automatic backups, fonts, and archive rules.
+            Manage workspace folders, automatic backups, app interface fonts, and archive rules.
           </p>
         </div>
         <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5] border border-[#800020]/[0.1] shadow-2xs text-[14px] font-semibold text-[#800020] tabular-nums">
@@ -279,11 +279,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <Type className="w-6 h-6 text-[#D45060] shrink-0" />
           <div>
             <h2 className="text-[19px] font-semibold text-[#1D1D1F]">
-              Primary & Secondary Fonts
+              App UI Fonts (Primary & Secondary)
             </h2>
             <p className="text-[14px] text-[#6E6E73]">
-              Choose your main writing font and a secondary font for alternate scripts. Selected
-              Google Fonts are saved locally for offline use.
+              Applies to Scripty&apos;s interface chrome (sidebar, dashboard, menus, and toolbars).
+              Individual scripts and templates keep their own writing fonts.
             </p>
           </div>
         </div>
@@ -468,15 +468,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           style={{ fontFamily: previewStack }}
         >
           <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
-            Live Preview
+            Live App UI Font Preview
           </div>
           <div className="text-[18px] font-semibold text-[#1D1D1F]">
             Shutter Island (2010) — রহস্যময় টাইম লুপ এবং সম্পূর্ণ গল্প ব্যাখ্যা
           </div>
           <div className="text-[15px] text-[#3A3A3C]">
-            Primary text uses <strong>{settings.englishFont}</strong>, while secondary script text
-            appears in <strong>{settings.banglaFont}</strong> (এবং বাংলা লেখা স্বয়ংক্রিয়ভাবে এই
-            ফন্টে দেখাবে).
+            Primary interface text uses <strong>{settings.englishFont}</strong>, while secondary
+            script text appears in <strong>{settings.banglaFont}</strong> (এবং বাংলা লেখা
+            স্বয়ংক্রিয়ভাবে এই ফন্টে দেখাবে).
           </div>
         </div>
       </section>

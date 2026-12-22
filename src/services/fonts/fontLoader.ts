@@ -1,4 +1,4 @@
-import type { CustomFont, CustomFontFacePart } from '../../types/scripty';
+import type { CustomFont, CustomFontFacePart, ScriptTypography } from '../../types/scripty';
 import { createId } from '../../utils/metrics';
 import { storageService } from '../storage/StorageService';
 import type { GoogleFontCatalogEntry } from './googleFontsCatalog';
@@ -428,4 +428,138 @@ export function buildDualFontStack(primaryFont: string, secondaryFont: string): 
 export function applyDualFontCSS(primaryFont: string, secondaryFont: string): void {
   const stack = buildDualFontStack(primaryFont, secondaryFont);
   document.documentElement.style.setProperty('--scripty-font-stack', stack);
+}
+
+const GENERIC_CSS_FONTS = new Set([
+  'sans-serif',
+  'serif',
+  'monospace',
+  'system-ui',
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-monospace',
+  'inter',
+  'noto sans bengali',
+]);
+
+export function isFontAvailableLocally(
+  family: string | null | undefined,
+  systemFonts: string[] = [],
+  customFonts: CustomFont[] = []
+): boolean {
+  const clean = family?.trim();
+  if (!clean) return false;
+  const targetLower = clean.toLowerCase();
+
+  if (customFonts.some((f) => f.family.toLowerCase() === targetLower)) {
+    return true;
+  }
+
+  if (systemFonts.some((f) => f.toLowerCase() === targetLower)) {
+    return true;
+  }
+
+  if (typeof document !== 'undefined' && document.fonts) {
+    for (const face of Array.from(document.fonts)) {
+      const normalized = face.family.replace(/^['"]|['"]$/g, '').trim().toLowerCase();
+      if (normalized === targetLower && face.status !== 'error') {
+        return true;
+      }
+    }
+  }
+
+  return GENERIC_CSS_FONTS.has(targetLower);
+}
+
+export interface ResolvedScriptFonts {
+  primaryFont: string;
+  secondaryFont: string;
+  fontStack: string;
+  primarySource: 'script' | 'app' | 'fallback';
+  secondarySource: 'script' | 'app' | 'fallback';
+  primaryMissing: boolean;
+  secondaryMissing: boolean;
+}
+
+const SAFE_PRIMARY_FALLBACK = 'Inter';
+const SAFE_SECONDARY_FALLBACK = 'Noto Sans Bengali';
+
+/**
+ * Deterministic 3-tier font resolution for a script or template:
+ * 1. Script's primary/secondary font (when present & available locally)
+ * 2. Settings UI primary/secondary font
+ * 3. Safe system/editorial fallback ("Inter" / "Noto Sans Bengali" + sans-serif)
+ */
+export function resolveEffectiveScriptFonts(opts: {
+  scriptTypography?: ScriptTypography;
+  appPrimaryFont: string;
+  appSecondaryFont: string;
+  systemFonts?: string[];
+  customFonts?: CustomFont[];
+  systemFontsReady?: boolean;
+}): ResolvedScriptFonts {
+  const {
+    scriptTypography,
+    appPrimaryFont,
+    appSecondaryFont,
+    systemFonts = [],
+    customFonts = [],
+    systemFontsReady = false,
+  } = opts;
+
+  const checkUsable = (family: string | null | undefined): boolean => {
+    const clean = family?.trim();
+    if (!clean) return false;
+    // Before OS enumeration settles, allow non-empty fonts optimistically so UI doesn't flash.
+    if (!systemFontsReady) return true;
+    return isFontAvailableLocally(clean, systemFonts, customFonts);
+  };
+
+  let primaryFont = SAFE_PRIMARY_FALLBACK;
+  let primarySource: 'script' | 'app' | 'fallback' = 'fallback';
+  let primaryMissing = false;
+
+  const scriptPrimary = scriptTypography?.primaryFont?.trim();
+  if (scriptPrimary) {
+    if (checkUsable(scriptPrimary)) {
+      primaryFont = scriptPrimary;
+      primarySource = 'script';
+    } else {
+      primaryMissing = true;
+    }
+  }
+
+  if (primarySource === 'fallback' && checkUsable(appPrimaryFont)) {
+    primaryFont = appPrimaryFont.trim();
+    primarySource = 'app';
+  }
+
+  let secondaryFont = SAFE_SECONDARY_FALLBACK;
+  let secondarySource: 'script' | 'app' | 'fallback' = 'fallback';
+  let secondaryMissing = false;
+
+  const scriptSecondary = scriptTypography?.secondaryFont?.trim();
+  if (scriptSecondary) {
+    if (checkUsable(scriptSecondary)) {
+      secondaryFont = scriptSecondary;
+      secondarySource = 'script';
+    } else {
+      secondaryMissing = true;
+    }
+  }
+
+  if (secondarySource === 'fallback' && checkUsable(appSecondaryFont)) {
+    secondaryFont = appSecondaryFont.trim();
+    secondarySource = 'app';
+  }
+
+  return {
+    primaryFont,
+    secondaryFont,
+    fontStack: buildDualFontStack(primaryFont, secondaryFont),
+    primarySource,
+    secondarySource,
+    primaryMissing,
+    secondaryMissing,
+  };
 }

@@ -56,6 +56,7 @@ import {
   Sun,
   Table as TableIcon,
   Trash2,
+  Type,
   Undo2,
   Video,
   X,
@@ -64,16 +65,27 @@ import { createDefaultInfoTable } from '../data/seedData';
 import typewriterIconUrl from '../assets/typewriter.svg';
 import { generateDocxBlob, triggerBlobDownload } from '../services/export/docxExport';
 import { generateAndDownloadPdf } from '../services/export/pdfExport';
-import { buildDualFontStack } from '../services/fonts/fontLoader';
+import {
+  ensureGoogleFontCached,
+  getSystemFontFamilies,
+  GoogleFontLoadError,
+  resolveEffectiveScriptFonts,
+} from '../services/fonts/fontLoader';
+import {
+  type GoogleFontCatalogEntry,
+  loadGoogleFontsCatalog,
+} from '../services/fonts/googleFontsCatalog';
 import { storageService } from '../services/storage/StorageService';
 import type {
   BlockTextAlign,
   BlockType,
   BodyFontSizePreset,
   CardDisplayMode,
+  CustomFont,
   ScriptBlock,
   ScriptDocument,
   ScriptTemplate,
+  ScriptTypography,
   SpotlightIntensity,
   WriterMode,
   WriterModePrefs,
@@ -110,6 +122,7 @@ import {
 } from './editor/RichInlineField';
 import { ScriptPropertiesInspector } from './editor/ScriptPropertiesInspector';
 import { WriterSpotlightOverlay } from './editor/WriterSpotlightOverlay';
+import { FontPickerDropdown } from './FontPickerDropdown';
 import { MediaImage } from './MediaImage';
 import { Tooltip } from './Tooltip';
 
@@ -119,6 +132,8 @@ interface ScriptEditorProps {
   defaultDisplayMode: CardDisplayMode;
   banglaFont: string;
   englishFont: string;
+  customFonts?: CustomFont[];
+  onCacheCustomFont?: (font: CustomFont) => void;
   writingEffectsEnabled: boolean;
   writerMode?: WriterMode;
   writerModePrefs?: WriterModePrefs;
@@ -138,7 +153,9 @@ interface ScriptEditorProps {
       previewMediaId?: string;
       thumbnailMediaId?: string;
       posterMediaId?: string;
-    }
+    },
+    overwriteTemplateId?: string,
+    typography?: ScriptTypography
   ) => void;
   onDeleteTemplate: (templateId: string) => void;
   templateEditMode?: {
@@ -291,6 +308,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   defaultDisplayMode,
   banglaFont,
   englishFont,
+  customFonts = [],
+  onCacheCustomFont,
   writingEffectsEnabled,
   writerMode = 'off',
   writerModePrefs = {
@@ -495,6 +514,30 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [deleteTplConfirmOpen, setDeleteTplConfirmOpen] = useState(false);
   const [discardLeaveConfirmOpen, setDiscardLeaveConfirmOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [systemFonts, setSystemFonts] = useState<string[]>([]);
+  const [systemFontsReady, setSystemFontsReady] = useState(false);
+  const [googleFonts, setGoogleFonts] = useState<GoogleFontCatalogEntry[]>([]);
+  const [loadingScriptFont, setLoadingScriptFont] = useState<{
+    target: 'primary' | 'secondary';
+    family: string;
+  } | null>(null);
+  const [scriptFontNotice, setScriptFontNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getSystemFontFamilies().then((list) => {
+      if (active) {
+        setSystemFonts(list);
+        setSystemFontsReady(true);
+      }
+    });
+    void loadGoogleFontsCatalog().then((catalog) => {
+      if (active) setGoogleFonts(catalog);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const thumbInputRef = useRef<HTMLInputElement>(null);
   const posterInputRef = useRef<HTMLInputElement>(null);
@@ -503,10 +546,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const pendingImageBlockId = useRef<string | null>(null);
   const pendingAudioBlockId = useRef<string | null>(null);
 
-  const fontStack = useMemo(
-    () => buildDualFontStack(englishFont, banglaFont),
-    [englishFont, banglaFont]
+  const effectiveFonts = useMemo(
+    () =>
+      resolveEffectiveScriptFonts({
+        scriptTypography: doc.metadata.typography,
+        appPrimaryFont: englishFont,
+        appSecondaryFont: banglaFont,
+        systemFonts,
+        customFonts,
+        systemFontsReady,
+      }),
+    [banglaFont, customFonts, doc.metadata.typography, englishFont, systemFonts, systemFontsReady]
   );
+  const fontStack = effectiveFonts.fontStack;
 
   const isBodyCompletelyBlank = useMemo(
     () =>
@@ -767,10 +819,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const bodyOnlyBlocks = instantiated.filter((b) => b.type !== 'infotable');
 
     const tplPreset = resolveBodyTypographyPreset(template.paragraphFontSize).id;
+    const hasScriptCustomFonts = Boolean(
+      doc.metadata.typography?.primaryFont || doc.metadata.typography?.secondaryFont
+    );
     const templateMetaPatch: Partial<ScriptDocument['metadata']> = {
       appliedTemplateId: template.id,
       templateBodyFontSizePreset: tplPreset,
       bodyFontSizePreset: undefined,
+      ...(mode === 'replace' || !hasScriptCustomFonts
+        ? {
+            typography: template.typography ? { ...template.typography } : undefined,
+          }
+        : {}),
       ...(tplInfoTable && !doc.metadata.infoTable ? { infoTable: tplInfoTable } : {}),
     };
 
@@ -1500,7 +1560,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   const handleExportDocx = async () => {
-    const blob = await generateDocxBlob(doc, englishFont, defaultDisplayMode, banglaFont);
+    const blob = await generateDocxBlob(
+      doc,
+      effectiveFonts.primaryFont,
+      defaultDisplayMode,
+      effectiveFonts.secondaryFont
+    );
     const filename =
       doc.metadata.docxFileName ||
       `${(doc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`;
@@ -1521,11 +1586,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   useEffect(() => {
     if (!menuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (menuRef.current && menuRef.current.contains(e.target as Node)) return;
+      const target = e.target as HTMLElement | null;
+      if (menuRef.current && target && menuRef.current.contains(target)) return;
+      if (target?.closest?.('[data-apple-dropdown-portal="true"]')) return;
       setMenuOpen(false);
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') {
+        if (document.querySelector('[data-apple-dropdown-portal="true"]')) return;
+        setMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
@@ -2123,7 +2193,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 <div
                   role="dialog"
                   aria-label="Script actions and reading settings"
-                  className="font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover !bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)] p-5 z-50 animate-apple-popover space-y-4"
+                  className="app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover !bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)] p-5 z-50 animate-apple-popover space-y-4"
                 >
               {/* Reading & Typewriter */}
               {(onChangeWriterMode || onUpdateWriterModePrefs) && (
@@ -2388,6 +2458,192 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-[#E8DFD3]/80" />
 
+              {/* Script Typography (Per-Document Primary & Secondary Overrides) */}
+              <div className="space-y-2.5">
+                <div className="px-1 flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
+                    <Type className="w-3.5 h-3.5 text-[#800020]/75" />
+                    <span>Script Typography</span>
+                  </span>
+                  {(doc.metadata.typography?.primaryFont ||
+                    doc.metadata.typography?.secondaryFont) && (
+                    <Tooltip content="Revert both fonts to App Default" side="top">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setScriptFontNotice(null);
+                          updateMetadata({ typography: undefined });
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[#6B6257] hover:text-[#800020] hover:bg-[#F4EEE4]/70 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Use Default</span>
+                      </button>
+                    </Tooltip>
+                  )}
+                </div>
+
+                {scriptFontNotice && (
+                  <div className="px-3 py-2 sq-sm bg-[#FFF9F2] border border-[#D45060]/30 flex items-center justify-between gap-2 text-[13px] text-[#800020]">
+                    <span>{scriptFontNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setScriptFontNotice(null)}
+                      aria-label="Dismiss notice"
+                      className="p-0.5 text-[#800020]/70 hover:text-[#800020] shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {(effectiveFonts.primaryMissing || effectiveFonts.secondaryMissing) && (
+                  <div className="px-3 py-1.5 sq-sm bg-[#F4EEE4]/80 text-[12.5px] text-[#6B6257]">
+                    Saved font unavailable locally — falling back cleanly.
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <div className="px-1 text-[12.5px] font-medium text-[#5A4D41]">
+                      Primary Font
+                    </div>
+                    <FontPickerDropdown
+                      compact
+                      allowInherit
+                      ariaLabel="Script Primary Font"
+                      target="primary"
+                      inheritLabel="Use App Default"
+                      inheritFontFamily={englishFont}
+                      value={doc.metadata.typography?.primaryFont}
+                      customFonts={customFonts}
+                      systemFonts={systemFonts}
+                      googleFonts={googleFonts}
+                      missingFont={effectiveFonts.primaryMissing}
+                      loadingGoogleFamily={
+                        loadingScriptFont?.target === 'primary'
+                          ? loadingScriptFont.family
+                          : null
+                      }
+                      onSelectInherit={() => {
+                        setScriptFontNotice(null);
+                        const sec = doc.metadata.typography?.secondaryFont?.trim() || undefined;
+                        updateMetadata({
+                          typography: sec ? { secondaryFont: sec } : undefined,
+                        });
+                      }}
+                      onSelectFont={(family) => {
+                        setScriptFontNotice(null);
+                        const sec = doc.metadata.typography?.secondaryFont?.trim() || undefined;
+                        updateMetadata({
+                          typography: {
+                            primaryFont: family,
+                            ...(sec ? { secondaryFont: sec } : {}),
+                          },
+                        });
+                      }}
+                      onSelectGoogleFont={async (entry) => {
+                        setScriptFontNotice(null);
+                        setLoadingScriptFont({ target: 'primary', family: entry.family });
+                        try {
+                          const { font, alreadyCached } = await ensureGoogleFontCached(
+                            entry,
+                            'primary',
+                            customFonts
+                          );
+                          if (!alreadyCached) onCacheCustomFont?.(font);
+                          const sec = doc.metadata.typography?.secondaryFont?.trim() || undefined;
+                          updateMetadata({
+                            typography: {
+                              primaryFont: font.family,
+                              ...(sec ? { secondaryFont: sec } : {}),
+                            },
+                          });
+                        } catch (err) {
+                          setScriptFontNotice(
+                            err instanceof GoogleFontLoadError
+                              ? err.message
+                              : `Could not download "${entry.family}". Your current font was kept active.`
+                          );
+                        } finally {
+                          setLoadingScriptFont(null);
+                        }
+                      }}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="px-1 text-[12.5px] font-medium text-[#5A4D41]">
+                      Secondary Font
+                    </div>
+                    <FontPickerDropdown
+                      compact
+                      allowInherit
+                      ariaLabel="Script Secondary Font"
+                      target="secondary"
+                      inheritLabel="Use App Default"
+                      inheritFontFamily={banglaFont}
+                      value={doc.metadata.typography?.secondaryFont}
+                      customFonts={customFonts}
+                      systemFonts={systemFonts}
+                      googleFonts={googleFonts}
+                      missingFont={effectiveFonts.secondaryMissing}
+                      loadingGoogleFamily={
+                        loadingScriptFont?.target === 'secondary'
+                          ? loadingScriptFont.family
+                          : null
+                      }
+                      onSelectInherit={() => {
+                        setScriptFontNotice(null);
+                        const pri = doc.metadata.typography?.primaryFont?.trim() || undefined;
+                        updateMetadata({
+                          typography: pri ? { primaryFont: pri } : undefined,
+                        });
+                      }}
+                      onSelectFont={(family) => {
+                        setScriptFontNotice(null);
+                        const pri = doc.metadata.typography?.primaryFont?.trim() || undefined;
+                        updateMetadata({
+                          typography: {
+                            ...(pri ? { primaryFont: pri } : {}),
+                            secondaryFont: family,
+                          },
+                        });
+                      }}
+                      onSelectGoogleFont={async (entry) => {
+                        setScriptFontNotice(null);
+                        setLoadingScriptFont({ target: 'secondary', family: entry.family });
+                        try {
+                          const { font, alreadyCached } = await ensureGoogleFontCached(
+                            entry,
+                            'secondary',
+                            customFonts
+                          );
+                          if (!alreadyCached) onCacheCustomFont?.(font);
+                          const pri = doc.metadata.typography?.primaryFont?.trim() || undefined;
+                          updateMetadata({
+                            typography: {
+                              ...(pri ? { primaryFont: pri } : {}),
+                              secondaryFont: font.family,
+                            },
+                          });
+                        } catch (err) {
+                          setScriptFontNotice(
+                            err instanceof GoogleFontLoadError
+                              ? err.message
+                              : `Could not download "${entry.family}". Your current font was kept active.`
+                          );
+                        } finally {
+                          setLoadingScriptFont(null);
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <hr className="border-[#E8DFD3]/80" />
+
               {/* Scoped Paragraph Font Size Presets */}
               <div className="space-y-2.5">
                 <div className="px-1 flex items-center justify-between gap-2">
@@ -2570,7 +2826,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             {/* Unified 3-Dot Drawer Shell for Script Properties (ⓘ) */}
             {inspectorOpen && (
               <div
-                className={`font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
+                className={`app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
                   isNightWriter
                     ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
                     : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)]'
@@ -2582,6 +2838,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   fallbackDate={doc.metadata.date}
                   infoTable={doc.metadata.infoTable}
                   darkMode={isNightWriter}
+                  typographySummary={{
+                    primary: effectiveFonts.primaryFont,
+                    secondary: effectiveFonts.secondaryFont,
+                    isCustom: Boolean(
+                      doc.metadata.typography?.primaryFont ||
+                        doc.metadata.typography?.secondaryFont
+                    ),
+                    hasMissing:
+                      effectiveFonts.primaryMissing || effectiveFonts.secondaryMissing,
+                  }}
+                  onOpenTypographySettings={() => {
+                    setInspectorOpen(false);
+                    setMenuOpen(true);
+                  }}
                   onClose={() => setInspectorOpen(false)}
                   onChangeInfoTable={(nextInfo) => {
                     updateMetadata({ infoTable: nextInfo });
@@ -2604,7 +2874,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             {/* Unified 3-Dot Drawer Shell for Find & Replace (🔍) */}
             {findOpen && (
               <div
-                className={`font-sans absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
+                className={`app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
                   isNightWriter
                     ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
                     : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)]'
@@ -2932,7 +3202,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             </div>
 
             <div
-              className={`mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
+              className={`app-ui-font mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
                 isWriterAny
                   ? 'border-[#8C7853]/25 text-[#5D4C3E]'
                   : 'border-black/[0.07] text-[#7D756D]'
@@ -3090,7 +3360,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         ref={colorBarRef}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute right-0 bottom-full mb-2.5 z-30 rounded-[18px] bg-[#FFF9F2] backdrop-blur-xl border border-[#F3E6D5] shadow-[0_14px_38px_rgba(128,0,32,0.16)] px-4 py-3 flex items-center gap-3.5 animate-apple-popover"
+                        className="app-ui-font absolute right-0 bottom-full mb-2.5 z-30 rounded-[18px] bg-[#FFF9F2] backdrop-blur-xl border border-[#F3E6D5] shadow-[0_14px_38px_rgba(128,0,32,0.16)] px-4 py-3 flex items-center gap-3.5 animate-apple-popover"
                       >
                         {/* Text Color Swatches + Frameless Pipette Custom Picker */}
                         <div className="flex items-center gap-2">
@@ -4134,11 +4404,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   />
                 </div>
               </div>
-              <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-[#800020]/10 text-[14px] text-[#3A3A3C]">
-                Saves active Paragraph Font Size:{' '}
-                <strong className="text-[#800020]">
-                  {activeBodyPresetCfg.label} ({activeBodyPresetCfg.sizeLabel})
-                </strong>
+              <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-[#800020]/10 text-[14px] text-[#3A3A3C] space-y-1">
+                <div>
+                  Saves active Paragraph Font Size:{' '}
+                  <strong className="text-[#800020]">
+                    {activeBodyPresetCfg.label} ({activeBodyPresetCfg.sizeLabel})
+                  </strong>
+                </div>
+                {(doc.metadata.typography?.primaryFont ||
+                  doc.metadata.typography?.secondaryFont) && (
+                  <div>
+                    Saves Script Fonts:{' '}
+                    <strong className="text-[#800020]">
+                      {effectiveFonts.primaryFont} / {effectiveFonts.secondaryFont}
+                    </strong>
+                  </div>
+                )}
               </div>
             </div>
             <div className="mt-6 flex justify-end gap-2.5">
@@ -4154,14 +4435,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 onClick={() => {
                   const kw = normalizeTemplateKeyword(tplKeyword || tplName);
                   if (!kw) return;
-                  onSaveTemplate(tplName.trim() || kw, kw, doc.blocks, activeBodyPreset, {
-                    previewMediaId:
-                      doc.metadata.thumbnailMediaId ||
-                      doc.metadata.posterMediaId ||
-                      doc.metadata.firstInlineImageId,
-                    thumbnailMediaId: doc.metadata.thumbnailMediaId,
-                    posterMediaId: doc.metadata.posterMediaId,
-                  });
+                  onSaveTemplate(
+                    tplName.trim() || kw,
+                    kw,
+                    doc.blocks,
+                    activeBodyPreset,
+                    {
+                      previewMediaId:
+                        doc.metadata.thumbnailMediaId ||
+                        doc.metadata.posterMediaId ||
+                        doc.metadata.firstInlineImageId,
+                      thumbnailMediaId: doc.metadata.thumbnailMediaId,
+                      posterMediaId: doc.metadata.posterMediaId,
+                    },
+                    undefined,
+                    doc.metadata.typography
+                  );
                   setTplModalOpen(false);
                   showToast(`Saved template #${kw}`);
                 }}

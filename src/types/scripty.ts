@@ -117,6 +117,11 @@ export interface WriterModePrefs {
   lampEnabled?: boolean;
 }
 
+export interface ScriptTypography {
+  primaryFont?: string | null;
+  secondaryFont?: string | null;
+}
+
 export interface ScriptMetadata {
   id: string;
   spaceId: string;
@@ -129,6 +134,7 @@ export interface ScriptMetadata {
   appliedTemplateId?: string;
   templateBodyFontSizePreset?: BodyFontSizePreset;
   bodyFontSizePreset?: BodyFontSizePreset;
+  typography?: ScriptTypography;
   infoTable?: InfoTableData;
   wordCount: number;
   pageCount: number;
@@ -172,6 +178,7 @@ export interface ScriptTemplate {
   posterMediaId?: string;
   paragraphFontSize?: BodyFontSizePreset;
   paragraphLineHeight?: string;
+  typography?: ScriptTypography;
   createdAt: string;
   updatedAt: string;
 }

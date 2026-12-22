@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Type,
   X,
 } from 'lucide-react';
 import type {
@@ -42,6 +43,13 @@ interface ScriptPropertiesInspectorProps {
   fallbackDate: string;
   infoTable?: InfoTableData;
   darkMode?: boolean;
+  typographySummary?: {
+    primary: string;
+    secondary: string;
+    isCustom: boolean;
+    hasMissing?: boolean;
+  };
+  onOpenTypographySettings?: () => void;
   onClose: () => void;
   onChangeInfoTable: (next: InfoTableData) => void;
   onInitializeDefaults: () => void;
@@ -85,6 +93,8 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   fallbackDate,
   infoTable,
   darkMode = false,
+  typographySummary,
+  onOpenTypographySettings,
   onClose,
   onChangeInfoTable,
   onInitializeDefaults,
@@ -392,7 +402,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     <div
       role="dialog"
       aria-label="Script Properties"
-      className={`font-sans w-full space-y-4 ${
+      className={`app-ui-font w-full space-y-4 ${
         darkMode ? 'text-[#F5EFE6]' : 'text-[#241B16]'
       }`}
     >
@@ -515,6 +525,46 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
               {formatSystemDate(updatedAt, true)}
             </div>
           </div>
+
+          {typographySummary && (
+            <div className={`flex items-center justify-between gap-2 px-2 py-1.5 sq-sm transition-colors ${rowHoverClass}`}>
+              <div className="w-[40%] shrink-0 flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 sq-xs flex items-center justify-center shrink-0">
+                  <Type className={`w-4 h-4 ${iconColorClass}`} />
+                </span>
+                <span className={`text-[14px] font-medium truncate ${labelTextClass}`}>
+                  Fonts
+                </span>
+              </div>
+              <div className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2">
+                <Tooltip
+                  content={`${typographySummary.primary} · ${typographySummary.secondary}${
+                    typographySummary.isCustom ? ' (Script override)' : ' (App Default)'
+                  }${typographySummary.hasMissing ? ' — fallback active' : ''}`}
+                  side="top"
+                >
+                  <span className="text-[13.5px] font-medium truncate">
+                    {typographySummary.isCustom
+                      ? `${typographySummary.primary} / ${typographySummary.secondary}`
+                      : `App Default (${typographySummary.primary})`}
+                  </span>
+                </Tooltip>
+                {onOpenTypographySettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenTypographySettings}
+                    className={`px-2 py-0.5 sq-xs text-[13px] font-semibold shrink-0 transition-colors ${
+                      darkMode
+                        ? 'text-[#D45060] hover:bg-white/[0.08]'
+                        : 'text-[#800020] hover:bg-[#F3E6D5]/85'
+                    }`}
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

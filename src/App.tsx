@@ -19,6 +19,7 @@ import { generateDocxBlob } from './services/export/docxExport';
 import {
   applyDualFontCSS,
   getSystemFontFamilies,
+  resolveEffectiveScriptFonts,
   restoreCustomFonts,
 } from './services/fonts/fontLoader';
 import { parseDocxFileToScript } from './services/import/docxImport';
@@ -28,6 +29,7 @@ import type {
   AppSettings,
   BodyFontSizePreset,
   CreateSpacePayload,
+  CustomFont,
   DashboardSectionId,
   DashboardWidget,
   NavView,
@@ -35,6 +37,7 @@ import type {
   ScriptDocument,
   ScriptMetadata,
   ScriptTemplate,
+  ScriptTypography,
   Space,
   TemplateBlockDraft,
   WidgetKind,
@@ -143,6 +146,7 @@ function templateToEditableDocument(tpl: ScriptTemplate, defaultSpaceId: string)
       appliedTemplateId: tpl.id,
       bodyFontSizePreset: tpl.paragraphFontSize || 'default',
       templateBodyFontSizePreset: tpl.paragraphFontSize || 'default',
+      typography: tpl.typography ? { ...tpl.typography } : undefined,
       infoTable: extractedInfo,
       ...metrics,
       createdAt: tpl.createdAt,
@@ -711,6 +715,7 @@ export function App() {
         appliedTemplateId: chosenTemplate?.id,
         templateBodyFontSizePreset: presetId,
         bodyFontSizePreset: presetId,
+        typography: chosenTemplate?.typography ? { ...chosenTemplate.typography } : undefined,
         ...metrics,
         createdAt: now,
         updatedAt: now,
@@ -884,11 +889,17 @@ export function App() {
           const spaceMode =
             idxSnapshot.spaces.find((sp) => sp.id === docSnapshot.metadata.spaceId)
               ?.displayMode || idxSnapshot.settings.defaultDisplayMode;
+          const resolvedFonts = resolveEffectiveScriptFonts({
+            scriptTypography: docSnapshot.metadata.typography,
+            appPrimaryFont: idxSnapshot.settings.englishFont,
+            appSecondaryFont: idxSnapshot.settings.banglaFont,
+            customFonts: idxSnapshot.settings.customFonts,
+          });
           const docxBlob = await generateDocxBlob(
             docSnapshot,
-            idxSnapshot.settings.englishFont,
+            resolvedFonts.primaryFont,
             spaceMode,
-            idxSnapshot.settings.banglaFont
+            resolvedFonts.secondaryFont
           );
           await storageService.saveScript(
             docSnapshot,
@@ -1056,7 +1067,8 @@ export function App() {
       thumbnailMediaId?: string;
       posterMediaId?: string;
     },
-    overwriteTemplateId?: string
+    overwriteTemplateId?: string,
+    typography?: ScriptTypography
   ) => {
     const now = new Date().toISOString();
     const cleanKw =
@@ -1065,6 +1077,15 @@ export function App() {
       ? templates.find((t) => t.id === overwriteTemplateId)
       : templates.find((t) => t.keyword === cleanKw);
     const presetCfg = resolveBodyTypographyPreset(paragraphFontSize);
+    const primaryOverride = typography?.primaryFont?.trim() || undefined;
+    const secondaryOverride = typography?.secondaryFont?.trim() || undefined;
+    const savedTypography =
+      primaryOverride || secondaryOverride
+        ? {
+            ...(primaryOverride ? { primaryFont: primaryOverride } : {}),
+            ...(secondaryOverride ? { secondaryFont: secondaryOverride } : {}),
+          }
+        : undefined;
     const newTpl: ScriptTemplate = {
       id: existing?.id ?? createId('tpl'),
       name: name.trim() || cleanKw,
@@ -1075,6 +1096,7 @@ export function App() {
       posterMediaId: previewMedia?.posterMediaId ?? existing?.posterMediaId,
       paragraphFontSize: presetCfg.id,
       paragraphLineHeight: presetCfg.lineHeight,
+      typography: savedTypography,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -1118,6 +1140,15 @@ export function App() {
         editingTemplate.paragraphFontSize ||
         'default'
     );
+    const primaryOverride = draftDoc.metadata.typography?.primaryFont?.trim() || undefined;
+    const secondaryOverride = draftDoc.metadata.typography?.secondaryFont?.trim() || undefined;
+    const savedTypography =
+      primaryOverride || secondaryOverride
+        ? {
+            ...(primaryOverride ? { primaryFont: primaryOverride } : {}),
+            ...(secondaryOverride ? { secondaryFont: secondaryOverride } : {}),
+          }
+        : undefined;
     const updatedTpl: ScriptTemplate = {
       ...editingTemplate,
       name: draftDoc.metadata.title.trim() || editingTemplate.name,
@@ -1131,6 +1162,7 @@ export function App() {
       posterMediaId: draftDoc.metadata.posterMediaId,
       paragraphFontSize: presetCfg.id,
       paragraphLineHeight: presetCfg.lineHeight,
+      typography: savedTypography,
       updatedAt: now,
     };
     const next = templates.map((t) => (t.id === updatedTpl.id ? updatedTpl : t));
@@ -1159,6 +1191,15 @@ export function App() {
         draftDoc.metadata.templateBodyFontSizePreset ||
         'default'
     );
+    const primaryOverride = draftDoc.metadata.typography?.primaryFont?.trim() || undefined;
+    const secondaryOverride = draftDoc.metadata.typography?.secondaryFont?.trim() || undefined;
+    const savedTypography =
+      primaryOverride || secondaryOverride
+        ? {
+            ...(primaryOverride ? { primaryFont: primaryOverride } : {}),
+            ...(secondaryOverride ? { secondaryFont: secondaryOverride } : {}),
+          }
+        : undefined;
     const copyTpl: ScriptTemplate = {
       id: createId('tpl'),
       name: name.trim() || uniqueKw,
@@ -1172,6 +1213,7 @@ export function App() {
       posterMediaId: draftDoc.metadata.posterMediaId,
       paragraphFontSize: presetCfg.id,
       paragraphLineHeight: presetCfg.lineHeight,
+      typography: savedTypography,
       createdAt: now,
       updatedAt: now,
     };
@@ -1411,6 +1453,19 @@ export function App() {
             defaultDisplayMode={activeSpace?.displayMode || index.settings.defaultDisplayMode}
             banglaFont={index.settings.banglaFont}
             englishFont={index.settings.englishFont}
+            customFonts={index.settings.customFonts}
+            onCacheCustomFont={(font: CustomFont) => {
+              const current = indexRef.current?.settings || index.settings;
+              handleUpdateSettings({
+                ...current,
+                customFonts: [
+                  ...current.customFonts.filter(
+                    (f) => f.family.toLowerCase() !== font.family.toLowerCase()
+                  ),
+                  font,
+                ],
+              });
+            }}
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
