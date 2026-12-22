@@ -80,10 +80,8 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
     <div className="h-full overflow-y-auto px-8 py-8 max-w-5xl mx-auto space-y-6">
       {/* Header + Default Retention Control */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <span className="w-12 h-12 sq-md bg-white border border-black/[0.08] shadow-2xs flex items-center justify-center shrink-0">
-            <Archive className="w-6 h-6 text-[#800020]" />
-          </span>
+        <div className="flex items-center gap-3">
+          <Archive className="w-8 h-8 text-[#800020] shrink-0" strokeWidth={1.85} />
           <div>
             <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
               Archive
@@ -98,8 +96,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
         <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[14px] font-medium text-[#1D1D1F] shadow-2xs whitespace-nowrap">
           <CalendarClock className="w-4 h-4 text-[#800020] shrink-0" />
           <span>
-            Auto-delete: <strong className="text-[#800020]">{normalizedDefault} days</strong>{' '}
-            <span className="text-[#6E6E73]">(Settings)</span>
+            Auto-delete: <strong className="text-[#800020]">{normalizedDefault} days</strong>
           </span>
         </div>
       </div>

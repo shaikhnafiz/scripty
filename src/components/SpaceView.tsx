@@ -4,7 +4,6 @@ import {
   BookOpen,
   Calendar as CalendarIcon,
   Camera,
-  Check,
   Clock,
   Columns2,
   EyeOff,
@@ -97,7 +96,12 @@ function renderCellBadge(
     if (!prog) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
     return (
       <span className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.045] text-[#3A3A3C] text-[13.5px] font-medium tabular-nums">
-        <ProgressRing value={prog.value} max={prog.max} size={14} />
+        <ProgressRing
+          value={prog.value}
+          max={prog.max}
+          size={14}
+          color={col.accentColor}
+        />
         <span>
           {isCard ? `${col.name}: ` : ''}
           {prog.value}/{prog.max}
@@ -111,7 +115,7 @@ function renderCellBadge(
     if (rat === null) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
     return (
       <span className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.045] text-[#3A3A3C] text-[13.5px] font-medium tabular-nums">
-        <YellowStarIcon size={13} />
+        <YellowStarIcon size={13} color={col.accentColor} />
         <span>{isCard ? `${col.name}: ${rat}` : rat}</span>
       </span>
     );
@@ -123,11 +127,10 @@ function renderCellBadge(
   if (typeof val === 'boolean') {
     return (
       <span
-        className={`inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 sq-xs text-[14px] font-medium ${
+        className={`inline-flex items-center min-h-7 px-2.5 py-0.5 sq-xs text-[14px] font-medium ${
           val ? 'bg-[#34C759]/15 text-[#248A3D]' : 'bg-black/[0.05] text-[#6E6E73]'
         }`}
       >
-        {val && <Check className="w-3.5 h-3.5" />}
         {isCard && col ? `${col.name}: ` : ''}
         {val ? 'Yes' : 'No'}
       </span>

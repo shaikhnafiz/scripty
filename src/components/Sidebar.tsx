@@ -263,7 +263,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
-      className={`group/sidebar relative ${
+      className={`group/sidebar relative z-30 ${
         collapsed ? 'w-[84px]' : 'w-68'
       } shrink-0 h-full apple-sidebar-glass border-r border-[#800020]/[0.1] flex flex-col select-none transition-all duration-300 ${
         writerDimmed
@@ -277,7 +277,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => setCollapsed((c) => !c)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`absolute top-6 -right-3.5 z-20 w-7 h-7 sq-sm bg-[#FFF9F2] hover:bg-white border border-black/[0.1] hover:border-[#800020]/30 shadow-sm text-[#78716C] hover:text-[#800020] flex items-center justify-center transition-all duration-200 ${
+          className={`absolute top-6 -right-3.5 z-40 w-7 h-7 sq-sm bg-[#FFF9F2] hover:bg-white border border-black/[0.1] hover:border-[#800020]/30 shadow-sm text-[#78716C] hover:text-[#800020] flex items-center justify-center transition-all duration-200 ${
             collapsed
               ? 'opacity-100 pointer-events-auto'
               : 'opacity-0 pointer-events-none group-hover/sidebar:opacity-100 group-hover/sidebar:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'

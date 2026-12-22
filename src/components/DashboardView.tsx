@@ -1005,49 +1005,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05]">
+                  <div className="pt-3 border-t border-black/[0.05] space-y-2">
                     <button
                       type="button"
                       onClick={() => openNewScriptFlow(tpl.id)}
-                      className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold whitespace-nowrap transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-2 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold whitespace-nowrap transition-colors"
                     >
                       <FilePlus2 className="w-4 h-4 shrink-0" />
                       <span>Use Template</span>
                     </button>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onEditTemplate(tpl.id)}
-                        className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.08] text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5 text-[#78716C]" />
-                        <span>Edit</span>
-                      </button>
-
-                      <Tooltip content="Rename template" side="top">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
                         <button
                           type="button"
-                          onClick={() =>
-                            setRenamingTemplate({
-                              id: tpl.id,
-                              name: tpl.name,
-                              keyword: tpl.keyword,
-                            })
-                          }
-                          aria-label={`Rename ${tpl.name}`}
-                          className="h-9 px-2.5 sq-sm text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04] text-[14px] font-medium transition-colors"
+                          onClick={() => onEditTemplate(tpl.id)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.08] text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
                         >
-                          Rename
+                          <Pencil className="w-3.5 h-3.5 text-[#78716C] shrink-0" />
+                          <span>Edit</span>
                         </button>
-                      </Tooltip>
+
+                        <Tooltip content="Rename template" side="top">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRenamingTemplate({
+                                id: tpl.id,
+                                name: tpl.name,
+                                keyword: tpl.keyword,
+                              })
+                            }
+                            aria-label={`Rename ${tpl.name}`}
+                            className="flex-1 h-9 px-3 sq-sm bg-white hover:bg-black/[0.04] border border-black/[0.06] text-[#57534E] hover:text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
+                          >
+                            Rename
+                          </button>
+                        </Tooltip>
+                      </div>
 
                       <Tooltip content="Delete template" side="top">
                         <button
                           type="button"
                           onClick={() => setDeletingTemplate(tpl)}
                           aria-label={`Delete ${tpl.name}`}
-                          className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors"
+                          className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

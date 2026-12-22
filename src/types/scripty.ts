@@ -45,6 +45,7 @@ export interface InfoColumnDef {
   iconName?: string;
   options?: string[];
   optionColors?: Record<string, string>;
+  accentColor?: string;
   width?: number;
 }
 

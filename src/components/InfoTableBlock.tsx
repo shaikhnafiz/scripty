@@ -474,7 +474,12 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                         };
                         return (
                           <div className="flex items-center gap-1.5">
-                            <ProgressRing value={prog.value} max={prog.max} size={15} />
+                            <ProgressRing
+                              value={prog.value}
+                              max={prog.max}
+                              size={15}
+                              color={col.accentColor}
+                            />
                             <input
                               type="number"
                               step="any"
@@ -514,7 +519,11 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                         const rat = normalizeRatingValue(val);
                         return (
                           <div className="flex items-center gap-1.5">
-                            <YellowStarIcon size={14} filled={rat !== null} />
+                            <YellowStarIcon
+                              size={14}
+                              filled={rat !== null}
+                              color={col.accentColor}
+                            />
                             <input
                               type="text"
                               inputMode="decimal"

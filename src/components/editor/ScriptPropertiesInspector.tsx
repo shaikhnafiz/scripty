@@ -201,12 +201,27 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     original: string;
     draft: string;
   } | null>(null);
-  const [customColorModal, setCustomColorModal] = useState<{
-    colId: string;
-    option: string;
-    currentHex: string;
-    anchor: AnchorRect;
-  } | null>(null);
+  const [customColorModal, setCustomColorModal] = useState<
+    | {
+        kind: 'option';
+        colId: string;
+        option: string;
+        currentHex: string;
+        anchor: AnchorRect;
+      }
+    | {
+        kind: 'column-accent';
+        colId: string;
+        currentHex: string;
+        anchor: AnchorRect;
+      }
+    | {
+        kind: 'new-prop-accent';
+        currentHex: string;
+        anchor: AnchorRect;
+      }
+    | null
+  >(null);
   const [newOptionText, setNewOptionText] = useState('');
 
   // Add Property form state
@@ -216,6 +231,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   const [newPropIcon, setNewPropIcon] = useState<string | undefined>(undefined);
   const [newPropOptionsRaw, setNewPropOptionsRaw] = useState('');
   const [newPropMaxRaw, setNewPropMaxRaw] = useState('10');
+  const [newPropAccentColor, setNewPropAccentColor] = useState<string | undefined>(undefined);
   const [editingLabel, setEditingLabel] = useState<{
     colId: string;
     draft: string;
@@ -432,6 +448,10 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       iconName: newPropIcon,
       options: parsedOptions,
       optionColors,
+      accentColor:
+        newPropType === 'progress' || newPropType === 'rating'
+          ? newPropAccentColor
+          : undefined,
       width: 150,
     };
 
@@ -457,6 +477,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     setNewPropIcon(undefined);
     setNewPropOptionsRaw('');
     setNewPropMaxRaw('10');
+    setNewPropAccentColor(undefined);
     setAddingProp(false);
   };
 
@@ -781,6 +802,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                                 max={prog.max}
                                 size={16}
                                 darkMode={darkMode}
+                                color={col.accentColor}
                               />
                               <DraftDecimalInput
                                 ariaLabel={`${col.name} value`}
@@ -828,7 +850,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                           const ratingVal = normalizeRatingValue(val);
                           return (
                             <div className="flex items-center gap-2 px-2 py-0.5 min-w-0">
-                              <YellowStarIcon size={16} filled={ratingVal !== null} />
+                              <YellowStarIcon
+                                size={16}
+                                filled={ratingVal !== null}
+                                color={col.accentColor}
+                              />
                               <DraftDecimalInput
                                 ariaLabel={`${col.name} rating`}
                                 value={ratingVal}
@@ -1144,26 +1170,90 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
               ))}
             </div>
 
-            {newPropType === 'progress' && (
-              <div className="flex items-center justify-between gap-2 px-1">
-                <span className={`text-[13.5px] font-medium ${labelTextClass}`}>
-                  Target / Max value
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={newPropMaxRaw}
-                  onChange={(e) => {
-                    if (/^\d*\.?\d*$/.test(e.target.value)) {
-                      setNewPropMaxRaw(e.target.value);
-                    }
-                  }}
-                  className={`w-24 px-3 py-1.5 sq-sm border text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
-                    darkMode
-                      ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
-                      : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
-                  }`}
-                />
+            {(newPropType === 'progress' || newPropType === 'rating') && (
+              <div className="space-y-2.5">
+                {newPropType === 'progress' && (
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className={`text-[13.5px] font-medium ${labelTextClass}`}>
+                      Target / Max value
+                    </span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={newPropMaxRaw}
+                      onChange={(e) => {
+                        if (/^\d*\.?\d*$/.test(e.target.value)) {
+                          setNewPropMaxRaw(e.target.value);
+                        }
+                      }}
+                      className={`w-24 px-3 py-1.5 sq-sm border text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                        darkMode
+                          ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
+                          : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
+                      }`}
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className={`text-[13.5px] font-medium ${labelTextClass}`}>
+                    Color
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Tooltip content="Default color" side="top">
+                      <button
+                        type="button"
+                        aria-label="Default accent color"
+                        onClick={() => setNewPropAccentColor(undefined)}
+                        className={`w-5 h-5 sq-xs border border-black/15 transition-transform flex items-center justify-center ${
+                          !newPropAccentColor ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                        }`}
+                        style={{
+                          backgroundColor: newPropType === 'rating' ? '#FACC15' : '#800020',
+                        }}
+                      />
+                    </Tooltip>
+                    {CURATED_TAG_COLOR_PRESETS.map((c) => (
+                      <Tooltip key={c.id} content={c.label} side="top">
+                        <button
+                          type="button"
+                          aria-label={c.label}
+                          onClick={() => setNewPropAccentColor(c.dot)}
+                          className={`w-5 h-5 sq-xs border border-black/10 transition-transform ${
+                            newPropAccentColor?.toLowerCase() === c.dot.toLowerCase()
+                              ? 'scale-115 ring-2 ring-[#800020]'
+                              : 'hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: c.dot }}
+                        />
+                      </Tooltip>
+                    ))}
+                    <Tooltip content="Custom color picker" side="top">
+                      <button
+                        type="button"
+                        aria-label="Open custom color picker"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setCustomColorModal({
+                            kind: 'new-prop-accent',
+                            currentHex:
+                              newPropAccentColor ||
+                              (newPropType === 'rating' ? '#FACC15' : '#800020'),
+                            anchor: {
+                              top: rect.top,
+                              left: rect.left,
+                              bottom: rect.bottom,
+                              right: rect.right,
+                            },
+                          });
+                        }}
+                        className="w-6 h-6 sq-xs bg-white border border-black/15 flex items-center justify-center text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40 transition-colors shrink-0"
+                      >
+                        <Pipette className="w-3.5 h-3.5" />
+                      </button>
+                    </Tooltip>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1338,6 +1428,80 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   })}
                 </div>
               </div>
+
+              {(activeColForProp.type === 'progress' ||
+                activeColForProp.type === 'rating') && (
+                <div>
+                  <div className="text-[14px] font-semibold text-[#6E6E73] mb-1.5">
+                    Color
+                  </div>
+                  <div className="px-2 py-2 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Tooltip content="Default color" side="top">
+                        <button
+                          type="button"
+                          aria-label="Reset property color"
+                          onClick={() =>
+                            updateColumn(activeColForProp.id, { accentColor: undefined })
+                          }
+                          className={`w-5 h-5 sq-xs border border-black/15 transition-transform ${
+                            !activeColForProp.accentColor
+                              ? 'scale-115 ring-2 ring-[#800020]'
+                              : 'hover:scale-110'
+                          }`}
+                          style={{
+                            backgroundColor:
+                              activeColForProp.type === 'rating' ? '#FACC15' : '#800020',
+                          }}
+                        />
+                      </Tooltip>
+                      {CURATED_TAG_COLOR_PRESETS.map((c) => (
+                        <Tooltip key={c.id} content={c.label} side="top">
+                          <button
+                            type="button"
+                            aria-label={c.label}
+                            onClick={() =>
+                              updateColumn(activeColForProp.id, { accentColor: c.dot })
+                            }
+                            className={`w-5 h-5 sq-xs border border-black/10 transition-transform ${
+                              activeColForProp.accentColor?.toLowerCase() === c.dot.toLowerCase()
+                                ? 'scale-115 ring-2 ring-[#800020]'
+                                : 'hover:scale-110'
+                            }`}
+                            style={{ backgroundColor: c.dot }}
+                          />
+                        </Tooltip>
+                      ))}
+                    </div>
+
+                    <Tooltip content="Custom color picker" side="top">
+                      <button
+                        type="button"
+                        aria-label="Open custom property color picker"
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setCustomColorModal({
+                            kind: 'column-accent',
+                            colId: activeColForProp.id,
+                            currentHex:
+                              activeColForProp.accentColor ||
+                              (activeColForProp.type === 'rating' ? '#FACC15' : '#800020'),
+                            anchor: {
+                              top: rect.top,
+                              left: rect.left,
+                              bottom: rect.bottom,
+                              right: rect.right,
+                            },
+                          });
+                        }}
+                        className="w-6 h-6 sq-xs bg-white border border-black/15 flex items-center justify-center text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40 transition-colors shrink-0"
+                      >
+                        <Pipette className="w-3.5 h-3.5" />
+                      </button>
+                    </Tooltip>
+                  </div>
+                </div>
+              )}
 
               <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between">
                 <button
@@ -1561,6 +1725,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               onClick={(e) => {
                               const rect = e.currentTarget.getBoundingClientRect();
                               setCustomColorModal({
+                                kind: 'option',
                                 colId: activeColForCell.id,
                                 option: opt,
                                 currentHex: preset.dot,
@@ -1626,7 +1791,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           );
         })()}
 
-      {/* PORTAL: Custom Color Picker for Tag / Option */}
+      {/* PORTAL: Custom Color Picker for Tag / Option or Property Accent */}
       {customColorModal && (
         <AppleColorPickerPopover
           anchor={customColorModal.anchor}
@@ -1634,11 +1799,17 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
           value={customColorModal.currentHex}
           portalRef={customColorPortalRef}
           onChangeColor={(hex) => {
-            setOptionColor(
-              customColorModal.colId,
-              customColorModal.option,
-              hex || 'blue'
-            );
+            if (customColorModal.kind === 'option') {
+              setOptionColor(
+                customColorModal.colId,
+                customColorModal.option,
+                hex || 'blue'
+              );
+            } else if (customColorModal.kind === 'column-accent') {
+              updateColumn(customColorModal.colId, { accentColor: hex || undefined });
+            } else {
+              setNewPropAccentColor(hex || undefined);
+            }
             if (hex) {
               setCustomColorModal((cur) => (cur ? { ...cur, currentHex: hex } : null));
             }

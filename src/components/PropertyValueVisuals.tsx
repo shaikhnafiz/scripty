@@ -5,6 +5,7 @@ interface ProgressRingProps {
   max: number;
   size?: number;
   darkMode?: boolean;
+  color?: string;
 }
 
 export const ProgressRing: React.FC<ProgressRingProps> = ({
@@ -12,6 +13,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   max,
   size = 15,
   darkMode = false,
+  color,
 }) => {
   const safeMax = max > 0 ? max : 10;
   const ratio = Math.min(Math.max(0, value / safeMax), 1);
@@ -19,6 +21,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - ratio);
+  const arcColor = color || (darkMode ? '#D45060' : '#800020');
 
   return (
     <svg
@@ -42,7 +45,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={darkMode ? '#D45060' : '#800020'}
+          stroke={arcColor}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -56,6 +59,7 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
 interface YellowStarIconProps {
   size?: number;
   filled?: boolean;
+  color?: string;
 }
 
 const STAR_PATH =
@@ -64,7 +68,16 @@ const STAR_PATH =
 export const YellowStarIcon: React.FC<YellowStarIconProps> = ({
   size = 15,
   filled = true,
+  color,
 }) => {
+  const customColor = color?.trim();
+  const fillColor = filled
+    ? customColor || '#FACC15'
+    : customColor
+      ? `${customColor}2E`
+      : 'rgba(250, 204, 21, 0.22)';
+  const strokeColor = customColor || '#CA8A04';
+
   return (
     <svg
       width={size}
@@ -75,8 +88,8 @@ export const YellowStarIcon: React.FC<YellowStarIconProps> = ({
     >
       <path
         d={STAR_PATH}
-        fill={filled ? '#FACC15' : 'rgba(250, 204, 21, 0.22)'}
-        stroke="#CA8A04"
+        fill={fillColor}
+        stroke={strokeColor}
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
