@@ -335,22 +335,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const canRunBackup = folderStatus.fsSupported && folderStatus.backupFolderConnected;
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-9 max-w-4xl mx-auto">
+    <div className="h-full overflow-y-auto px-8 py-9 max-w-4xl mx-auto space-y-9">
       {/* Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-3 pb-7 border-b border-[#800020]/[0.09]">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
           <p className="text-[15px] text-[#6E6E73] mt-1">
             Workspace folders, backups, app typography, archive retention, and desktop updates.
           </p>
         </div>
-        <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5]/80 border border-[#800020]/[0.12] text-[14px] font-semibold text-[#800020] tabular-nums">
+        <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5] border border-[#800020]/[0.1] text-[14px] font-semibold text-[#800020] tabular-nums">
           v{appVersion}
         </span>
       </div>
 
       {/* Folders & Backup */}
-      <section className="py-7 border-b border-[#800020]/[0.09] space-y-4">
+      <section className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
@@ -383,7 +383,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 await onRunBackupNow();
                 setBackingUp(false);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 disabled:opacity-45 disabled:hover:bg-[#FFF9F2] text-[14px] font-medium text-[#1D1D1F] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F5EEDB] border border-[#800020]/[0.12] hover:bg-[#EFE3CC] disabled:opacity-45 disabled:hover:bg-[#F5EEDB] text-[14px] font-medium text-[#1D1D1F] transition-colors"
             >
               <RefreshCw className={`w-4 h-4 text-[#800020] ${backingUp ? 'animate-spin' : ''}`} />
               <span>{backingUp ? 'Backing up…' : 'Backup Now'}</span>
@@ -392,7 +392,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex items-center justify-between gap-4">
+          <div className="p-4 sq-md bg-[#F5EEDB] border border-[#800020]/[0.07] flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-[#6E6E73]">Main Folder</div>
               <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
@@ -412,7 +412,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex items-center justify-between gap-4">
+          <div className="p-4 sq-md bg-[#F5EEDB] border border-[#800020]/[0.07] flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-[#6E6E73]">Backup Folder</div>
               <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
@@ -431,7 +431,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               onClick={onPickBackupFolder}
               disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.09] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-[#F3E6D5]/65 transition-colors"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.09] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-white transition-colors"
             >
               <ShieldCheck className="w-4 h-4 text-[#800020]" />
               <span>{backupFolderDisplay && !folderStatus.backupFolderConnected ? 'Reconnect' : 'Select'}</span>
@@ -439,7 +439,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="px-4 py-2.5 sq-sm bg-[#F3E6D5]/35 border border-[#800020]/[0.07] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
+        <div className="px-4 py-2.5 sq-sm bg-[#FBF4EA] border border-[#800020]/[0.06] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
           <div className="flex items-center gap-2.5">
             <CloudOff className="w-4 h-4 text-[#86868B] shrink-0" />
             <span>
@@ -447,14 +447,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               storage only for now.
             </span>
           </div>
-          <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5]/90 text-[#800020] text-[14px] font-medium shrink-0">
+          <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-medium shrink-0">
             Coming Soon
           </span>
         </div>
       </section>
 
       {/* Primary & Secondary Fonts */}
-      <section className="py-7 border-b border-[#800020]/[0.09] space-y-4">
+      <section className="space-y-4">
         <div>
           <div className="flex items-center gap-2.5">
             <Type className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
@@ -492,7 +492,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         />
 
         {fontNotice && (
-          <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/45 border border-[#800020]/[0.12] flex items-center justify-between gap-3 text-[14px] text-[#800020]">
+          <div className="px-3.5 py-2.5 sq-sm bg-[#F5EEDB] border border-[#800020]/[0.12] flex items-center justify-between gap-3 text-[14px] text-[#800020]">
             <div className="flex items-center gap-2 min-w-0">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{fontNotice}</span>
@@ -512,7 +512,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Primary Font Card */}
-          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] space-y-3">
+          <div className="p-4 sq-md bg-[#F5EEDB] border border-[#800020]/[0.07] space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <label className="text-[14px] font-semibold text-[#1D1D1F] block">
@@ -524,7 +524,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => primaryFontInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.08] hover:bg-white hover:border-[#D45060]/45 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
                 >
                   <Upload className="w-4 h-4 text-[#800020]" />
                   <span>Load Font</span>
@@ -551,7 +551,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Secondary Font Card */}
-          <div className="p-4 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] space-y-3">
+          <div className="p-4 sq-md bg-[#F5EEDB] border border-[#800020]/[0.07] space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <label className="text-[14px] font-semibold text-[#1D1D1F] block">
@@ -563,7 +563,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => secondaryFontInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.08] hover:bg-white hover:border-[#D45060]/45 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
                 >
                   <Upload className="w-4 h-4 text-[#800020]" />
                   <span>Load Font</span>
@@ -590,9 +590,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Softly Framed Live Preview Card */}
+        {/* Clean Harmonious Live Preview */}
         <div
-          className="px-5 py-4 sq-md bg-[#FFF9F2]/90 border border-[#800020]/[0.09] space-y-1"
+          className="px-5 py-4 sq-md bg-[#FFFDF9] border border-[#800020]/[0.07] space-y-1"
           style={{ fontFamily: previewStack }}
         >
           <div className="text-[14px] font-semibold text-[#6E6E73]">
@@ -610,7 +610,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Archive Retention */}
-      <section className="py-7 border-b border-[#800020]/[0.09] space-y-4">
+      <section className="space-y-4">
         <div>
           <div className="flex items-center gap-2.5">
             <Archive className="w-[18px] h-[18px] text-[#800020] shrink-0" strokeWidth={1.75} />
@@ -623,7 +623,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </p>
         </div>
 
-        <div className="px-4 py-3.5 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex flex-wrap items-center justify-between gap-4">
+        <div className="px-4 py-3.5 sq-md bg-[#F5EEDB] border border-[#800020]/[0.07] flex flex-wrap items-center justify-between gap-4">
           <div className="text-[14px] text-[#3A3A3C]">
             Auto-delete after{' '}
             <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
@@ -632,7 +632,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-[#F3E6D5]/85 border border-[#800020]/[0.07]">
+            <div className="grid grid-cols-4 gap-1 p-1 sq-sm bg-[#EAE0CE] border border-[#800020]/[0.06]">
               {ARCHIVE_RETENTION_PRESETS.map((days) => {
                 const active = retentionMode === 'preset' && defaultRetention === days;
                 return (
@@ -646,7 +646,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                     className={`px-3 py-1.5 sq-xs text-[14px] font-semibold transition-all ${
                       active
-                        ? 'bg-white text-[#800020] shadow-xs'
+                        ? 'bg-[#FFF9F2] text-[#800020] shadow-xs'
                         : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                     }`}
                   >
@@ -659,7 +659,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => setRetentionMode('custom')}
                 className={`px-3 py-1.5 sq-xs text-[14px] font-semibold transition-all ${
                   retentionMode === 'custom'
-                    ? 'bg-white text-[#800020] shadow-xs'
+                    ? 'bg-[#FFF9F2] text-[#800020] shadow-xs'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                 }`}
               >
@@ -686,7 +686,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   onBlur={() => setCustomRetentionInput(String(defaultRetention))}
                   aria-label="Custom default retention days"
-                  className="w-20 px-2.5 py-1.5 sq-sm bg-white border border-black/[0.09] text-[14px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
+                  className="w-20 px-2.5 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] text-[14px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
                 />
                 <span className="text-[14px] text-[#6E6E73]">days</span>
               </div>
@@ -696,7 +696,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Desktop Updates (GitHub Releases) */}
-      <section className="py-7 space-y-4">
+      <section className="space-y-4 pb-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
@@ -714,7 +714,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setReleaseNotesOpen(true)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.16] hover:bg-[#F3E6D5]/70 text-[14px] font-medium text-[#800020] transition-colors"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[#F5EEDB] border border-[#800020]/[0.12] hover:bg-[#EFE3CC] text-[14px] font-medium text-[#800020] transition-colors"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Release Notes</span>
@@ -745,7 +745,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="button"
               onClick={() => void handleCheckForUpdates()}
               disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
-              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 disabled:opacity-50 text-[14px] font-medium text-[#1D1D1F] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F5EEDB] border border-[#800020]/[0.12] hover:bg-[#EFE3CC] disabled:opacity-50 text-[14px] font-medium text-[#1D1D1F] transition-colors"
             >
               <RefreshCw
                 className={`w-4 h-4 text-[#800020] ${
@@ -761,7 +761,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Understated Inline Update Status Strip */}
         {updateStatus.state !== 'idle' && (
-          <div className="px-4 py-3 sq-md bg-[#FFF9F2] border border-[#800020]/[0.09] flex flex-wrap items-center justify-between gap-3 text-[14px]">
+          <div className="px-4 py-3 sq-md bg-[#F5EEDB]/80 border border-[#800020]/[0.07] flex flex-wrap items-center justify-between gap-3 text-[14px]">
             <div className="flex items-center gap-2 min-w-0">
               {updateStatus.state === 'checking' && (
                 <>
