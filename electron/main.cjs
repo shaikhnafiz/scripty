@@ -1,11 +1,254 @@
-const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell } = require('electron');
 const { execFile } = require('node:child_process');
+const fs = require('node:fs');
 const path = require('node:path');
+const { autoUpdater } = require('electron-updater');
 
 const DEV_SERVER_URL = process.env.SCRIPTY_DEV_SERVER_URL || 'http://localhost:5173';
+const GITHUB_OWNER = 'shaikhnafiz';
+const GITHUB_REPO = 'scripty';
+const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`;
+const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 
 let mainWindow = null;
 let cachedSystemFonts = null;
+let updaterInitialized = false;
+let lastUpdateStatus = {
+  state: 'idle',
+  currentVersion: app.getVersion(),
+  canAutoDownload: app.isPackaged,
+};
+
+function resolveAppIcon() {
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'icon.ico'),
+    path.join(__dirname, '..', 'build', 'icon.png'),
+    path.join(__dirname, '..', 'public', 'icon.png'),
+    path.join(__dirname, '..', 'public', 'favicon.png'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const img = nativeImage.createFromPath(candidate);
+      if (!img.isEmpty()) return img;
+    } catch {
+      // Ignore invalid or missing icon candidate and fall back gracefully.
+    }
+  }
+  return undefined;
+}
+
+function normalizeSemver(version) {
+  return String(version || '')
+    .trim()
+    .replace(/^v/i, '')
+    .split(/[-+]/)[0]
+    .split('.')
+    .map((part) => Number.parseInt(part, 10) || 0);
+}
+
+function compareSemver(a, b) {
+  const pa = normalizeSemver(a);
+  const pb = normalizeSemver(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+function formatReleaseNotes(notes) {
+  if (!notes) return '';
+  const raw = Array.isArray(notes)
+    ? notes
+        .map((entry) => {
+          const header = entry?.version ? `v${entry.version}` : '';
+          const body = entry?.note ? String(entry.note) : '';
+          return [header, body].filter(Boolean).join('\n');
+        })
+        .join('\n\n')
+    : String(notes);
+
+  return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function formatUpdaterError(err) {
+  const raw = err instanceof Error ? err.message : String(err || 'Unknown update error');
+  if (/net::|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed/i.test(raw)) {
+    return 'Could not reach GitHub Releases. Check your internet connection and try again.';
+  }
+  return raw;
+}
+
+function broadcastUpdateStatus(nextStatus) {
+  lastUpdateStatus = {
+    ...nextStatus,
+    currentVersion: app.getVersion(),
+    canAutoDownload: app.isPackaged,
+  };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('scripty:update-status', lastUpdateStatus);
+  }
+  return lastUpdateStatus;
+}
+
+function initAutoUpdater() {
+  if (updaterInitialized) return;
+  updaterInitialized = true;
+
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  if (!app.isPackaged) return;
+
+  try {
+    autoUpdater.setFeedURL({
+      provider: 'github',
+      owner: GITHUB_OWNER,
+      repo: GITHUB_REPO,
+    });
+  } catch {
+    // Package build may already embed app-update.yml.
+  }
+
+  autoUpdater.on('checking-for-update', () => {
+    broadcastUpdateStatus({ state: 'checking' });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    const version = String(info?.version || '').replace(/^v/i, '');
+    broadcastUpdateStatus({
+      state: 'available',
+      latestVersion: version,
+      releaseName: info?.releaseName || (version ? `v${version}` : 'New Release'),
+      releaseNotes: formatReleaseNotes(info?.releaseNotes),
+      releaseUrl: version ? `${GITHUB_RELEASES_URL}/tag/v${version}` : GITHUB_RELEASES_URL,
+      publishedAt: info?.releaseDate || undefined,
+    });
+  });
+
+  autoUpdater.on('update-not-available', (info) => {
+    const version = String(info?.version || app.getVersion()).replace(/^v/i, '');
+    broadcastUpdateStatus({
+      state: 'up-to-date',
+      latestVersion: version,
+      releaseUrl: GITHUB_RELEASES_URL,
+      message: 'You are on the latest version.',
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    broadcastUpdateStatus({
+      ...lastUpdateStatus,
+      state: 'downloading',
+      progressPercent: Math.max(0, Math.min(100, Math.round(progress?.percent || 0))),
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    const version = String(info?.version || lastUpdateStatus.latestVersion || '').replace(
+      /^v/i,
+      ''
+    );
+    broadcastUpdateStatus({
+      ...lastUpdateStatus,
+      state: 'downloaded',
+      latestVersion: version || lastUpdateStatus.latestVersion,
+      releaseNotes: formatReleaseNotes(info?.releaseNotes) || lastUpdateStatus.releaseNotes,
+      releaseUrl: version ? `${GITHUB_RELEASES_URL}/tag/v${version}` : GITHUB_RELEASES_URL,
+      progressPercent: 100,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    broadcastUpdateStatus({
+      state: 'error',
+      releaseUrl: GITHUB_RELEASES_URL,
+      message: formatUpdaterError(err),
+    });
+  });
+}
+
+async function checkForGitHubUpdates() {
+  initAutoUpdater();
+  const currentVersion = app.getVersion();
+  broadcastUpdateStatus({ state: 'checking' });
+
+  if (app.isPackaged) {
+    try {
+      await autoUpdater.checkForUpdates();
+      return lastUpdateStatus;
+    } catch (err) {
+      return broadcastUpdateStatus({
+        state: 'error',
+        releaseUrl: GITHUB_RELEASES_URL,
+        message: formatUpdaterError(err),
+      });
+    }
+  }
+
+  // Unpackaged dev check against public GitHub Releases API (safe without app-update.yml).
+  try {
+    const response = await fetch(GITHUB_LATEST_RELEASE_API, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'Scripty-Desktop',
+      },
+    });
+
+    if (response.status === 404) {
+      return broadcastUpdateStatus({
+        state: 'up-to-date',
+        latestVersion: currentVersion,
+        releaseUrl: GITHUB_RELEASES_URL,
+        message: 'You are up to date (no GitHub releases published yet).',
+      });
+    }
+
+    if (!response.ok) {
+      throw new Error(`GitHub returned status ${response.status}.`);
+    }
+
+    const data = await response.json();
+    const rawTag = String(data?.tag_name || '').trim();
+    const latestVersion = rawTag.replace(/^v/i, '') || currentVersion;
+    const releaseUrl =
+      typeof data?.html_url === 'string' && data.html_url ? data.html_url : GITHUB_RELEASES_URL;
+
+    if (compareSemver(latestVersion, currentVersion) > 0) {
+      return broadcastUpdateStatus({
+        state: 'available',
+        latestVersion,
+        releaseName: data?.name || rawTag || `v${latestVersion}`,
+        releaseNotes: formatReleaseNotes(data?.body),
+        releaseUrl,
+        publishedAt: data?.published_at || undefined,
+      });
+    }
+
+    return broadcastUpdateStatus({
+      state: 'up-to-date',
+      latestVersion,
+      releaseUrl,
+      message: 'You are on the latest version.',
+    });
+  } catch (err) {
+    return broadcastUpdateStatus({
+      state: 'error',
+      releaseUrl: GITHUB_RELEASES_URL,
+      message: formatUpdaterError(err),
+    });
+  }
+}
 
 function execFileAsync(command, args) {
   return new Promise((resolve) => {
@@ -90,12 +333,14 @@ function isLocalAppUrl(targetUrl) {
 }
 
 function createMainWindow() {
+  const windowIcon = resolveAppIcon();
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
     minWidth: 960,
     minHeight: 640,
     title: 'Scripty',
+    ...(windowIcon ? { icon: windowIcon } : {}),
     backgroundColor: '#FFF9F2',
     autoHideMenuBar: true,
     show: false,
@@ -105,6 +350,13 @@ function createMainWindow() {
       devTools: true,
       preload: path.join(__dirname, 'preload.cjs'),
     },
+  });
+
+  mainWindow.on('page-title-updated', (event) => {
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setTitle('Scripty');
+    }
   });
 
   mainWindow.once('ready-to-show', () => {
@@ -193,12 +445,62 @@ function createMainWindow() {
 app.setName('Scripty');
 
 app.whenReady().then(() => {
+  initAutoUpdater();
+
   ipcMain.handle('scripty:get-system-fonts', async () => {
     try {
       return await discoverSystemFonts();
     } catch {
       return [];
     }
+  });
+
+  ipcMain.handle('scripty:get-update-status', () => lastUpdateStatus);
+
+  ipcMain.handle('scripty:check-updates', async () => checkForGitHubUpdates());
+
+  ipcMain.handle('scripty:download-update', async () => {
+    if (!app.isPackaged) {
+      const targetUrl = lastUpdateStatus.releaseUrl || GITHUB_RELEASES_URL;
+      await shell.openExternal(targetUrl);
+      return lastUpdateStatus;
+    }
+    try {
+      broadcastUpdateStatus({
+        ...lastUpdateStatus,
+        state: 'downloading',
+        progressPercent: 0,
+      });
+      await autoUpdater.downloadUpdate();
+      return lastUpdateStatus;
+    } catch (err) {
+      return broadcastUpdateStatus({
+        state: 'error',
+        releaseUrl: lastUpdateStatus.releaseUrl || GITHUB_RELEASES_URL,
+        message: formatUpdaterError(err),
+      });
+    }
+  });
+
+  ipcMain.handle('scripty:install-update', () => {
+    if (app.isPackaged && lastUpdateStatus.state === 'downloaded') {
+      setImmediate(() => {
+        autoUpdater.quitAndInstall();
+      });
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle('scripty:open-external', async (_event, targetUrl) => {
+    if (
+      typeof targetUrl === 'string' &&
+      (targetUrl.startsWith('https://') || targetUrl.startsWith('http://'))
+    ) {
+      await shell.openExternal(targetUrl);
+      return true;
+    }
+    return false;
   });
 
   // Preserve Chromium File System Access API (showDirectoryPicker) when users pick folders.

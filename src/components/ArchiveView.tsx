@@ -80,17 +80,14 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
     <div className="h-full overflow-y-auto px-8 py-8 max-w-5xl mx-auto space-y-6">
       {/* Header + Default Retention Control */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Archive className="w-8 h-8 text-[#800020] shrink-0" strokeWidth={1.85} />
-          <div>
-            <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-              Archive
-            </h1>
-            <p className="text-[14.5px] text-[#6E6E73] mt-0.5">
-              Archived scripts stay here until their timer ends, then they are deleted
-              automatically.
-            </p>
-          </div>
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+            Archive
+          </h1>
+          <p className="text-[14.5px] text-[#6E6E73] mt-0.5">
+            Archived scripts stay here until their timer ends, then they are deleted
+            automatically.
+          </p>
         </div>
 
         <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[14px] font-medium text-[#1D1D1F] shadow-2xs whitespace-nowrap">

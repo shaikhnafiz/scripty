@@ -1,16 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Archive,
+  ArrowUpCircle,
+  CheckCircle2,
   CloudOff,
+  Download,
+  ExternalLink,
   FolderOpen,
   HardDrive,
   RefreshCw,
+  RotateCw,
   ShieldCheck,
+  Sparkles,
   Type,
   Upload,
   X,
 } from 'lucide-react';
+import type { AppUpdateStatus } from '../vite-env';
 import {
   buildDualFontStack,
   ensureGoogleFontCached,
@@ -44,6 +50,29 @@ interface SettingsViewProps {
   onRunBackupNow: () => Promise<void>;
 }
 
+const GITHUB_RELEASES_URL = 'https://github.com/shaikhnafiz/scripty/releases';
+const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/shaikhnafiz/scripty/releases/latest';
+
+function compareSemverStrings(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, '')
+      .split(/[-+]/)[0]
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i += 1) {
+    const va = pa[i] || 0;
+    const vb = pb[i] || 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   folderStatus,
@@ -70,6 +99,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   } | null>(null);
   const [fontNotice, setFontNotice] = useState<string | null>(null);
 
+  const [updateStatus, setUpdateStatus] = useState<AppUpdateStatus>({
+    state: 'idle',
+    currentVersion: appVersion,
+    releaseUrl: GITHUB_RELEASES_URL,
+  });
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+
   const primaryFontInputRef = useRef<HTMLInputElement>(null);
   const secondaryFontInputRef = useRef<HTMLInputElement>(null);
 
@@ -85,6 +121,132 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const desktop = window.scriptyDesktop;
+    if (!desktop) return;
+    let mounted = true;
+    void desktop.getUpdateStatus?.().then((status) => {
+      if (mounted && status) {
+        setUpdateStatus(status);
+      }
+    });
+    const unsubscribe = desktop.onUpdateStatus?.((status) => {
+      setUpdateStatus(status);
+    });
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!releaseNotesOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setReleaseNotesOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [releaseNotesOpen]);
+
+  const handleCheckForUpdates = async () => {
+    const desktop = window.scriptyDesktop;
+    if (desktop?.checkForUpdates) {
+      setUpdateStatus((prev) => ({ ...prev, state: 'checking', message: undefined }));
+      const next = await desktop.checkForUpdates();
+      setUpdateStatus(next);
+      if (next.state === 'available') {
+        setReleaseNotesOpen(true);
+      }
+      return;
+    }
+
+    // Fallback when running outside Electron preload
+    setUpdateStatus({
+      state: 'checking',
+      currentVersion: appVersion,
+      releaseUrl: GITHUB_RELEASES_URL,
+    });
+    try {
+      const response = await fetch(GITHUB_LATEST_RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (response.status === 404) {
+        setUpdateStatus({
+          state: 'up-to-date',
+          currentVersion: appVersion,
+          latestVersion: appVersion,
+          releaseUrl: GITHUB_RELEASES_URL,
+          message: 'You are up to date (no GitHub releases published yet).',
+        });
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(`GitHub returned status ${response.status}.`);
+      }
+      const data = (await response.json()) as {
+        tag_name?: string;
+        name?: string;
+        body?: string;
+        html_url?: string;
+        published_at?: string;
+      };
+      const latestVersion = (data.tag_name || '').replace(/^v/i, '') || appVersion;
+      const releaseUrl = data.html_url || GITHUB_RELEASES_URL;
+      if (compareSemverStrings(latestVersion, appVersion) > 0) {
+        setUpdateStatus({
+          state: 'available',
+          currentVersion: appVersion,
+          latestVersion,
+          releaseName: data.name || data.tag_name || `v${latestVersion}`,
+          releaseNotes: (data.body || '').trim(),
+          releaseUrl,
+          publishedAt: data.published_at,
+          canAutoDownload: false,
+        });
+        setReleaseNotesOpen(true);
+      } else {
+        setUpdateStatus({
+          state: 'up-to-date',
+          currentVersion: appVersion,
+          latestVersion,
+          releaseUrl,
+          message: 'You are on the latest version.',
+        });
+      }
+    } catch {
+      setUpdateStatus({
+        state: 'error',
+        currentVersion: appVersion,
+        releaseUrl: GITHUB_RELEASES_URL,
+        message: 'Could not reach GitHub Releases. Check your connection and try again.',
+      });
+    }
+  };
+
+  const handleOpenReleaseUrl = async (url?: string) => {
+    const target = url || updateStatus.releaseUrl || GITHUB_RELEASES_URL;
+    if (window.scriptyDesktop?.openExternal) {
+      await window.scriptyDesktop.openExternal(target);
+    } else {
+      window.open(target, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleDownloadOrInstallUpdate = async () => {
+    const desktop = window.scriptyDesktop;
+    if (updateStatus.state === 'downloaded' && desktop?.installUpdate) {
+      await desktop.installUpdate();
+      return;
+    }
+    if (desktop?.downloadUpdate && updateStatus.canAutoDownload) {
+      await desktop.downloadUpdate();
+      return;
+    }
+    await handleOpenReleaseUrl(updateStatus.releaseUrl);
+  };
 
   const handleLoadFontFile = async (file: File, target: 'primary' | 'secondary') => {
     setFontNotice(null);
@@ -172,28 +334,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const previewStack = buildDualFontStack(settings.englishFont, settings.banglaFont);
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-8 max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+    <div className="h-full overflow-y-auto px-8 py-9 max-w-4xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-wrap items-baseline justify-between gap-3 pb-7 border-b border-[#800020]/[0.1]">
         <div>
           <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F]">Settings</h1>
-          <p className="text-[15px] text-[#6E6E73] mt-0.5">
-            Manage workspace folders, automatic backups, app interface fonts, and archive rules.
+          <p className="text-[15px] text-[#6E6E73] mt-1">
+            Workspace folders, backups, app typography, archive retention, and desktop updates.
           </p>
         </div>
-        <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5] border border-[#800020]/[0.1] shadow-2xs text-[14px] font-semibold text-[#800020] tabular-nums">
+        <span className="inline-flex items-center px-3 py-1 sq-xs bg-[#F3E6D5]/80 border border-[#800020]/[0.12] text-[14px] font-semibold text-[#800020] tabular-nums">
           Scripty v{appVersion}
         </span>
       </div>
 
       {/* Folders & Backup */}
-      <section className="apple-card sq-lg p-6 space-y-5">
+      <section className="py-8 border-b border-[#800020]/[0.1] space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <HardDrive className="w-6 h-6 text-[#800020] shrink-0" />
+          <div className="flex items-center gap-2.5">
+            <HardDrive className="w-5 h-5 text-[#800020] shrink-0" />
             <div>
               <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Folders & Backup</h2>
               <p className="text-[14px] text-[#6E6E73]">
-                Choose where Scripty saves your work and keeps a backup copy.
+                Choose where Scripty saves your work and keeps a mirror copy.
               </p>
             </div>
           </div>
@@ -204,25 +367,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               await onRunBackupNow();
               setBackingUp(false);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[14px] font-medium text-[#1D1D1F] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 text-[14px] font-medium text-[#1D1D1F] transition-colors"
           >
             <RefreshCw className={`w-4 h-4 text-[#800020] ${backingUp ? 'animate-spin' : ''}`} />
             <span>Backup Now</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex items-center justify-between gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
                 Main Folder
               </div>
-              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
+              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-1">
                 {folderStatus.mainFolderName || settings.mainFolderName || 'App Storage (Default)'}
               </div>
-              <div className="text-[14px] text-[#6E6E73] mt-0.5">
+              <p className="text-[14px] text-[#6E6E73] mt-0.5 leading-snug">
                 Stores your active scripts, spaces, posters, and media.
-              </div>
+              </p>
             </div>
             <button
               onClick={onPickMainFolder}
@@ -234,24 +397,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
 
-          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex items-center justify-between gap-3">
+          <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
                 Backup Folder
               </div>
-              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-0.5">
+              <div className="text-[16px] font-semibold text-[#1D1D1F] truncate mt-1">
                 {folderStatus.backupFolderName || settings.backupFolderName || 'Not selected'}
               </div>
-              <div className="text-[14px] text-[#6E6E73] mt-0.5">
+              <p className="text-[14px] text-[#6E6E73] mt-0.5 leading-snug">
                 {settings.lastBackupAt
                   ? `Last mirrored: ${new Date(settings.lastBackupAt).toLocaleTimeString()}`
                   : 'Keeps an automatic mirror copy for safety.'}
-              </div>
+              </p>
             </div>
             <button
               onClick={onPickBackupFolder}
               disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-[#F3E6D5]/60 transition-colors"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.1] disabled:opacity-40 text-[#1D1D1F] text-[14px] font-medium hover:bg-[#F3E6D5]/70 transition-colors"
             >
               <ShieldCheck className="w-4 h-4 text-[#800020]" />
               <span>Select</span>
@@ -259,7 +422,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="p-4 sq-md bg-[#F3E6D5]/30 border border-dashed border-[#800020]/[0.15] flex items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
+        <div className="pt-1 flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#6E6E73]">
           <div className="flex items-center gap-2.5">
             <CloudOff className="w-4 h-4 text-[#86868B] shrink-0" />
             <span>
@@ -267,23 +430,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               storage only for now.
             </span>
           </div>
-          <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-medium shrink-0">
+          <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5]/90 text-[#800020] text-[14px] font-medium shrink-0">
             Coming Soon
           </span>
         </div>
       </section>
 
       {/* Primary & Secondary Fonts */}
-      <section className="apple-card sq-lg p-6 space-y-6">
-        <div className="flex items-center gap-3">
-          <Type className="w-6 h-6 text-[#D45060] shrink-0" />
+      <section className="py-8 border-b border-[#800020]/[0.1] space-y-6">
+        <div className="flex items-center gap-2.5">
+          <Type className="w-5 h-5 text-[#D45060] shrink-0" />
           <div>
             <h2 className="text-[19px] font-semibold text-[#1D1D1F]">
               App UI Fonts (Primary & Secondary)
             </h2>
             <p className="text-[14px] text-[#6E6E73]">
-              Applies to Scripty&apos;s interface chrome (sidebar, dashboard, menus, and toolbars).
-              Individual scripts and templates keep their own writing fonts.
+              Applies to Scripty&apos;s interface chrome. Individual scripts keep their own writing
+              fonts.
             </p>
           </div>
         </div>
@@ -330,21 +493,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* Primary Font Column */}
-          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020] block">
                   Primary Font
                 </label>
-                <span className="text-[13.5px] text-[#6E6E73]">English / Default</span>
+                <span className="text-[14px] text-[#6E6E73]">English / Default</span>
               </div>
               <Tooltip content="Load font file (.ttf, .otf, .woff2)" side="top">
                 <button
                   type="button"
                   onClick={() => primaryFontInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
                 >
                   <Upload className="w-4 h-4 text-[#800020]" />
                   <span>Load Font</span>
@@ -373,10 +536,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {primaryCustom.map((f) => (
                   <span
                     key={f.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] text-[14px]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-[#FFF9F2] border border-black/[0.08] text-[14px]"
                   >
                     <span>{f.family}</span>
-                    <span className="text-[12.5px] text-[#86868B]">
+                    <span className="text-[14px] text-[#86868B]">
                       {f.source === 'google' ? 'Cached' : `.${f.format}`}
                     </span>
                     <Tooltip content="Remove saved font" side="top">
@@ -396,13 +559,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Secondary Font Column */}
-          <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] space-y-3">
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <label className="text-[14px] font-semibold uppercase tracking-wider text-[#800020] block">
                   Secondary Font
                 </label>
-                <span className="text-[13.5px] text-[#6E6E73]">
+                <span className="text-[14px] text-[#6E6E73]">
                   Bangla / Secondary script
                 </span>
               </div>
@@ -410,7 +573,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => secondaryFontInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] transition-colors shrink-0"
                 >
                   <Upload className="w-4 h-4 text-[#800020]" />
                   <span>Load Font</span>
@@ -439,10 +602,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {secondaryCustom.map((f) => (
                   <span
                     key={f.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-white border border-black/[0.08] text-[14px]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs bg-[#FFF9F2] border border-black/[0.08] text-[14px]"
                   >
                     <span>{f.family}</span>
-                    <span className="text-[12.5px] text-[#86868B]">
+                    <span className="text-[14px] text-[#86868B]">
                       {f.source === 'google' ? 'Cached' : `.${f.format}`}
                     </span>
                     <Tooltip content="Remove saved font" side="top">
@@ -462,12 +625,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Compact Live Preview */}
+        {/* Clean Live Preview Strip */}
         <div
-          className="p-5 sq-md bg-white border border-black/[0.08] space-y-1.5"
+          className="px-5 py-4 sq-md bg-[#FFF9F2]/90 border border-[#800020]/[0.1] space-y-1.5"
           style={{ fontFamily: previewStack }}
         >
-          <div className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
+          <div className="text-[14px] font-semibold uppercase tracking-wider text-[#86868B]">
             Live App UI Font Preview
           </div>
           <div className="text-[18px] font-semibold text-[#1D1D1F]">
@@ -482,27 +645,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Archive Retention */}
-      <section className="apple-card sq-lg p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Archive className="w-6 h-6 text-[#800020] shrink-0" />
-            <div>
-              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Archive Retention</h2>
-              <p className="text-[14px] text-[#6E6E73]">
-                Keep archived scripts for this long (default: 30 days) before permanent removal.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-4 sq-md bg-[#F3E6D5]/45 border border-black/[0.06] flex flex-wrap items-center justify-between gap-4">
+      <section className="py-8 border-b border-[#800020]/[0.1]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <div className="text-[15px] font-semibold text-[#1D1D1F]">Retention Period</div>
-            <div className="text-[14px] text-[#6E6E73] mt-0.5">
+            <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Archive Retention</h2>
+            <p className="text-[14px] text-[#6E6E73] mt-0.5">
               Archived scripts are permanently removed after{' '}
               <strong className="text-[#800020]">{defaultRetention}</strong>{' '}
-              {defaultRetention === 1 ? 'day' : 'days'}.
-            </div>
+              {defaultRetention === 1 ? 'day' : 'days'} (default: 30 days).
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -560,7 +711,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   onBlur={() => setCustomRetentionInput(String(defaultRetention))}
                   aria-label="Custom default retention days"
-                  className="w-20 px-2.5 py-1.5 sq-sm bg-white border border-black/[0.09] text-[14px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
+                  className="w-20 px-2.5 py-1.5 sq-sm bg-[#FFF9F2] border border-black/[0.09] text-[14px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25"
                 />
                 <span className="text-[14px] text-[#6E6E73]">days</span>
               </div>
@@ -568,6 +719,264 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Desktop Updates (GitHub Releases) */}
+      <section className="py-8 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2.5">
+              <ArrowUpCircle className="w-5 h-5 text-[#800020] shrink-0" />
+              <h2 className="text-[19px] font-semibold text-[#1D1D1F]">Updates</h2>
+              <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5]/80 text-[#800020] text-[14px] font-semibold tabular-nums">
+                v{appVersion}
+              </span>
+            </div>
+            <p className="text-[14px] text-[#6E6E73]">
+              Check GitHub Releases (<span className="font-medium text-[#3A3A3C]">shaikhnafiz/scripty</span>) for new desktop versions.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {(updateStatus.state === 'available' || updateStatus.state === 'downloaded') && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setReleaseNotesOpen(true)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.16] hover:bg-[#F3E6D5]/70 text-[14px] font-medium text-[#800020] transition-colors"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Release Notes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadOrInstallUpdate()}
+                  className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-medium transition-colors"
+                >
+                  {updateStatus.state === 'downloaded' ? (
+                    <>
+                      <RotateCw className="w-4 h-4" />
+                      <span>Restart to Update</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>
+                        {updateStatus.canAutoDownload ? 'Download & Install' : 'Download on GitHub'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleCheckForUpdates()}
+              disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
+              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#FFF9F2] border border-[#800020]/[0.14] hover:bg-[#F3E6D5]/80 disabled:opacity-50 text-[14px] font-medium text-[#1D1D1F] transition-colors"
+            >
+              <RefreshCw
+                className={`w-4 h-4 text-[#800020] ${
+                  updateStatus.state === 'checking' ? 'animate-spin' : ''
+                }`}
+              />
+              <span>
+                {updateStatus.state === 'checking' ? 'Checking…' : 'Check for Updates'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Live Update Status Row */}
+        {updateStatus.state !== 'idle' && (
+          <div className="px-4 py-3 sq-md bg-[#FFF9F2] border border-[#800020]/[0.12] flex flex-wrap items-center justify-between gap-3 text-[14px]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {updateStatus.state === 'checking' && (
+                <>
+                  <RefreshCw className="w-4 h-4 text-[#800020] animate-spin shrink-0" />
+                  <span className="text-[#3A3A3C]">Checking GitHub Releases for updates…</span>
+                </>
+              )}
+              {updateStatus.state === 'up-to-date' && (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="text-[#1D1D1F]">
+                    {updateStatus.message || `Scripty v${appVersion} is up to date.`}
+                  </span>
+                </>
+              )}
+              {updateStatus.state === 'available' && (
+                <>
+                  <Sparkles className="w-4 h-4 text-[#800020] shrink-0" />
+                  <span className="text-[#1D1D1F]">
+                    <strong className="text-[#800020]">
+                      v{updateStatus.latestVersion || 'New version'}
+                    </strong>{' '}
+                    is available to download.
+                  </span>
+                </>
+              )}
+              {updateStatus.state === 'downloading' && (
+                <div className="flex items-center gap-3 w-full sm:w-auto">
+                  <Download className="w-4 h-4 text-[#800020] shrink-0" />
+                  <span className="text-[#1D1D1F] tabular-nums">
+                    Downloading update… {updateStatus.progressPercent ?? 0}%
+                  </span>
+                  <div className="w-36 h-2 rounded-full bg-[#F3E6D5] overflow-hidden">
+                    <div
+                      className="h-full bg-[#800020] transition-all duration-200"
+                      style={{ width: `${updateStatus.progressPercent ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+              {updateStatus.state === 'downloaded' && (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-[#800020] shrink-0" />
+                  <span className="text-[#1D1D1F]">
+                    Update <strong>v{updateStatus.latestVersion}</strong> is ready. Restart Scripty
+                    to finish installing.
+                  </span>
+                </>
+              )}
+              {updateStatus.state === 'error' && (
+                <>
+                  <AlertCircle className="w-4 h-4 text-[#D45060] shrink-0" />
+                  <span className="text-[#800020]">
+                    {updateStatus.message || 'Unable to check for updates right now.'}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {updateStatus.releaseUrl && (
+              <button
+                type="button"
+                onClick={() => void handleOpenReleaseUrl(updateStatus.releaseUrl)}
+                className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#800020] hover:text-[#D45060] transition-colors shrink-0"
+              >
+                <span>Open on GitHub</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Release Notes Modal */}
+      {releaseNotesOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+          onClick={() => setReleaseNotesOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scripty-release-notes-title"
+        >
+          <div
+            className="w-full max-w-lg bg-[#FFF9F2] border border-[#800020]/[0.14] sq-lg shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-5 border-b border-[#800020]/[0.1] flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#800020]" />
+                  <span className="text-[14px] font-semibold uppercase tracking-wider text-[#800020]">
+                    Update Available
+                  </span>
+                </div>
+                <h3
+                  id="scripty-release-notes-title"
+                  className="text-[22px] font-bold text-[#1D1D1F] mt-1"
+                >
+                  {updateStatus.releaseName || `Scripty v${updateStatus.latestVersion}`}
+                </h3>
+                {updateStatus.publishedAt && (
+                  <p className="text-[14px] text-[#6E6E73] mt-0.5">
+                    Published {new Date(updateStatus.publishedAt).toLocaleDateString()}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setReleaseNotesOpen(false)}
+                aria-label="Close release notes"
+                className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F3E6D5]/70 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-6 py-5 max-h-[55vh] overflow-y-auto space-y-3">
+              <div className="text-[14px] font-semibold text-[#6E6E73] uppercase tracking-wider">
+                Release Notes
+              </div>
+              <div className="text-[14.5px] leading-relaxed text-[#2C2420] whitespace-pre-wrap">
+                {updateStatus.releaseNotes ||
+                  'A new version of Scripty is available on GitHub Releases.'}
+              </div>
+
+              {updateStatus.state === 'downloading' && (
+                <div className="pt-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[14px] text-[#800020] font-medium tabular-nums">
+                    <span>Downloading installer…</span>
+                    <span>{updateStatus.progressPercent ?? 0}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-[#F3E6D5] overflow-hidden">
+                    <div
+                      className="h-full bg-[#800020] transition-all duration-200"
+                      style={{ width: `${updateStatus.progressPercent ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 bg-[#F5EEDB]/70 border-t border-[#800020]/[0.1] flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => void handleOpenReleaseUrl(updateStatus.releaseUrl)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.08] hover:bg-[#F3E6D5]/80 text-[14px] font-medium text-[#1D1D1F] transition-colors"
+              >
+                <ExternalLink className="w-4 h-4 text-[#800020]" />
+                <span>Open on GitHub</span>
+              </button>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setReleaseNotesOpen(false)}
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.04] transition-colors"
+                >
+                  Later
+                </button>
+                <button
+                  type="button"
+                  disabled={updateStatus.state === 'downloading'}
+                  onClick={() => void handleDownloadOrInstallUpdate()}
+                  className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] disabled:opacity-50 text-white text-[14px] font-medium transition-colors"
+                >
+                  {updateStatus.state === 'downloaded' ? (
+                    <>
+                      <RotateCw className="w-4 h-4" />
+                      <span>Restart to Update</span>
+                    </>
+                  ) : updateStatus.state === 'downloading' ? (
+                    <span>Downloading…</span>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4" />
+                      <span>
+                        {updateStatus.canAutoDownload ? 'Download & Install' : 'Download on GitHub'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
