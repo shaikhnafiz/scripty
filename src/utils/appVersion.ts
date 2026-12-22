@@ -12,7 +12,7 @@ interface TauriInternalsWindow extends Window {
 export function getConfiguredAppVersion(): string {
   return typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__
     ? __APP_VERSION__
-    : '0.0.0';
+    : '1.0.0';
 }
 
 /**

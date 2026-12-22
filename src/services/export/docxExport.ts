@@ -63,20 +63,47 @@ function cleanColorHex(color?: string): string | undefined {
   return cssColorToHex6(color);
 }
 
+interface DocxFontSpec {
+  ascii: string;
+  hAnsi: string;
+  cs: string;
+  eastAsia: string;
+}
+
+function normalizeWordFontName(raw: string | undefined, fallback: string): string {
+  const clean = (raw || '').trim().replace(/['"]/g, '');
+  if (!clean) return fallback;
+  const lower = clean.toLowerCase();
+  if (lower === 'monospace') return 'Consolas';
+  if (lower.includes('sf pro display') || lower.includes('system ui')) return 'SF Pro Display';
+  return clean;
+}
+
+function buildDocxFontSpec(englishFont?: string, banglaFont?: string): DocxFontSpec {
+  const eng = normalizeWordFontName(englishFont, 'Inter');
+  const ban = normalizeWordFontName(banglaFont, 'Noto Sans Bengali');
+  return {
+    ascii: eng,
+    hAnsi: eng,
+    cs: ban,
+    eastAsia: eng,
+  };
+}
+
 function buildDocxInlineChildren(
   block: ScriptBlock,
-  fontName: string,
+  fontSpec: DocxFontSpec,
   baseOpts: {
     size?: number;
     bold?: boolean;
     italics?: boolean;
     color?: string;
-    font?: string;
+    font?: string | DocxFontSpec;
   } = {}
 ): (TextRun | ExternalHyperlink)[] {
   const runs = parseInlineRuns(block.content, block.htmlContent);
   if (runs.length === 0) {
-    return [new TextRun({ text: '', font: baseOpts.font || fontName, size: baseOpts.size })];
+    return [new TextRun({ text: '', font: baseOpts.font || fontSpec, size: baseOpts.size })];
   }
 
   return runs.map((run) => {
@@ -85,7 +112,7 @@ function buildDocxInlineChildren(
     }
     const textRun = new TextRun({
       text: run.text,
-      font: run.code ? 'Consolas' : baseOpts.font || fontName,
+      font: run.code ? 'Consolas' : baseOpts.font || fontSpec,
       size: baseOpts.size,
       bold: run.bold || baseOpts.bold,
       italics: run.italic || baseOpts.italics,
@@ -168,7 +195,7 @@ async function loadImageRunFromMedia(
 function buildInfoCellRuns(
   col: InfoColumnDef,
   val: InfoCellValue | undefined,
-  fontName: string
+  fontSpec: DocxFontSpec
 ): { runs: TextRun[]; fill?: string } {
   if (col.type === 'dropdown' && typeof val === 'string' && val) {
     const preset = resolveOptionColor(col.optionColors?.[val], 'blue');
@@ -178,7 +205,7 @@ function buildInfoCellRuns(
           text: val,
           bold: true,
           color: preset.docxText,
-          font: fontName,
+          font: fontSpec,
           size: 20,
         }),
       ],
@@ -195,7 +222,7 @@ function buildInfoCellRuns(
           text: idx < val.length - 1 ? `${item}, ` : item,
           bold: true,
           color: preset.docxText,
-          font: fontName,
+          font: fontSpec,
           size: 20,
         });
       }),
@@ -207,7 +234,7 @@ function buildInfoCellRuns(
     runs: [
       new TextRun({
         text: formatInfoValue(val),
-        font: fontName,
+        font: fontSpec,
         size: 20,
       }),
     ],
@@ -217,9 +244,11 @@ function buildInfoCellRuns(
 export async function generateDocxBlob(
   doc: ScriptDocument,
   primaryFontName = 'Inter',
-  defaultDisplayMode: CardDisplayMode = 'both'
+  defaultDisplayMode: CardDisplayMode = 'both',
+  banglaFontName = 'Noto Sans Bengali'
 ): Promise<Blob> {
   const { metadata, blocks } = doc;
+  const fontSpec = buildDocxFontSpec(primaryFontName, banglaFontName);
   const displayMode = metadata.displayModeOverride || defaultDisplayMode;
   const children: (Paragraph | Table)[] = [];
 
@@ -297,7 +326,7 @@ export async function generateDocxBlob(
         new TextRun({
           text: metadata.title || 'Untitled Script',
           bold: true,
-          font: primaryFontName,
+          font: fontSpec,
           size: 48,
         }),
       ],
@@ -309,7 +338,7 @@ export async function generateDocxBlob(
           text: `${metadata.wordCount} words  ·  ${metadata.pageCount} pages  ·  ${metadata.durationMinutes}m  ·  ${metadata.date}`,
           color: '8E8E93',
           size: 18,
-          font: primaryFontName,
+          font: fontSpec,
         }),
       ],
     })
@@ -355,7 +384,7 @@ export async function generateDocxBlob(
               new TextRun({
                 text: block.infoTable.title,
                 bold: true,
-                font: primaryFontName,
+                font: fontSpec,
                 size: 22,
               }),
             ],
@@ -369,6 +398,8 @@ export async function generateDocxBlob(
           width: { size: 100, type: WidthType.PERCENTAGE },
           rows: [
             new TableRow({
+              tableHeader: true,
+              cantSplit: true,
               children: cols.map(
                 (col) =>
                   new TableCell({
@@ -379,7 +410,7 @@ export async function generateDocxBlob(
                           new TextRun({
                             text: col.name,
                             bold: true,
-                            font: primaryFontName,
+                            font: fontSpec,
                             size: 20,
                           }),
                         ],
@@ -389,8 +420,9 @@ export async function generateDocxBlob(
               ),
             }),
             new TableRow({
+              cantSplit: true,
               children: cols.map((col) => {
-                const { runs, fill } = buildInfoCellRuns(col, values[col.id], primaryFontName);
+                const { runs, fill } = buildInfoCellRuns(col, values[col.id], fontSpec);
                 return new TableCell({
                   shading: fill ? { type: ShadingType.CLEAR, fill } : undefined,
                   children: [new Paragraph({ children: runs })],
@@ -410,7 +442,7 @@ export async function generateDocxBlob(
           new Paragraph({
             spacing: { before: 160, after: 80 },
             children: [
-              new TextRun({ text: block.label, bold: true, font: primaryFontName, size: 22 }),
+              new TextRun({ text: block.label, bold: true, font: fontSpec, size: 22 }),
             ],
           })
         );
@@ -418,6 +450,8 @@ export async function generateDocxBlob(
       const rows = block.tableData.map(
         (row, rIdx) =>
           new TableRow({
+            tableHeader: rIdx === 0,
+            cantSplit: true,
             children: row.map(
               (cell) =>
                 new TableCell({
@@ -429,7 +463,7 @@ export async function generateDocxBlob(
                         new TextRun({
                           text: cell,
                           bold: rIdx === 0,
-                          font: primaryFontName,
+                          font: fontSpec,
                           size: 20,
                         }),
                       ],
@@ -453,12 +487,13 @@ export async function generateDocxBlob(
       children.push(
         new Paragraph({
           heading: headingLevel,
+          keepNext: true,
           alignment: mapDocxAlignment(block.textAlign),
           spacing: { before: 200, after: 100 },
           shading: block.highlightColor
             ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
             : undefined,
-          children: buildDocxInlineChildren(block, primaryFontName, {
+          children: buildDocxInlineChildren(block, fontSpec, {
             bold: true,
             color: cleanColorHex(block.textColor),
           }),
@@ -472,13 +507,14 @@ export async function generateDocxBlob(
         children.push(
           new Paragraph({
             heading: HeadingLevel.HEADING_3,
+            keepNext: true,
             spacing: { before: 160, after: 60 },
             children: [
               new TextRun({
                 text: block.label,
                 bold: true,
                 color: '800020',
-                font: primaryFontName,
+                font: fontSpec,
                 size: 24,
               }),
             ],
@@ -493,7 +529,7 @@ export async function generateDocxBlob(
             type: ShadingType.CLEAR,
             fill: cleanColorHex(block.highlightColor) || 'F3E6D5',
           },
-          children: buildDocxInlineChildren(block, primaryFontName, {
+          children: buildDocxInlineChildren(block, fontSpec, {
             size: 22,
             color: cleanColorHex(block.textColor),
           }),
@@ -522,13 +558,13 @@ export async function generateDocxBlob(
                   new TextRun({
                     text: iconPrefix,
                     bold: true,
-                    font: primaryFontName,
+                    font: fontSpec,
                     size: 22,
                     color: '800020',
                   }),
                 ]
               : []),
-            ...buildDocxInlineChildren(block, primaryFontName, {
+            ...buildDocxInlineChildren(block, fontSpec, {
               size: 22,
               color: cleanColorHex(block.textColor) || '1D1D1F',
             }),
@@ -574,7 +610,7 @@ export async function generateDocxBlob(
           shading: block.highlightColor
             ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
             : undefined,
-          children: buildDocxInlineChildren(block, primaryFontName, {
+          children: buildDocxInlineChildren(block, fontSpec, {
             italics: true,
             size: 22,
             color: cleanColorHex(block.textColor) || '3A3A3C',
@@ -597,11 +633,11 @@ export async function generateDocxBlob(
             new TextRun({
               text: block.checked ? '☑  ' : '☐  ',
               bold: true,
-              font: primaryFontName,
+              font: fontSpec,
               size: 22,
               color: block.checked ? '800020' : '6E6E73',
             }),
-            ...buildDocxInlineChildren(block, primaryFontName, {
+            ...buildDocxInlineChildren(block, fontSpec, {
               size: 22,
               color: block.checked ? '8E8E93' : cleanColorHex(block.textColor),
             }).map((child) =>
@@ -609,7 +645,7 @@ export async function generateDocxBlob(
                 ? new TextRun({
                     text: block.content,
                     strike: true,
-                    font: primaryFontName,
+                    font: fontSpec,
                     size: 22,
                     color: '8E8E93',
                   })
@@ -630,7 +666,7 @@ export async function generateDocxBlob(
           shading: block.highlightColor
             ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
             : undefined,
-          children: buildDocxInlineChildren(block, primaryFontName, {
+          children: buildDocxInlineChildren(block, fontSpec, {
             size: 22,
             color: cleanColorHex(block.textColor),
           }),
@@ -652,11 +688,11 @@ export async function generateDocxBlob(
             new TextRun({
               text: `${numberedIndex}. `,
               bold: true,
-              font: primaryFontName,
+              font: fontSpec,
               size: 22,
               color: cleanColorHex(block.textColor) || '800020',
             }),
-            ...buildDocxInlineChildren(block, primaryFontName, {
+            ...buildDocxInlineChildren(block, fontSpec, {
               size: 22,
               color: cleanColorHex(block.textColor),
             }),
@@ -676,7 +712,7 @@ export async function generateDocxBlob(
             new TextRun({
               text: `Audio Clip: ${block.audioTitle || block.audioId || 'Voice Note'}`,
               bold: true,
-              font: primaryFontName,
+              font: fontSpec,
               size: 20,
               color: '800020',
             }),
@@ -695,7 +731,7 @@ export async function generateDocxBlob(
             new TextRun({
               text: `Video Reference: ${block.videoCaption || block.videoUrl || 'Embedded Video'}`,
               bold: true,
-              font: primaryFontName,
+              font: fontSpec,
               size: 20,
               color: '800020',
             }),
@@ -703,7 +739,7 @@ export async function generateDocxBlob(
               ? [
                   new TextRun({
                     text: ` (${block.videoUrl})`,
-                    font: primaryFontName,
+                    font: fontSpec,
                     size: 18,
                     color: '6E6E73',
                   }),
@@ -734,7 +770,7 @@ export async function generateDocxBlob(
                 text: block.imageCaption || `[Image: ${block.imageId || 'Asset'}]`,
                 italics: true,
                 color: '6E6E73',
-                font: primaryFontName,
+                font: fontSpec,
                 size: 18,
               }),
             ],
@@ -751,7 +787,7 @@ export async function generateDocxBlob(
         shading: block.highlightColor
           ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
           : undefined,
-        children: buildDocxInlineChildren(block, primaryFontName, {
+        children: buildDocxInlineChildren(block, fontSpec, {
           size: 22,
           color: cleanColorHex(block.textColor),
         }),
@@ -760,6 +796,34 @@ export async function generateDocxBlob(
   }
 
   const wordDoc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: { font: fontSpec },
+        },
+        title: {
+          run: { font: fontSpec },
+        },
+        heading1: {
+          run: { font: fontSpec },
+        },
+        heading2: {
+          run: { font: fontSpec },
+        },
+        heading3: {
+          run: { font: fontSpec },
+        },
+        heading4: {
+          run: { font: fontSpec },
+        },
+        heading5: {
+          run: { font: fontSpec },
+        },
+        heading6: {
+          run: { font: fontSpec },
+        },
+      },
+    },
     sections: [{ children }],
   });
 

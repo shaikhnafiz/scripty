@@ -9,6 +9,7 @@ import {
   Columns2,
   EyeOff,
   FileText,
+  FileUp,
   Image as ImageIcon,
   LayoutGrid,
   MoveVertical,
@@ -46,6 +47,7 @@ interface SpaceViewProps {
   onUpdateSpace: (updated: Space) => void;
   onOpenScript: (scriptId: string) => void;
   onCreateScript: (spaceId: string, dateOverride?: string) => void;
+  onImportDocx: (file: File, spaceId: string) => Promise<void> | void;
   onRequestArchiveScript: (script: ScriptMetadata) => void;
 }
 
@@ -135,8 +137,11 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
   onUpdateSpace,
   onOpenScript,
   onCreateScript,
+  onImportDocx,
   onRequestArchiveScript,
 }) => {
+  const [importingDocx, setImportingDocx] = useState(false);
+  const docxImportInputRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
   const [dpUrl, setDpUrl] = useState<string | null>(null);
@@ -627,6 +632,32 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                 </div>
               )}
             </div>
+
+            <input
+              ref={docxImportInputRef}
+              type="file"
+              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                setImportingDocx(true);
+                void Promise.resolve(onImportDocx(file, space.id)).finally(() =>
+                  setImportingDocx(false)
+                );
+              }}
+            />
+
+            <button
+              type="button"
+              disabled={importingDocx}
+              onClick={() => docxImportInputRef.current?.click()}
+              className="inline-flex items-center gap-2 h-11 px-4 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs disabled:opacity-50 transition-all shrink-0"
+            >
+              <FileUp className="w-4 h-4 text-[#78716C]" />
+              <span>{importingDocx ? 'Importing...' : 'Import .docx'}</span>
+            </button>
 
             <button
               onClick={() => onCreateScript(space.id)}

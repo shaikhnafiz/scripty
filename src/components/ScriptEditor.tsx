@@ -1499,7 +1499,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   const handleExportDocx = async () => {
-    const blob = await generateDocxBlob(doc, englishFont, defaultDisplayMode);
+    const blob = await generateDocxBlob(doc, englishFont, defaultDisplayMode, banglaFont);
     const filename =
       doc.metadata.docxFileName ||
       `${(doc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.docx`;

@@ -314,22 +314,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onSelectDashboard}
           title="Dashboard"
           className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2 py-2' : 'gap-3 px-2.5 py-2'
+            collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
           } sq-sm text-[15px] font-medium transition-all ${
             activeView === 'dashboard'
               ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
               : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
-          <span className="w-[43px] h-[43px] shrink-0 flex items-center justify-center">
-            <LayoutDashboard
-              strokeWidth={1.75}
-              className={`w-[30px] h-[30px] shrink-0 ${
-                activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
-              }`}
-            />
-          </span>
-          {!collapsed && <span>Dashboard</span>}
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-[43px] h-[43px] shrink-0 flex items-center justify-center">
+              <LayoutDashboard
+                strokeWidth={1.75}
+                className={`w-[34px] h-[34px] shrink-0 ${
+                  activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                }`}
+              />
+            </span>
+            {!collapsed && <span className="truncate">Dashboard</span>}
+          </div>
         </button>
       </div>
 
@@ -439,20 +441,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onSelectArchive}
           title={archivedCount > 0 ? `Archive (${archivedCount})` : 'Archive'}
           className={`w-full relative flex items-center ${
-            collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
-          } py-2.5 sq-sm text-[15px] font-medium transition-all ${
+            collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
+          } sq-sm text-[15px] font-medium transition-all ${
             activeView === 'archive'
               ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
               : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
-          <span className="flex items-center gap-3.5 min-w-0">
-            <Archive
-              className={`w-[21px] h-[21px] shrink-0 ${
-                activeView === 'archive' ? 'text-[#800020]' : 'text-[#6E6E73]'
-              }`}
-            />
-            {!collapsed && <span>Archive</span>}
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="w-[43px] h-[34px] shrink-0 flex items-center justify-center">
+              <Archive
+                strokeWidth={1.85}
+                className={`w-[22px] h-[22px] shrink-0 ${
+                  activeView === 'archive' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                }`}
+              />
+            </span>
+            {!collapsed && <span className="truncate">Archive</span>}
           </span>
           {!collapsed && archivedCount > 0 && (
             <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[14px] text-[#800020] font-semibold tabular-nums">
@@ -468,25 +473,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onSelectSettings}
           title={`Settings · v${appVersion}`}
           className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2' : 'gap-3.5 px-3.5'
-          } py-2.5 sq-sm text-[15px] font-medium transition-all ${
+            collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
+          } sq-sm text-[15px] font-medium transition-all ${
             activeView === 'settings'
               ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
               : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
           }`}
         >
-          <Settings
-            className={`w-[21px] h-[21px] shrink-0 ${
-              activeView === 'settings' ? 'text-[#800020]' : 'text-[#6E6E73]'
-            }`}
-          />
+          <span className="flex items-center gap-3 min-w-0">
+            <span className="w-[43px] h-[34px] shrink-0 flex items-center justify-center">
+              <Settings
+                strokeWidth={1.85}
+                className={`w-[22px] h-[22px] shrink-0 ${
+                  activeView === 'settings' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                }`}
+              />
+            </span>
+            {!collapsed && <span className="truncate">Settings</span>}
+          </span>
           {!collapsed && (
-            <>
-              <span>Settings</span>
-              <span className="ml-auto text-[14px] text-[#86868B] font-normal tabular-nums">
-                v{appVersion}
-              </span>
-            </>
+            <span className="ml-auto text-[14px] text-[#86868B] font-normal tabular-nums shrink-0">
+              v{appVersion}
+            </span>
           )}
         </button>
       </div>

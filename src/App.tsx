@@ -17,6 +17,7 @@ import {
 } from './data/seedData';
 import { generateDocxBlob } from './services/export/docxExport';
 import { applyDualFontCSS, restoreCustomFonts } from './services/fonts/fontLoader';
+import { parseDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
 import type {
@@ -729,6 +730,35 @@ export function App() {
     setActiveView('editor');
   };
 
+  const handleImportDocx = async (file: File, targetSpaceId?: string) => {
+    if (!index) return;
+    const spaceId = targetSpaceId || activeSpaceId || index.spaces[0]?.id;
+    if (!spaceId) return;
+
+    await flushPendingSave();
+    try {
+      const importedDoc = await parseDocxFileToScript(file, spaceId);
+      const nextIndex: WorkspaceIndex = {
+        ...index,
+        scripts: [importedDoc.metadata, ...index.scripts],
+        updatedAt: new Date().toISOString(),
+      };
+      persistIndex(nextIndex);
+      await storageService.saveScript(importedDoc);
+      setEditingTemplate(null);
+      setEditingTemplateDraft(null);
+      setTemplateEditDirty(false);
+      setActiveScript(importedDoc);
+      setSaveStatus('saved');
+      setActiveSpaceId(spaceId);
+      setActiveView('editor');
+    } catch (err) {
+      setRecoveryNotice(
+        err instanceof Error ? err.message : 'Failed to import .docx file.'
+      );
+    }
+  };
+
   const handleArchiveScript = async (scriptId: string, retentionDays: number) => {
     if (!index) return;
     const nowIso = new Date().toISOString();
@@ -852,7 +882,8 @@ export function App() {
           const docxBlob = await generateDocxBlob(
             docSnapshot,
             idxSnapshot.settings.englishFont,
-            spaceMode
+            spaceMode,
+            idxSnapshot.settings.banglaFont
           );
           await storageService.saveScript(
             docSnapshot,
@@ -1331,6 +1362,7 @@ export function App() {
             onCreateScript={(spId, dateOverride, templateId) =>
               void handleCreateScript(spId, dateOverride, templateId)
             }
+            onImportDocx={(file, spId) => handleImportDocx(file, spId)}
             onEditTemplate={(templateId) => void handleOpenTemplateForEdit(templateId)}
             onRenameTemplate={handleRenameTemplate}
             onDeleteTemplate={handleDeleteTemplate}
@@ -1344,6 +1376,7 @@ export function App() {
             onUpdateSpace={handleUpdateSpace}
             onOpenScript={handleOpenScript}
             onCreateScript={(spId, dateOverride) => void handleCreateScript(spId, dateOverride)}
+            onImportDocx={(file, spId) => handleImportDocx(file, spId)}
             onRequestArchiveScript={(script) => setArchivePendingScript(script)}
           />
         )}

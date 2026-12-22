@@ -61,22 +61,149 @@ async function waitForImages(container: HTMLElement): Promise<void> {
   );
 }
 
+function insertSpacerBefore(target: HTMLElement, heightPx: number): void {
+  if (heightPx <= 0 || !target.parentElement) return;
+  const spacer = document.createElement('div');
+  spacer.setAttribute('data-pdf-spacer', 'true');
+  spacer.style.height = `${Math.ceil(heightPx)}px`;
+  spacer.style.width = '100%';
+  target.parentElement.insertBefore(spacer, target);
+}
+
+/**
+ * Inserts explicit page-break spacers and splits multi-page tables at <tr> boundaries
+ * (cloning <thead> headers) so neither tables, rows, headings, nor compact cards get sliced.
+ */
+function paginateFlowElements(flowRoot: HTMLElement, usablePageHeightCss: number): void {
+  let pageStart = 0;
+
+  let i = 0;
+  while (i < flowRoot.children.length) {
+    const el = flowRoot.children[i] as HTMLElement;
+    if (el.tagName === 'STYLE' || el.hasAttribute('data-pdf-spacer')) {
+      i++;
+      continue;
+    }
+
+    const flowTop = flowRoot.getBoundingClientRect().top;
+    const rect = el.getBoundingClientRect();
+    const top = rect.top - flowTop;
+    const height = rect.height;
+    const bottom = top + height;
+
+    while (pageStart + usablePageHeightCss <= top + 0.5) {
+      pageStart += usablePageHeightCss;
+    }
+    const limit = pageStart + usablePageHeightCss;
+
+    if (el.tagName === 'TABLE') {
+      if (height <= usablePageHeightCss) {
+        if (bottom > limit) {
+          insertSpacerBefore(el, limit - top);
+          pageStart = limit;
+          continue;
+        }
+        i++;
+        continue;
+      }
+
+      // Tall multi-page table: split cleanly at <tr> boundaries and repeat <thead>
+      const tbody = el.querySelector('tbody');
+      const rows = tbody ? Array.from(tbody.querySelectorAll('tr')) : [];
+      let splitAtIdx = -1;
+
+      for (let r = 0; r < rows.length; r++) {
+        const rRect = rows[r].getBoundingClientRect();
+        const rTop = rRect.top - flowTop;
+        const rBottom = rTop + rRect.height;
+        if (rTop >= limit || rBottom > limit) {
+          if (r > 0) {
+            splitAtIdx = r;
+          }
+          break;
+        }
+      }
+
+      if (splitAtIdx > 0 && tbody) {
+        const continuation = el.cloneNode(false) as HTMLTableElement;
+        const thead = el.querySelector('thead');
+        if (thead) {
+          continuation.appendChild(thead.cloneNode(true));
+        }
+        const nextTbody = document.createElement('tbody');
+        for (const movedRow of rows.slice(splitAtIdx)) {
+          nextTbody.appendChild(movedRow);
+        }
+        continuation.appendChild(nextTbody);
+
+        const firstMovedRowRect = rows[splitAtIdx - 1].getBoundingClientRect();
+        const prevRowBottom = firstMovedRowRect.bottom - flowTop;
+        const spacerHeight = Math.max(0, Math.ceil(limit - prevRowBottom));
+
+        const spacer = document.createElement('div');
+        spacer.setAttribute('data-pdf-spacer', 'true');
+        spacer.style.height = `${spacerHeight}px`;
+        spacer.style.width = '100%';
+
+        el.parentElement?.insertBefore(continuation, el.nextSibling);
+        el.parentElement?.insertBefore(spacer, continuation);
+
+        pageStart = limit;
+        i++;
+        continue;
+      }
+    }
+
+    // Prevent orphan headings at the bottom of a page
+    if (el.classList.contains('pdf-heading')) {
+      const nextSibling = flowRoot.children[i + 1] as HTMLElement | undefined;
+      const nextNeeded = nextSibling
+        ? Math.min(nextSibling.getBoundingClientRect().height, 56)
+        : 0;
+      if (bottom + nextNeeded > limit && top > pageStart + 10) {
+        insertSpacerBefore(el, limit - top);
+        pageStart = limit;
+        continue;
+      }
+    }
+
+    // Keep compact blocks, cards, callouts, and media intact on one page
+    if (
+      (el.classList.contains('pdf-keep-together') || el.tagName === 'P' || el.tagName === 'HR') &&
+      height <= usablePageHeightCss * 0.94 &&
+      top < limit &&
+      bottom > limit
+    ) {
+      insertSpacerBefore(el, limit - top);
+      pageStart = limit;
+      continue;
+    }
+
+    i++;
+  }
+}
+
 /**
  * True-fidelity programmatic PDF generator using html2canvas-pro + jsPDF.
- * Embeds assigned Thumbnail/Poster visuals, inline images, styled /infotable badges,
- * headings, colors, tables, and Bangla/English dual fonts.
+ * Enforces safe page breaks across headings, tables (with repeated <thead>), and cards.
  */
 export async function generateAndDownloadPdf(
   doc: ScriptDocument,
   fontStack: string,
   defaultDisplayMode: CardDisplayMode = 'both'
 ): Promise<string> {
+  const containerWidthCss = 794;
+  const pageHeightCss = Math.floor((841.89 / 595.28) * containerWidthCss);
+  const topMarginCss = 48;
+  const bottomMarginCss = 48;
+  const usablePageHeightCss = pageHeightCss - topMarginCss - bottomMarginCss;
+
   const container = document.createElement('div');
   container.style.position = 'fixed';
   container.style.left = '-10000px';
   container.style.top = '0';
-  container.style.width = '794px';
-  container.style.padding = '52px 56px';
+  container.style.width = `${containerWidthCss}px`;
+  container.style.padding = '0 56px';
   container.style.backgroundColor = '#ffffff';
   container.style.color = '#1d1d1f';
   container.style.fontFamily = fontStack;
@@ -84,6 +211,23 @@ export async function generateAndDownloadPdf(
   container.style.lineHeight = '1.65';
 
   const parts: string[] = [];
+  parts.push(
+    `<style>
+      #pdf-flow table, #pdf-flow tbody, #pdf-flow tr { break-inside: avoid; page-break-inside: avoid; }
+      #pdf-flow thead { display: table-header-group; }
+      #pdf-flow h1, #pdf-flow h2, #pdf-flow h3, #pdf-flow h4, #pdf-flow h5, #pdf-flow h6, #pdf-flow .pdf-heading {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      #pdf-flow .pdf-keep-together { break-inside: avoid; page-break-inside: avoid; }
+      .pdf-inline code { background: rgba(243, 230, 213, 0.85); color: #800020; border-radius: 5px; padding: 1px 5px; font-family: monospace; font-size: 0.88em; }
+      .pdf-inline a { color: #800020; text-decoration: underline; }
+      .pdf-inline mark { border-radius: 3px; padding: 0 2px; }
+    </style>`
+  );
+
+  parts.push(`<div id="pdf-flow">`);
+
   const displayMode = doc.metadata.displayModeOverride || defaultDisplayMode;
 
   // Embedded Top Visuals (Thumbnail / Poster / Both)
@@ -92,7 +236,7 @@ export async function generateAndDownloadPdf(
     const posterUrl = await storageService.getMediaUrl(doc.metadata.posterMediaId);
 
     if (displayMode === 'both' && (thumbUrl || posterUrl)) {
-      parts.push(`<div style="display:flex;align-items:stretch;gap:12px;margin-bottom:22px;">`);
+      parts.push(`<div class="pdf-keep-together" style="display:flex;align-items:stretch;gap:12px;margin-bottom:22px;">`);
       if (thumbUrl) {
         parts.push(
           `<div style="flex:1.7778;aspect-ratio:16/9;overflow:hidden;border-radius:12px;border:1px solid #e5e5ea;">
@@ -102,22 +246,22 @@ export async function generateAndDownloadPdf(
       }
       if (posterUrl) {
         parts.push(
-          `<div style="flex:0.5625;aspect-ratio:9/16;overflow:hidden;border-radius:12px;border:1px solid #e5e5ea;">
-            <img src="${posterUrl}" style="width:100%;height:100%;object-fit:contain;display:block;" />
+          `<div style="flex:0.6667;aspect-ratio:2/3;overflow:hidden;border-radius:12px;border:1px solid #e5e5ea;">
+            <img src="${posterUrl}" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block;" />
           </div>`
         );
       }
       parts.push(`</div>`);
     } else if (displayMode === 'thumbnail' && thumbUrl) {
       parts.push(
-        `<div style="margin-bottom:22px;border-radius:12px;overflow:hidden;border:1px solid #e5e5ea;">
+        `<div class="pdf-keep-together" style="margin-bottom:22px;border-radius:12px;overflow:hidden;border:1px solid #e5e5ea;">
           <img src="${thumbUrl}" style="width:100%;height:auto;display:block;" />
         </div>`
       );
     } else if (displayMode === 'poster' && posterUrl) {
       parts.push(
-        `<div style="margin-bottom:22px;text-align:center;">
-          <img src="${posterUrl}" style="width:240px;height:auto;border-radius:12px;border:1px solid #e5e5ea;display:inline-block;" />
+        `<div class="pdf-keep-together" style="margin-bottom:22px;text-align:center;">
+          <img src="${posterUrl}" style="width:240px;aspect-ratio:2/3;object-fit:cover;object-position:center;border-radius:12px;border:1px solid #e5e5ea;display:inline-block;" />
         </div>`
       );
     }
@@ -125,22 +269,14 @@ export async function generateAndDownloadPdf(
 
   // Title + Subtle Stats beneath title
   parts.push(
-    `<div style="margin-bottom:6px;font-size:28px;font-weight:700;letter-spacing:-0.02em;color:#1d1d1f;">${escapeHtml(
+    `<div class="pdf-heading" style="margin-bottom:6px;font-size:28px;font-weight:700;letter-spacing:-0.02em;color:#1d1d1f;">${escapeHtml(
       doc.metadata.title || 'Untitled Script'
     )}</div>`
   );
   parts.push(
-    `<div style="margin-bottom:22px;padding-bottom:14px;border-bottom:1px solid #e5e5ea;font-size:12px;color:#8e8e93;">
+    `<div class="pdf-keep-together" style="margin-bottom:22px;padding-bottom:14px;border-bottom:1px solid #e5e5ea;font-size:12px;color:#8e8e93;">
       ${doc.metadata.wordCount} words &nbsp;·&nbsp; ${doc.metadata.pageCount} pages &nbsp;·&nbsp; ${doc.metadata.durationMinutes}m &nbsp;·&nbsp; ${escapeHtml(doc.metadata.date)}
     </div>`
-  );
-
-  parts.push(
-    `<style>
-      .pdf-inline code { background: rgba(243, 230, 213, 0.85); color: #800020; border-radius: 5px; padding: 1px 5px; font-family: monospace; font-size: 0.88em; }
-      .pdf-inline a { color: #800020; text-decoration: underline; }
-      .pdf-inline mark { border-radius: 3px; padding: 0 2px; }
-    </style>`
   );
 
   const hasInlineInfoBlock = doc.blocks.some((b) => b.type === 'infotable');
@@ -177,7 +313,7 @@ export async function generateAndDownloadPdf(
       const vals = block.infoTable.values;
       if (block.infoTable.title && block.infoTable.title !== 'Script Properties') {
         parts.push(
-          `<div style="font-size:13px;font-weight:700;margin:14px 0 6px;color:#1d1d1f;">${escapeHtml(
+          `<div class="pdf-heading" style="font-size:13px;font-weight:700;margin:14px 0 6px;color:#1d1d1f;">${escapeHtml(
             block.infoTable.title
           )}</div>`
         );
@@ -214,23 +350,34 @@ export async function generateAndDownloadPdf(
       continue;
     }
 
-    if (block.type === 'table' && block.tableData) {
+    if (block.type === 'table' && block.tableData && block.tableData.length > 0) {
       if (block.label) {
         parts.push(
-          `<div style="font-size:13px;font-weight:600;margin-top:14px;margin-bottom:6px;">${escapeHtml(
+          `<div class="pdf-heading" style="font-size:13px;font-weight:600;margin-top:14px;margin-bottom:6px;">${escapeHtml(
             block.label
           )}</div>`
         );
       }
+      const [headerRow, ...bodyRows] = block.tableData;
       parts.push(
         `<table style="width:100%;border-collapse:collapse;margin:6px 0 16px;font-size:14px;border:1px solid #e5e5ea;">
+          <thead>
+            <tr style="background:#f5f5f7;font-weight:600;">
+              ${headerRow
+                .map(
+                  (cell) =>
+                    `<th style="text-align:left;padding:7px 10px;border:1px solid #e5e5ea;">${escapeHtml(
+                      cell
+                    )}</th>`
+                )
+                .join('')}
+            </tr>
+          </thead>
           <tbody>
-            ${block.tableData
+            ${bodyRows
               .map(
-                (row, rIdx) =>
-                  `<tr style="background:${rIdx === 0 ? '#f5f5f7' : '#ffffff'};font-weight:${
-                    rIdx === 0 ? '600' : '400'
-                  };">${row
+                (row) =>
+                  `<tr style="background:#ffffff;">${row
                     .map(
                       (cell) =>
                         `<td style="padding:7px 10px;border:1px solid #e5e5ea;">${escapeHtml(
@@ -256,7 +403,7 @@ export async function generateAndDownloadPdf(
         heading6: '14px',
       };
       parts.push(
-        `<div class="pdf-inline" style="font-size:${
+        `<div class="pdf-inline pdf-heading" style="font-size:${
           sizeMap[block.type] || '17px'
         };font-weight:700;margin:16px 0 8px;${colorStyle}${bgStyle}${alignStyle}">${inlineHtml}</div>`
       );
@@ -265,7 +412,7 @@ export async function generateAndDownloadPdf(
 
     if (block.type === 'toggle') {
       parts.push(
-        `<div style="margin:12px 0;padding:12px 14px;border:1px solid #e5e5ea;border-radius:12px;background:${
+        `<div class="pdf-keep-together" style="margin:12px 0;padding:12px 14px;border:1px solid #e5e5ea;border-radius:12px;background:${
           block.highlightColor || '#f9f5ef'
         };">
           <div style="font-size:14.5px;font-weight:700;color:#800020;margin-bottom:4px;">${escapeHtml(
@@ -279,7 +426,7 @@ export async function generateAndDownloadPdf(
 
     if (block.type === 'callout') {
       parts.push(
-        `<div style="margin:12px 0;padding:12px 16px;border-radius:14px;border:1px solid rgba(128,0,32,0.12);background:${
+        `<div class="pdf-keep-together" style="margin:12px 0;padding:12px 16px;border-radius:14px;border:1px solid rgba(128,0,32,0.12);background:${
           block.highlightColor || 'rgba(243,230,213,0.65)'
         };display:flex;gap:10px;align-items:flex-start;">
           <span style="font-size:17px;line-height:1.4;">${escapeHtml(
@@ -293,7 +440,7 @@ export async function generateAndDownloadPdf(
 
     if (block.type === 'code') {
       parts.push(
-        `<pre style="margin:12px 0;padding:14px 16px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);background:${
+        `<pre class="pdf-keep-together" style="margin:12px 0;padding:14px 16px;border-radius:14px;border:1px solid rgba(0,0,0,0.08);background:${
           block.highlightColor || '#f3e6d5'
         };font-family:monospace;font-size:13.5px;white-space:pre-wrap;${colorStyle}">${escapeHtml(
           block.content
@@ -304,7 +451,7 @@ export async function generateAndDownloadPdf(
 
     if (block.type === 'quote') {
       parts.push(
-        `<blockquote class="pdf-inline" style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #800020;font-style:italic;font-size:15px;color:#3a3a3c;${bgStyle}${alignStyle}">${inlineHtml}</blockquote>`
+        `<blockquote class="pdf-inline pdf-keep-together" style="margin:12px 0;padding:6px 0 6px 14px;border-left:3px solid #800020;font-style:italic;font-size:15px;color:#3a3a3c;${bgStyle}${alignStyle}">${inlineHtml}</blockquote>`
       );
       continue;
     }
@@ -315,14 +462,14 @@ export async function generateAndDownloadPdf(
         : `<span style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid #8e8a84;flex-shrink:0;margin-top:3px;"></span>`;
       const doneStyle = block.checked ? 'text-decoration:line-through;opacity:0.55;' : '';
       parts.push(
-        `<div style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="flex:1;white-space:pre-wrap;${doneStyle}${alignStyle}">${inlineHtml}</span></div>`
+        `<div class="pdf-keep-together" style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="flex:1;white-space:pre-wrap;${doneStyle}${alignStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
 
     if (block.type === 'bullet-list') {
       parts.push(
-        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
+        `<div class="pdf-keep-together" style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
@@ -335,14 +482,14 @@ export async function generateAndDownloadPdf(
         else break;
       }
       parts.push(
-        `<div style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${itemOrder}.</strong><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
+        `<div class="pdf-keep-together" style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${itemOrder}.</strong><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
       );
       continue;
     }
 
     if (block.type === 'audio') {
       parts.push(
-        `<div style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
+        `<div class="pdf-keep-together" style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
           🎙 Audio Clip: ${escapeHtml(block.audioTitle || block.audioId || 'Voice Note')}
         </div>`
       );
@@ -351,7 +498,7 @@ export async function generateAndDownloadPdf(
 
     if (block.type === 'video') {
       parts.push(
-        `<div style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
+        `<div class="pdf-keep-together" style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
           🎬 Video Embed: ${escapeHtml(block.videoCaption || block.videoUrl || 'Reference Video')}
         </div>`
       );
@@ -362,7 +509,7 @@ export async function generateAndDownloadPdf(
       const imgUrl = await storageService.getMediaUrl(block.imageId);
       if (imgUrl) {
         parts.push(
-          `<div style="margin:14px 0;text-align:center;">
+          `<div class="pdf-keep-together" style="margin:14px 0;text-align:center;">
             <img src="${imgUrl}" style="width:100%;height:auto;border-radius:10px;border:1px solid #e5e5ea;display:block;" />
             ${
               block.imageCaption
@@ -382,14 +529,22 @@ export async function generateAndDownloadPdf(
     );
   }
 
+  parts.push(`</div>`);
   container.innerHTML = parts.join('');
   document.body.appendChild(container);
 
   try {
     await document.fonts.ready;
     await waitForImages(container);
+
+    const flowRoot = container.querySelector('#pdf-flow') as HTMLElement | null;
+    if (flowRoot) {
+      paginateFlowElements(flowRoot, usablePageHeightCss);
+    }
+
+    const scale = 2;
     const canvas = await html2canvas(container, {
-      scale: 2,
+      scale,
       useCORS: true,
       backgroundColor: '#ffffff',
     });
@@ -400,23 +555,54 @@ export async function generateAndDownloadPdf(
       format: 'a4',
     });
 
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const imgWidth = pageWidth;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-    const imgData = canvas.toDataURL('image/png');
+    const pageWidthPt = pdf.internal.pageSize.getWidth();
+    const pageHeightPt = pdf.internal.pageSize.getHeight();
+    const sliceCssHeight = usablePageHeightCss;
+    const sliceCanvasHeight = Math.round(sliceCssHeight * scale);
+    const fullPageCanvasHeight = Math.round(pageHeightCss * scale);
+    const topPadCanvas = Math.round(topMarginCss * scale);
 
-    let heightLeft = imgHeight;
-    let position = 0;
+    let offsetCanvasY = 0;
+    let pageIndex = 0;
 
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-    heightLeft -= pageHeight;
+    while (offsetCanvasY < canvas.height - 4) {
+      const remaining = canvas.height - offsetCanvasY;
+      const drawHeight = Math.min(sliceCanvasHeight, remaining);
 
-    while (heightLeft > 0) {
-      position -= pageHeight;
-      pdf.addPage();
-      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-      heightLeft -= pageHeight;
+      const pageCanvas = document.createElement('canvas');
+      pageCanvas.width = canvas.width;
+      pageCanvas.height = fullPageCanvasHeight;
+      const ctx = pageCanvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        ctx.drawImage(
+          canvas,
+          0,
+          offsetCanvasY,
+          canvas.width,
+          drawHeight,
+          0,
+          topPadCanvas,
+          canvas.width,
+          drawHeight
+        );
+      }
+
+      if (pageIndex > 0) {
+        pdf.addPage();
+      }
+      pdf.addImage(
+        pageCanvas.toDataURL('image/png'),
+        'PNG',
+        0,
+        0,
+        pageWidthPt,
+        pageHeightPt
+      );
+
+      offsetCanvasY += sliceCanvasHeight;
+      pageIndex += 1;
     }
 
     const fileName = `${

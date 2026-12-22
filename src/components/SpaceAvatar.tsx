@@ -12,7 +12,7 @@ interface SpaceAvatarProps {
 export const SpaceAvatar: React.FC<SpaceAvatarProps> = ({
   space,
   sizeClassName = 'w-[43px] h-[43px]',
-  iconClassName = 'w-[32px] h-[32px] shrink-0',
+  iconClassName = 'w-[34px] h-[34px] shrink-0',
 }) => {
   const [dpUrl, setDpUrl] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);

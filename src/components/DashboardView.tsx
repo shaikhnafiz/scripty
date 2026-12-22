@@ -6,6 +6,7 @@ import {
   Clock,
   FilePlus2,
   FileText,
+  FileUp,
   Film,
   GripVertical,
   Image as ImageIcon,
@@ -45,6 +46,7 @@ interface DashboardViewProps {
   onRestoreDefaultWidgets: () => void;
   onOpenScript: (scriptId: string) => void;
   onCreateScript: (targetSpaceId?: string, dateOverride?: string, templateId?: string) => void;
+  onImportDocx: (file: File, targetSpaceId?: string) => Promise<void> | void;
   onEditTemplate: (templateId: string) => void;
   onRenameTemplate: (templateId: string, name: string, keyword: string) => void;
   onDeleteTemplate: (templateId: string) => void;
@@ -181,6 +183,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onRestoreDefaultWidgets,
   onOpenScript,
   onCreateScript,
+  onImportDocx,
   onEditTemplate,
   onRenameTemplate,
   onDeleteTemplate,
@@ -200,6 +203,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [deletingTemplate, setDeletingTemplate] = useState<ScriptTemplate | null>(null);
   const [nowTs] = useState(() => Date.now());
   const widgetMenuRef = useRef<HTMLDivElement>(null);
+  const docxImportInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!openMenuWidgetId) return;
@@ -1395,27 +1399,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => setNewScriptModal(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
+                onClick={() => docxImportInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.09] text-[#1C1917] text-[14px] font-medium transition-colors"
               >
-                Cancel
+                <FileUp className="w-4 h-4 text-[#78716C]" />
+                <span>Import .docx</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const { spaceId, templateId } = newScriptModal;
-                  setNewScriptModal(null);
-                  onCreateScript(spaceId, undefined, templateId || undefined);
-                }}
-                className="inline-flex items-center gap-2 px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Create Script</span>
-              </button>
+
+              <div className="flex items-center gap-2.5 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => setNewScriptModal(null)}
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { spaceId, templateId } = newScriptModal;
+                    setNewScriptModal(null);
+                    onCreateScript(spaceId, undefined, templateId || undefined);
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Create Script</span>
+                </button>
+              </div>
             </div>
+
+            <input
+              ref={docxImportInputRef}
+              type="file"
+              accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file || !newScriptModal) return;
+                const { spaceId } = newScriptModal;
+                setNewScriptModal(null);
+                void onImportDocx(file, spaceId);
+              }}
+            />
           </div>
         </div>
       )}
