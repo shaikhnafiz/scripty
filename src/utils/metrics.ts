@@ -1,4 +1,10 @@
-import type { InfoTableData, ScriptBlock } from '../types/scripty';
+import type {
+  InfoCellValue,
+  InfoColumnDef,
+  InfoTableData,
+  ProgressPropertyValue,
+  ScriptBlock,
+} from '../types/scripty';
 
 export function countWordsInText(text: string): number {
   const cleaned = text.trim();
@@ -134,14 +140,162 @@ export function formatDateHeading(dateStr: string): string {
   });
 }
 
+function roundMetricDecimal(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+export function clampProgressRating(
+  value: number,
+  max: number
+): ProgressPropertyValue {
+  const safeMax = Number.isFinite(max) && max > 0 ? roundMetricDecimal(max) : 10;
+  const rawVal = Number.isFinite(value) ? value : 0;
+  const clamped = Math.min(Math.max(0, rawVal), safeMax);
+  return {
+    value: roundMetricDecimal(clamped),
+    max: safeMax,
+  };
+}
+
+export function normalizeRatingValue(
+  raw: InfoCellValue | number | null | undefined
+): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    const obj = raw as Partial<ProgressPropertyValue>;
+    if (typeof obj.value === 'number' && Number.isFinite(obj.value)) {
+      return roundMetricDecimal(Math.max(0, obj.value));
+    }
+    return null;
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return roundMetricDecimal(Math.max(0, raw));
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const slashMatch = trimmed.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
+    const num = slashMatch ? Number.parseFloat(slashMatch[1]) : Number.parseFloat(trimmed);
+    if (Number.isFinite(num)) {
+      return roundMetricDecimal(Math.max(0, num));
+    }
+  }
+  return null;
+}
+
+export function normalizeProgressRatingValue(
+  raw: InfoCellValue | number | null | undefined,
+  defaultMax = 10
+): ProgressPropertyValue | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    const obj = raw as Partial<ProgressPropertyValue>;
+    const maxNum = typeof obj.max === 'number' && Number.isFinite(obj.max) && obj.max > 0
+      ? obj.max
+      : defaultMax;
+    const valNum = typeof obj.value === 'number' && Number.isFinite(obj.value)
+      ? obj.value
+      : 0;
+    return clampProgressRating(valNum, maxNum);
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return clampProgressRating(raw, defaultMax);
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const slashMatch = trimmed.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
+    if (slashMatch) {
+      const valNum = Number.parseFloat(slashMatch[1]);
+      const maxNum = Number.parseFloat(slashMatch[2]);
+      if (Number.isFinite(valNum) && Number.isFinite(maxNum) && maxNum > 0) {
+        return clampProgressRating(valNum, maxNum);
+      }
+    }
+    const singleNum = Number.parseFloat(trimmed);
+    if (Number.isFinite(singleNum)) {
+      return clampProgressRating(singleNum, defaultMax);
+    }
+  }
+  return null;
+}
+
+export function resolveColumnValue(
+  infoTable: InfoTableData | undefined,
+  col: InfoColumnDef
+): InfoCellValue | undefined {
+  if (!infoTable || !infoTable.values) return undefined;
+  if (Object.prototype.hasOwnProperty.call(infoTable.values, col.id)) {
+    return infoTable.values[col.id];
+  }
+  if (Object.prototype.hasOwnProperty.call(infoTable.values, col.name)) {
+    return infoTable.values[col.name];
+  }
+  const targetName = col.name.trim().toLowerCase();
+  for (const [key, value] of Object.entries(infoTable.values)) {
+    if (key.trim().toLowerCase() === targetName) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+export function hasVisiblePropertyValue(
+  val: InfoCellValue | undefined,
+  col: InfoColumnDef
+): boolean {
+  if (val === undefined || val === null) return false;
+  if (col.type === 'progress') {
+    return normalizeProgressRatingValue(val, 10) !== null;
+  }
+  if (col.type === 'rating') {
+    return normalizeRatingValue(val) !== null;
+  }
+  if (typeof val === 'boolean') {
+    return true;
+  }
+  if (typeof val === 'number') {
+    return !Number.isNaN(val);
+  }
+  if (Array.isArray(val)) {
+    return val.length > 0;
+  }
+  if (typeof val === 'string') {
+    return val.trim().length > 0;
+  }
+  return false;
+}
+
+export function formatPropertyValueText(
+  val: InfoCellValue | undefined,
+  col?: InfoColumnDef
+): string {
+  if (val === undefined || val === null) return '';
+  if (col?.type === 'rating') {
+    const rat = normalizeRatingValue(val);
+    return rat !== null ? String(rat) : '';
+  }
+  if (col?.type === 'progress') {
+    const norm = normalizeProgressRatingValue(val, 10);
+    return norm ? `${norm.value}/${norm.max}` : '';
+  }
+  if (typeof val === 'object' && !Array.isArray(val)) {
+    const norm = normalizeProgressRatingValue(val, 10);
+    return norm ? `${norm.value}/${norm.max}` : '';
+  }
+  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  if (Array.isArray(val)) return val.join(', ');
+  return String(val);
+}
+
 export function getInfoValueByColumnName(
   infoTable: InfoTableData | undefined,
   columnName: string
-): string | string[] | boolean | undefined {
+): InfoCellValue | undefined {
   if (!infoTable) return undefined;
   const col = infoTable.columns.find(
     (c) => c.name.trim().toLowerCase() === columnName.trim().toLowerCase()
   );
   if (!col) return undefined;
-  return infoTable.values[col.id];
+  return resolveColumnValue(infoTable, col);
 }

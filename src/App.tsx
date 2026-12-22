@@ -420,7 +420,8 @@ export function App() {
   }, [activeScripts]);
 
   const handleCreateSpace = async (payload: CreateSpacePayload) => {
-    if (!index) return;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
     let dpMediaId: string | undefined;
     if (payload.iconType === 'image' && payload.imageBlob) {
       dpMediaId = createId('spc');
@@ -428,6 +429,7 @@ export function App() {
       await storageService.saveMedia(dpMediaId, payload.imageBlob, `media/${dpMediaId}.${ext}`);
     }
 
+    const latestIndex = indexRef.current ?? currentIndex;
     const newSpace: Space = {
       id: createId('space'),
       name: payload.name,
@@ -438,13 +440,13 @@ export function App() {
       dpMediaId,
       color: payload.color,
       viewMode: 'gallery',
-      displayMode: index.settings.defaultDisplayMode,
+      displayMode: latestIndex.settings.defaultDisplayMode,
       sortBy: 'date-desc',
       createdAt: new Date().toISOString(),
     };
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      spaces: [...index.spaces, newSpace],
+      ...latestIndex,
+      spaces: [...latestIndex.spaces, newSpace],
       updatedAt: new Date().toISOString(),
     };
     persistIndex(nextIndex);
@@ -453,10 +455,11 @@ export function App() {
   };
 
   const handleUpdateSpace = (updatedSpace: Space) => {
-    if (!index) return;
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
     const nextIndex: WorkspaceIndex = {
-      ...index,
-      spaces: index.spaces.map((sp) => (sp.id === updatedSpace.id ? updatedSpace : sp)),
+      ...currentIndex,
+      spaces: currentIndex.spaces.map((sp) => (sp.id === updatedSpace.id ? updatedSpace : sp)),
       updatedAt: new Date().toISOString(),
     };
     persistIndex(nextIndex);
@@ -1029,10 +1032,25 @@ export function App() {
     const currentIndex = indexRef.current;
     if (!currentIndex) return;
 
+    const clonedMetadata: ScriptMetadata = {
+      ...docToSave.metadata,
+      infoTable: docToSave.metadata.infoTable
+        ? {
+            ...docToSave.metadata.infoTable,
+            columns: docToSave.metadata.infoTable.columns.map((c) => ({
+              ...c,
+              options: c.options ? [...c.options] : undefined,
+              optionColors: c.optionColors ? { ...c.optionColors } : undefined,
+            })),
+            values: { ...docToSave.metadata.infoTable.values },
+          }
+        : undefined,
+    };
+
     const nextIndex: WorkspaceIndex = {
       ...currentIndex,
       scripts: currentIndex.scripts.map((s) =>
-        s.id === docToSave.metadata.id ? docToSave.metadata : s
+        s.id === clonedMetadata.id ? clonedMetadata : s
       ),
       updatedAt: new Date().toISOString(),
     };
@@ -1262,14 +1280,15 @@ export function App() {
   };
 
   const handleUpdateSettings = (nextSettings: AppSettings) => {
-    if (!index) return;
-    const prevDays = clampRetentionDays(index.settings.defaultArchiveRetentionDays ?? 30);
+    const currentIndex = indexRef.current;
+    if (!currentIndex) return;
+    const prevDays = clampRetentionDays(currentIndex.settings.defaultArchiveRetentionDays ?? 30);
     const nextDays = clampRetentionDays(nextSettings.defaultArchiveRetentionDays ?? 30);
     const nowIso = new Date().toISOString();
 
     const updatedScripts =
       prevDays !== nextDays
-        ? index.scripts.map((s) =>
+        ? currentIndex.scripts.map((s) =>
             s.archivedAt
               ? {
                   ...s,
@@ -1278,10 +1297,10 @@ export function App() {
                 }
               : s
           )
-        : index.scripts;
+        : currentIndex.scripts;
 
     persistIndex({
-      ...index,
+      ...currentIndex,
       scripts: updatedScripts,
       settings: nextSettings,
       updatedAt: nowIso,

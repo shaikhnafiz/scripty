@@ -29,7 +29,14 @@ export type InfoColumnType =
   | 'number'
   | 'dropdown'
   | 'multi-select'
-  | 'checkbox';
+  | 'checkbox'
+  | 'progress'
+  | 'rating';
+
+export interface ProgressPropertyValue {
+  value: number;
+  max: number;
+}
 
 export interface InfoColumnDef {
   id: string;
@@ -41,7 +48,7 @@ export interface InfoColumnDef {
   width?: number;
 }
 
-export type InfoCellValue = string | string[] | boolean;
+export type InfoCellValue = string | string[] | boolean | ProgressPropertyValue;
 
 export interface InfoTableData {
   title?: string;

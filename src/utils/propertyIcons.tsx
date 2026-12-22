@@ -12,6 +12,7 @@ import {
   Flag,
   Flame,
   Folder,
+  Gauge,
   Globe,
   Hash,
   Layers,
@@ -49,6 +50,7 @@ export const PROPERTY_ICON_CATALOG: PropertyIconOption[] = [
   { name: 'Layers', label: 'Layers', keywords: 'layers stack series act', Icon: Layers },
   { name: 'Folder', label: 'Folder', keywords: 'folder project group space', Icon: Folder },
   { name: 'Star', label: 'Star', keywords: 'star rating favorite priority', Icon: Star },
+  { name: 'Gauge', label: 'Progress', keywords: 'progress meter percentage gauge bar', Icon: Gauge },
   { name: 'Flag', label: 'Flag', keywords: 'flag milestone review target', Icon: Flag },
   { name: 'FileText', label: 'Document', keywords: 'file document notes script', Icon: FileText },
   { name: 'Link2', label: 'Link', keywords: 'link url reference source', Icon: Link2 },
@@ -85,6 +87,10 @@ function resolvePropertyIcon(
       return CheckSquare;
     case 'number':
       return Hash;
+    case 'progress':
+      return Gauge;
+    case 'rating':
+      return Star;
     default:
       return Type;
   }

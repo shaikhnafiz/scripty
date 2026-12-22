@@ -2838,20 +2838,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   fallbackDate={doc.metadata.date}
                   infoTable={doc.metadata.infoTable}
                   darkMode={isNightWriter}
-                  typographySummary={{
-                    primary: effectiveFonts.primaryFont,
-                    secondary: effectiveFonts.secondaryFont,
-                    isCustom: Boolean(
-                      doc.metadata.typography?.primaryFont ||
-                        doc.metadata.typography?.secondaryFont
-                    ),
-                    hasMissing:
-                      effectiveFonts.primaryMissing || effectiveFonts.secondaryMissing,
-                  }}
-                  onOpenTypographySettings={() => {
-                    setInspectorOpen(false);
-                    setMenuOpen(true);
-                  }}
                   onClose={() => setInspectorOpen(false)}
                   onChangeInfoTable={(nextInfo) => {
                     updateMetadata({ infoTable: nextInfo });

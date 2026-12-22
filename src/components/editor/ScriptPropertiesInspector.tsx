@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Search,
   Trash2,
-  Type,
   X,
 } from 'lucide-react';
 import type {
@@ -23,7 +22,14 @@ import type {
   InfoTableData,
 } from '../../types/scripty';
 import { useFlipSortable } from '../../utils/dragSort';
-import { createId } from '../../utils/metrics';
+import {
+  clampProgressRating,
+  createId,
+  normalizeProgressRatingValue,
+  normalizeRatingValue,
+  resolveColumnValue,
+} from '../../utils/metrics';
+import { ProgressRing, YellowStarIcon } from '../PropertyValueVisuals';
 import { Tooltip } from '../Tooltip';
 import {
   CURATED_TAG_COLOR_PRESETS,
@@ -43,13 +49,6 @@ interface ScriptPropertiesInspectorProps {
   fallbackDate: string;
   infoTable?: InfoTableData;
   darkMode?: boolean;
-  typographySummary?: {
-    primary: string;
-    secondary: string;
-    isCustom: boolean;
-    hasMissing?: boolean;
-  };
-  onOpenTypographySettings?: () => void;
   onClose: () => void;
   onChangeInfoTable: (next: InfoTableData) => void;
   onInitializeDefaults: () => void;
@@ -61,7 +60,92 @@ const PROPERTY_TYPE_OPTIONS: { id: InfoColumnType; label: string; shortLabel: st
   { id: 'dropdown', label: 'Select (Single)', shortLabel: 'Select' },
   { id: 'multi-select', label: 'Tags (Multi-select)', shortLabel: 'Tags' },
   { id: 'checkbox', label: 'Toggle (Yes/No)', shortLabel: 'Toggle' },
+  { id: 'progress', label: 'Progress (Value / Max)', shortLabel: 'Progress' },
+  { id: 'rating', label: 'Rating (Star Score)', shortLabel: 'Rating' },
 ];
+
+interface DraftDecimalInputProps {
+  value: number | null;
+  placeholder?: string;
+  ariaLabel: string;
+  allowEmpty?: boolean;
+  min?: number;
+  max?: number;
+  align?: 'left' | 'center' | 'right';
+  className?: string;
+  onCommit: (next: number | null) => void;
+}
+
+const DraftDecimalInput: React.FC<DraftDecimalInputProps> = ({
+  value,
+  placeholder = '',
+  ariaLabel,
+  allowEmpty = false,
+  min = 0,
+  max,
+  align = 'left',
+  className = '',
+  onCommit,
+}) => {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(value !== null ? String(value) : '');
+
+  const displayed = focused ? draft : value !== null ? String(value) : '';
+
+  const tryCommit = (raw: string, commitOnEmpty: boolean) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      if (allowEmpty && commitOnEmpty) {
+        onCommit(null);
+      }
+      return;
+    }
+    if (trimmed === '.' || trimmed === '-.') return;
+    const parsed = Number.parseFloat(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    let clamped = Math.max(min, parsed);
+    if (max !== undefined) clamped = Math.min(clamped, max);
+    onCommit(Math.round(clamped * 100) / 100);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      value={displayed}
+      onFocus={(e) => {
+        setFocused(true);
+        setDraft(value !== null ? String(value) : '');
+        e.currentTarget.select();
+      }}
+      onChange={(e) => {
+        const nextRaw = e.target.value;
+        if (!/^-?\d*\.?\d*$/.test(nextRaw)) return;
+        setDraft(nextRaw);
+        tryCommit(nextRaw, true);
+      }}
+      onBlur={() => {
+        tryCommit(draft, true);
+        setFocused(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          tryCommit(draft, true);
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(value !== null ? String(value) : '');
+          setFocused(false);
+          e.currentTarget.blur();
+        }
+      }}
+      className={`tabular-nums ${
+        align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left'
+      } ${className}`}
+    />
+  );
+};
 
 function formatSystemDate(isoOrDate: string, includeTime = false): string {
   const parsed = new Date(isoOrDate);
@@ -93,8 +177,6 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   fallbackDate,
   infoTable,
   darkMode = false,
-  typographySummary,
-  onOpenTypographySettings,
   onClose,
   onChangeInfoTable,
   onInitializeDefaults,
@@ -133,6 +215,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   const [newPropType, setNewPropType] = useState<InfoColumnType>('normal');
   const [newPropIcon, setNewPropIcon] = useState<string | undefined>(undefined);
   const [newPropOptionsRaw, setNewPropOptionsRaw] = useState('');
+  const [newPropMaxRaw, setNewPropMaxRaw] = useState('10');
+  const [editingLabel, setEditingLabel] = useState<{
+    colId: string;
+    draft: string;
+  } | null>(null);
 
   const portalRef = useRef<HTMLDivElement>(null);
   const customColorPortalRef = useRef<HTMLDivElement>(null);
@@ -209,9 +296,15 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
         if (Array.isArray(prevVal)) nextVals[colId] = prevVal;
         else if (typeof prevVal === 'string' && prevVal.trim()) nextVals[colId] = [prevVal.trim()];
         else nextVals[colId] = [];
+      } else if (patch.type === 'progress') {
+        nextVals[colId] = normalizeProgressRatingValue(prevVal, 10) ?? { value: 0, max: 10 };
+      } else if (patch.type === 'rating') {
+        const r = normalizeRatingValue(prevVal);
+        nextVals[colId] = r !== null ? String(r) : '';
       } else {
         if (Array.isArray(prevVal)) nextVals[colId] = prevVal[0] || '';
         else if (typeof prevVal === 'boolean') nextVals[colId] = prevVal ? 'Yes' : '';
+        else if (prevVal && typeof prevVal === 'object') nextVals[colId] = String(prevVal.value);
       }
     }
     emitInfoTable({
@@ -342,12 +435,17 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       width: 150,
     };
 
+    const parsedMax = Number.parseFloat(newPropMaxRaw);
+    const defaultMax = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : 10;
+
     const initialVal: InfoCellValue =
       newPropType === 'checkbox'
         ? false
         : newPropType === 'multi-select'
           ? []
-          : '';
+          : newPropType === 'progress'
+            ? { value: 0, max: defaultMax }
+            : '';
 
     emitInfoTable({
       columns: [...columns, newCol],
@@ -358,6 +456,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
     setNewPropType('normal');
     setNewPropIcon(undefined);
     setNewPropOptionsRaw('');
+    setNewPropMaxRaw('10');
     setAddingProp(false);
   };
 
@@ -525,46 +624,6 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
               {formatSystemDate(updatedAt, true)}
             </div>
           </div>
-
-          {typographySummary && (
-            <div className={`flex items-center justify-between gap-2 px-2 py-1.5 sq-sm transition-colors ${rowHoverClass}`}>
-              <div className="w-[40%] shrink-0 flex items-center gap-2 min-w-0">
-                <span className="w-6 h-6 sq-xs flex items-center justify-center shrink-0">
-                  <Type className={`w-4 h-4 ${iconColorClass}`} />
-                </span>
-                <span className={`text-[14px] font-medium truncate ${labelTextClass}`}>
-                  Fonts
-                </span>
-              </div>
-              <div className="flex-1 min-w-0 flex items-center justify-between gap-2 px-2">
-                <Tooltip
-                  content={`${typographySummary.primary} · ${typographySummary.secondary}${
-                    typographySummary.isCustom ? ' (Script override)' : ' (App Default)'
-                  }${typographySummary.hasMissing ? ' — fallback active' : ''}`}
-                  side="top"
-                >
-                  <span className="text-[13.5px] font-medium truncate">
-                    {typographySummary.isCustom
-                      ? `${typographySummary.primary} / ${typographySummary.secondary}`
-                      : `App Default (${typographySummary.primary})`}
-                  </span>
-                </Tooltip>
-                {onOpenTypographySettings && (
-                  <button
-                    type="button"
-                    onClick={onOpenTypographySettings}
-                    className={`px-2 py-0.5 sq-xs text-[13px] font-semibold shrink-0 transition-colors ${
-                      darkMode
-                        ? 'text-[#D45060] hover:bg-white/[0.08]'
-                        : 'text-[#800020] hover:bg-[#F3E6D5]/85'
-                    }`}
-                  >
-                    Edit
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -594,7 +653,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
             </div>
           ) : (
             columns.map((col) => {
-              const val = values[col.id];
+              const val = resolveColumnValue(infoTable, col);
               const isRowMenuOpen = openPropMenu?.colId === col.id;
 
               return (
@@ -602,8 +661,8 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   key={col.id}
                   className={`group/row flex items-center gap-2 px-2 py-2 sq-sm transition-colors ${rowHoverClass}`}
                 >
-                  {/* Left Key Column (~40% width) */}
-                  <div className="w-[40%] shrink-0 flex items-center gap-2 min-w-0">
+                  {/* Left Key Column (~38% width, supports inline rename) */}
+                  <div className="w-[38%] shrink-0 flex items-center gap-2 min-w-0">
                     <Tooltip content="Change icon" side="top">
                       <button
                         type="button"
@@ -639,13 +698,51 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                         )}
                       </button>
                     </Tooltip>
-                    <Tooltip content={col.name} side="top">
-                      <span
-                        className={`text-[14px] font-medium truncate ${labelTextClass}`}
-                      >
-                        {col.name}
-                      </span>
-                    </Tooltip>
+                    {editingLabel?.colId === col.id ? (
+                      <input
+                        autoFocus
+                        value={editingLabel.draft}
+                        onChange={(e) =>
+                          setEditingLabel({ colId: col.id, draft: e.target.value })
+                        }
+                        onBlur={() => {
+                          const clean = editingLabel.draft.trim();
+                          if (clean && clean !== col.name) {
+                            updateColumn(col.id, { name: clean });
+                          }
+                          setEditingLabel(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const clean = editingLabel.draft.trim();
+                            if (clean && clean !== col.name) {
+                              updateColumn(col.id, { name: clean });
+                            }
+                            setEditingLabel(null);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingLabel(null);
+                          }
+                        }}
+                        aria-label={`Rename ${col.name}`}
+                        className={`w-full min-w-0 px-1.5 py-0.5 sq-xs text-[14px] font-medium outline-none ring-1 ${
+                          darkMode
+                            ? 'bg-white/[0.08] text-[#F5EFE6] ring-[#D45060]/50'
+                            : 'bg-white text-[#1D1D1F] ring-[#800020]/40'
+                        }`}
+                      />
+                    ) : (
+                      <Tooltip content={`${col.name} (Click to rename)`} side="top">
+                        <button
+                          type="button"
+                          onClick={() => setEditingLabel({ colId: col.id, draft: col.name })}
+                          className={`text-left text-[14px] font-medium truncate hover:underline decoration-black/20 underline-offset-2 ${labelTextClass}`}
+                        >
+                          {col.name}
+                        </button>
+                      </Tooltip>
+                    )}
                   </div>
 
                   {/* Right Value Column (~60% width) + Hover Actions (...) */}
@@ -655,9 +752,14 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                         <input
                           type={col.type === 'number' ? 'number' : 'text'}
                           inputMode={col.type === 'number' ? 'decimal' : undefined}
-                          value={typeof val === 'string' ? val : ''}
+                          step={col.type === 'number' ? 'any' : undefined}
+                          value={
+                            typeof val === 'string' || typeof val === 'number'
+                              ? String(val)
+                              : ''
+                          }
                           onChange={(e) => setCellValue(col.id, e.target.value)}
-                          placeholder={col.type === 'number' ? 'Empty' : 'Empty'}
+                          placeholder="Empty"
                           className={`w-full px-2 py-1 sq-xs bg-transparent text-[14px] outline-none transition-colors ${
                             darkMode
                               ? 'text-[#F5EFE6] placeholder:text-[#6E665F] hover:bg-white/[0.04] focus:bg-white/[0.07] focus:ring-1 focus:ring-[#D45060]/45'
@@ -665,6 +767,90 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                           }`}
                         />
                       )}
+
+                      {col.type === 'progress' &&
+                        (() => {
+                          const prog = normalizeProgressRatingValue(val, 10) ?? {
+                            value: 0,
+                            max: 10,
+                          };
+                          return (
+                            <div className="flex items-center gap-1.5 px-1 py-0.5 min-w-0">
+                              <ProgressRing
+                                value={prog.value}
+                                max={prog.max}
+                                size={16}
+                                darkMode={darkMode}
+                              />
+                              <DraftDecimalInput
+                                ariaLabel={`${col.name} value`}
+                                value={prog.value}
+                                min={0}
+                                max={prog.max}
+                                align="center"
+                                onCommit={(nextVal) => {
+                                  setCellValue(
+                                    col.id,
+                                    clampProgressRating(nextVal ?? 0, prog.max)
+                                  );
+                                }}
+                                className={`min-w-[46px] flex-1 px-2 py-1 sq-xs text-[14px] font-medium outline-none transition-colors ${
+                                  darkMode
+                                    ? 'bg-white/[0.06] text-[#F5EFE6] focus:ring-1 focus:ring-[#D45060]/45'
+                                    : 'bg-[#F4EEE4]/75 text-[#1D1D1F] focus:bg-white focus:ring-1 focus:ring-[#D45060]/40'
+                                }`}
+                              />
+                              <span className="text-[13px] text-[#86868B] shrink-0">/</span>
+                              <DraftDecimalInput
+                                ariaLabel={`${col.name} max`}
+                                value={prog.max}
+                                min={1}
+                                align="center"
+                                onCommit={(nextMax) => {
+                                  const validMax = nextMax !== null && nextMax > 0 ? nextMax : 1;
+                                  setCellValue(
+                                    col.id,
+                                    clampProgressRating(prog.value, validMax)
+                                  );
+                                }}
+                                className={`min-w-[46px] flex-1 px-2 py-1 sq-xs text-[14px] outline-none transition-colors ${
+                                  darkMode
+                                    ? 'bg-white/[0.04] text-[#B8B0A6] focus:ring-1 focus:ring-[#D45060]/45'
+                                    : 'bg-[#F4EEE4]/55 text-[#6E6E73] focus:bg-white focus:ring-1 focus:ring-[#D45060]/40'
+                                }`}
+                              />
+                            </div>
+                          );
+                        })()}
+
+                      {col.type === 'rating' &&
+                        (() => {
+                          const ratingVal = normalizeRatingValue(val);
+                          return (
+                            <div className="flex items-center gap-2 px-2 py-0.5 min-w-0">
+                              <YellowStarIcon size={16} filled={ratingVal !== null} />
+                              <DraftDecimalInput
+                                ariaLabel={`${col.name} rating`}
+                                value={ratingVal}
+                                allowEmpty
+                                min={0}
+                                placeholder="Empty"
+                                align="left"
+                                onCommit={(nextNum) => {
+                                  setCellValue(
+                                    col.id,
+                                    nextNum !== null ? String(nextNum) : ''
+                                  );
+                                }}
+                                className={`flex-1 min-w-0 px-2 py-1 sq-xs bg-transparent text-[14px] font-medium outline-none transition-colors ${
+                                  darkMode
+                                    ? 'text-[#F5EFE6] placeholder:text-[#6E665F] hover:bg-white/[0.04] focus:bg-white/[0.07] focus:ring-1 focus:ring-[#D45060]/45'
+                                    : 'text-[#1D1D1F] placeholder:text-[#B5B0A8] hover:bg-[#FFF9F2] focus:bg-[#FFF9F2] focus:ring-1 focus:ring-[#D45060]/40'
+                                }`}
+                              />
+                            </div>
+                          );
+                        })()}
 
                       {col.type === 'checkbox' && (
                         <button
@@ -940,7 +1126,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setNewPropType(opt.id)}
+                  onClick={() => {
+                    setNewPropType(opt.id);
+                    if (opt.id === 'rating') setNewPropMaxRaw('5');
+                    else if (opt.id === 'progress') setNewPropMaxRaw('10');
+                  }}
                   className={`px-2 py-1.5 sq-xs text-[14px] font-medium transition-colors ${
                     newPropType === opt.id
                       ? 'bg-[#800020] text-white'
@@ -953,6 +1143,29 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 </button>
               ))}
             </div>
+
+            {newPropType === 'progress' && (
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className={`text-[13.5px] font-medium ${labelTextClass}`}>
+                  Target / Max value
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={newPropMaxRaw}
+                  onChange={(e) => {
+                    if (/^\d*\.?\d*$/.test(e.target.value)) {
+                      setNewPropMaxRaw(e.target.value);
+                    }
+                  }}
+                  className={`w-24 px-3 py-1.5 sq-sm border text-[14px] tabular-nums outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                    darkMode
+                      ? 'bg-[#121010] border-white/[0.1] text-[#F5EFE6]'
+                      : 'bg-[#FFF9F2] border-black/[0.08] text-[#1D1D1F] focus:bg-white'
+                  }`}
+                />
+              </div>
+            )}
 
             {(newPropType === 'dropdown' || newPropType === 'multi-select') && (
               <input

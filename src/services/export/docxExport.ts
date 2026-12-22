@@ -23,6 +23,7 @@ import type {
   ScriptBlock,
   ScriptDocument,
 } from '../../types/scripty';
+import { formatPropertyValueText } from '../../utils/metrics';
 import { resolveOptionColor } from '../../utils/optionColors';
 import { cssColorToHex6, parseInlineRuns } from '../../utils/richText';
 import { storageService } from '../storage/StorageService';
@@ -137,9 +138,7 @@ function buildDocxInlineChildren(
 }
 
 function formatInfoValue(val: InfoCellValue | undefined): string {
-  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
-  if (Array.isArray(val)) return val.join(', ');
-  return val ?? '';
+  return formatPropertyValueText(val);
 }
 
 async function loadImageRunFromMedia(

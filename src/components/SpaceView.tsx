@@ -35,12 +35,18 @@ import {
   createId,
   formatDateHeading,
   formatFullDuration,
+  formatPropertyValueText,
   getInfoValueByColumnName,
+  hasVisiblePropertyValue,
+  normalizeProgressRatingValue,
+  normalizeRatingValue,
+  resolveColumnValue,
 } from '../utils/metrics';
 import { resolveOptionColor } from '../utils/optionColors';
 import { renderSpaceIcon } from '../utils/spaceIcons';
 import { AppleSelect } from './AppleDropdown';
 import { MediaImage } from './MediaImage';
+import { ProgressRing, YellowStarIcon } from './PropertyValueVisuals';
 
 interface SpaceViewProps {
   space: Space;
@@ -79,18 +85,50 @@ function getMonthGroup(dateStr: string): { key: string; label: string } {
   return { key, label };
 }
 
-function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
-  if (val === undefined || val === '') {
+function renderCellBadge(
+  val: InfoCellValue | undefined,
+  col?: InfoColumnDef,
+  options?: { isCard?: boolean }
+) {
+  const isCard = Boolean(options?.isCard);
+
+  if (col?.type === 'progress') {
+    const prog = normalizeProgressRatingValue(val, 10);
+    if (!prog) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
+    return (
+      <span className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.045] text-[#3A3A3C] text-[13.5px] font-medium tabular-nums">
+        <ProgressRing value={prog.value} max={prog.max} size={14} />
+        <span>
+          {isCard ? `${col.name}: ` : ''}
+          {prog.value}/{prog.max}
+        </span>
+      </span>
+    );
+  }
+
+  if (col?.type === 'rating') {
+    const rat = normalizeRatingValue(val);
+    if (rat === null) return <span className="text-[#AEAEB2] text-[14px]">—</span>;
+    return (
+      <span className="inline-flex items-center gap-1.5 min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.045] text-[#3A3A3C] text-[13.5px] font-medium tabular-nums">
+        <YellowStarIcon size={13} />
+        <span>{isCard ? `${col.name}: ${rat}` : rat}</span>
+      </span>
+    );
+  }
+
+  if (val === undefined || val === null || val === '') {
     return <span className="text-[#AEAEB2] text-[14px]">—</span>;
   }
   if (typeof val === 'boolean') {
     return (
       <span
-        className={`inline-flex items-center gap-1 h-7 px-2.5 sq-xs text-[14px] font-medium ${
+        className={`inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 sq-xs text-[14px] font-medium ${
           val ? 'bg-[#34C759]/15 text-[#248A3D]' : 'bg-black/[0.05] text-[#6E6E73]'
         }`}
       >
         {val && <Check className="w-3.5 h-3.5" />}
+        {isCard && col ? `${col.name}: ` : ''}
         {val ? 'Yes' : 'No'}
       </span>
     );
@@ -104,7 +142,7 @@ function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
           return (
             <span
               key={item}
-              className="inline-flex items-center h-7 px-2.5 sq-xs text-[14px] font-medium"
+              className="inline-flex items-center min-h-7 px-2.5 py-0.5 sq-xs text-[14px] font-medium"
               style={{ backgroundColor: preset.bg, color: preset.text }}
             >
               {item}
@@ -114,11 +152,19 @@ function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
       </div>
     );
   }
+  if (typeof val === 'object') {
+    const text = formatPropertyValueText(val, col);
+    return (
+      <span className="inline-flex items-center min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.05] text-[#3A3A3C] text-[14px] font-medium tabular-nums">
+        {text || '—'}
+      </span>
+    );
+  }
   if (col?.type === 'dropdown') {
     const preset = resolveOptionColor(col?.optionColors?.[String(val)], 'blue');
     return (
       <span
-        className="inline-flex items-center h-7 px-2.5 sq-xs text-[14px] font-medium"
+        className="inline-flex items-center min-h-7 px-2.5 py-0.5 sq-xs text-[14px] font-medium"
         style={{ backgroundColor: preset.bg, color: preset.text }}
       >
         {val}
@@ -126,8 +172,8 @@ function renderCellBadge(val: InfoCellValue | undefined, col?: InfoColumnDef) {
     );
   }
   return (
-    <span className="inline-flex items-center h-7 px-2.5 sq-xs bg-black/[0.05] text-[#3A3A3C] text-[14px] font-medium">
-      {val}
+    <span className="inline-flex items-center min-h-7 px-2.5 py-0.5 sq-xs bg-black/[0.05] text-[#3A3A3C] text-[14px] font-medium">
+      {isCard && col && col.type === 'number' ? `${col.name}: ${String(val)}` : String(val)}
     </span>
   );
 }
@@ -237,8 +283,9 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
       if (!q) return true;
       if (s.title.toLowerCase().includes(q)) return true;
       if (s.infoTable) {
-        for (const val of Object.values(s.infoTable.values)) {
-          if (String(val).toLowerCase().includes(q)) return true;
+        for (const col of s.infoTable.columns) {
+          const val = resolveColumnValue(s.infoTable, col);
+          if (formatPropertyValueText(val, col).toLowerCase().includes(q)) return true;
         }
       }
       return false;
@@ -252,8 +299,14 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
       if (sortBy === 'title-asc') return a.title.localeCompare(b.title);
       if (sortBy.startsWith('col:')) {
         const colName = sortBy.slice(4);
-        const va = String(getInfoValueByColumnName(a.infoTable, colName) ?? '');
-        const vb = String(getInfoValueByColumnName(b.infoTable, colName) ?? '');
+        const colA = a.infoTable?.columns.find(
+          (c) => c.name.trim().toLowerCase() === colName.trim().toLowerCase()
+        );
+        const colB = b.infoTable?.columns.find(
+          (c) => c.name.trim().toLowerCase() === colName.trim().toLowerCase()
+        );
+        const va = formatPropertyValueText(getInfoValueByColumnName(a.infoTable, colName), colA);
+        const vb = formatPropertyValueText(getInfoValueByColumnName(b.infoTable, colName), colB);
         return va.localeCompare(vb);
       }
       return 0;
@@ -296,20 +349,19 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
     onUpdateSpace({ ...space, displayMode });
 
   const renderCardBadges = (script: ScriptMetadata) => {
-    const cols = script.infoTable?.columns.slice(0, 4) || [];
-    const vals = script.infoTable?.values || {};
-    const visibleBadges = cols.filter((col) => {
-      const val = vals[col.id];
-      if (val === undefined || val === '' || val === false) return false;
-      if (Array.isArray(val) && val.length === 0) return false;
-      return true;
-    });
-    if (visibleBadges.length === 0) return null;
+    const cols = script.infoTable?.columns || [];
+    const visibleItems = cols
+      .map((col) => ({
+        col,
+        val: resolveColumnValue(script.infoTable, col),
+      }))
+      .filter(({ col, val }) => hasVisiblePropertyValue(val, col));
+    if (visibleItems.length === 0) return null;
     return (
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {visibleBadges.map((col) => (
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        {visibleItems.map(({ col, val }) => (
           <Tooltip key={col.id} content={col.name} side="top">
-            <span>{renderCellBadge(vals[col.id], col)}</span>
+            <span className="max-w-full">{renderCellBadge(val, col, { isCard: true })}</span>
           </Tooltip>
         ))}
       </div>
@@ -715,10 +767,10 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                       <div
                         key={script.id}
                         onClick={() => onOpenScript(script.id)}
-                        className="apple-card sq-lg overflow-hidden flex flex-col h-full cursor-pointer group min-w-0"
+                        className="apple-card sq-lg flex flex-col h-auto min-h-full cursor-pointer group min-w-0"
                       >
                         {/* Large Top 2:3 Movie Poster */}
-                        <div className="w-full aspect-[2/3] shrink-0 overflow-hidden bg-black/[0.03] border-b border-black/[0.06] flex items-center justify-center">
+                        <div className="w-full aspect-[2/3] shrink-0 overflow-hidden rounded-t-[20px] bg-black/[0.03] border-b border-black/[0.06] flex items-center justify-center">
                           <MediaImage
                             mediaId={posterSlotId}
                             alt={script.title || 'Poster'}
@@ -730,7 +782,7 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                         </div>
 
                         {/* Matched-Width Compact Bottom Info Card Surface */}
-                        <div className="flex-1 flex flex-col justify-start p-3.5 bg-white min-w-0">
+                        <div className="flex-1 flex flex-col justify-start p-3.5 bg-white rounded-b-[20px] min-w-0">
                           <h3 className="text-[15.5px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
                             {script.title || 'Untitled Script'}
                           </h3>
@@ -765,10 +817,10 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
                     <div
                       key={script.id}
                       onClick={() => onOpenScript(script.id)}
-                      className="apple-card sq-lg overflow-hidden cursor-pointer flex flex-col group"
+                      className="apple-card sq-lg cursor-pointer flex flex-col h-auto min-h-full group min-w-0"
                     >
                       {gridMode !== 'hidden' && (
-                        <div className="w-full overflow-hidden">
+                        <div className="w-full overflow-hidden rounded-t-[20px]">
                           {gridMode === 'thumbnail' && (
                             <div className="w-full aspect-video bg-black/[0.03] border-b border-black/[0.05] flex items-center justify-center">
                               <MediaImage

@@ -18,9 +18,15 @@ import type {
   InfoColumnType,
   InfoTableData,
 } from '../types/scripty';
-import { createId } from '../utils/metrics';
+import {
+  clampProgressRating,
+  createId,
+  normalizeProgressRatingValue,
+  normalizeRatingValue,
+} from '../utils/metrics';
 import { OPTION_COLOR_PRESETS, resolveOptionColor } from '../utils/optionColors';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+import { ProgressRing, YellowStarIcon } from './PropertyValueVisuals';
 import { Tooltip } from './Tooltip';
 
 interface InfoTableBlockProps {
@@ -34,6 +40,8 @@ const COLUMN_TYPE_OPTIONS: { id: InfoColumnType; label: string }[] = [
   { id: 'dropdown', label: 'Dropdown (Single Select)' },
   { id: 'multi-select', label: 'Multi-select (Tags)' },
   { id: 'checkbox', label: 'Checkbox' },
+  { id: 'progress', label: 'Progress (Value / Max)' },
+  { id: 'rating', label: 'Rating (Star Score)' },
 ];
 
 export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
@@ -444,15 +452,90 @@ export const InfoTableBlock: React.FC<InfoTableBlockProps> = ({
                     key={col.id}
                     className="px-3 py-3 border-r last:border-r-0 border-black/[0.06] align-middle overflow-hidden"
                   >
-                    {col.type === 'normal' && (
+                    {(col.type === 'normal' || col.type === 'number') && (
                       <input
-                        value={typeof val === 'string' ? val : ''}
+                        value={
+                          typeof val === 'string' || typeof val === 'number'
+                            ? String(val)
+                            : ''
+                        }
                         onChange={(e) => setCellValue(col.id, e.target.value)}
                         placeholder="Enter value..."
                         style={{ fontFamily: 'inherit' }}
                         className="w-full bg-transparent text-[14px] text-[#1D1D1F] placeholder:font-[inherit] placeholder:text-[#C7C7CC] outline-none"
                       />
                     )}
+
+                    {col.type === 'progress' &&
+                      (() => {
+                        const prog = normalizeProgressRatingValue(val, 10) ?? {
+                          value: 0,
+                          max: 10,
+                        };
+                        return (
+                          <div className="flex items-center gap-1.5">
+                            <ProgressRing value={prog.value} max={prog.max} size={15} />
+                            <input
+                              type="number"
+                              step="any"
+                              min={0}
+                              max={prog.max}
+                              value={prog.value}
+                              onChange={(e) => {
+                                const n = Number.parseFloat(e.target.value);
+                                setCellValue(
+                                  col.id,
+                                  clampProgressRating(Number.isFinite(n) ? n : 0, prog.max)
+                                );
+                              }}
+                              className="w-12 bg-transparent text-[14px] text-[#1D1D1F] tabular-nums outline-none"
+                            />
+                            <span className="text-[#86868B]">/</span>
+                            <input
+                              type="number"
+                              step="any"
+                              min={1}
+                              value={prog.max}
+                              onChange={(e) => {
+                                const m = Number.parseFloat(e.target.value);
+                                setCellValue(
+                                  col.id,
+                                  clampProgressRating(prog.value, Number.isFinite(m) && m > 0 ? m : 1)
+                                );
+                              }}
+                              className="w-12 bg-transparent text-[14px] text-[#6E6E73] tabular-nums outline-none"
+                            />
+                          </div>
+                        );
+                      })()}
+
+                    {col.type === 'rating' &&
+                      (() => {
+                        const rat = normalizeRatingValue(val);
+                        return (
+                          <div className="flex items-center gap-1.5">
+                            <YellowStarIcon size={14} filled={rat !== null} />
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="Empty"
+                              value={
+                                typeof val === 'string'
+                                  ? val
+                                  : rat !== null
+                                    ? String(rat)
+                                    : ''
+                              }
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (!/^-?\d*\.?\d*$/.test(raw)) return;
+                                setCellValue(col.id, raw);
+                              }}
+                              className="w-16 bg-transparent text-[14px] text-[#1D1D1F] tabular-nums outline-none"
+                            />
+                          </div>
+                        );
+                      })()}
 
                     {col.type === 'checkbox' && (
                       <button

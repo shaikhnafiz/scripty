@@ -6,6 +6,7 @@ import type {
   InfoColumnDef,
   ScriptDocument,
 } from '../../types/scripty';
+import { formatPropertyValueText } from '../../utils/metrics';
 import { resolveOptionColor } from '../../utils/optionColors';
 import { getBlockHtml } from '../../utils/richText';
 import { storageService } from '../storage/StorageService';
@@ -41,7 +42,8 @@ function renderPdfInfoCell(col: InfoColumnDef, val: InfoCellValue | undefined): 
       .join('');
   }
   if (Array.isArray(val)) return escapeHtml(val.join(', ')) || '—';
-  return escapeHtml(String(val || '—'));
+  const text = formatPropertyValueText(val, col);
+  return escapeHtml(text || '—');
 }
 
 async function waitForImages(container: HTMLElement): Promise<void> {
