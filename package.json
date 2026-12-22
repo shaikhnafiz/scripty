@@ -2,13 +2,15 @@
   "name": "scripty",
   "private": true,
   "version": "1.0.0",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "start": "node scripts/dev-desktop.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "release:win": "node scripts/release-win.mjs"
   },
   "dependencies": {
     "docx": "^9.18.0",
@@ -27,9 +29,46 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.97.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.3"
+  },
+  "build": {
+    "appId": "com.shaikhnafiz.scripty",
+    "productName": "Scripty",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Scripty-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "differentialPackage": true
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "shaikhnafiz",
+        "repo": "scripty"
+      }
+    ]
   }
 }

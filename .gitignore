@@ -10,6 +10,10 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+release/
+Release Ready/
+*.exe
+*.exe.blockmap
 *.local
 .env
 .env.*

@@ -9,8 +9,9 @@ const pkg = JSON.parse(
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss()],
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version || '1.0.0'),
+    __APP_VERSION__: JSON.stringify(pkg.version || '0.0.0'),
   },
 })

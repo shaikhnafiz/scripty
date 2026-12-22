@@ -78,6 +78,7 @@ declare global {
   interface Window {
     scriptyDesktop?: {
       isDesktop?: boolean;
+      getAppVersion?: () => Promise<string>;
       getSystemFonts?: () => Promise<string[]>;
       getUpdateStatus?: () => Promise<AppUpdateStatus>;
       checkForUpdates?: () => Promise<AppUpdateStatus>;

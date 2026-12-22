@@ -531,7 +531,11 @@ function createMainWindow() {
     allowWindowClose = false;
   });
 
-  void mainWindow.loadURL(DEV_SERVER_URL);
+  if (app.isPackaged && !process.env.SCRIPTY_DEV_SERVER_URL) {
+    void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  } else {
+    void mainWindow.loadURL(DEV_SERVER_URL);
+  }
 }
 
 app.setName('Scripty');
@@ -681,6 +685,8 @@ app.whenReady().then(() => {
     await getWorkspaceStorage().drainWrites();
     return true;
   });
+
+  ipcMain.handle('scripty:get-app-version', () => app.getVersion());
 
   ipcMain.handle('scripty:get-system-fonts', async () => {
     try {

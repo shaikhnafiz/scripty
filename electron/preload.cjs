@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('scriptyDesktop', {
   isDesktop: true,
+  getAppVersion: () => ipcRenderer.invoke('scripty:get-app-version'),
   getSystemFonts: () => ipcRenderer.invoke('scripty:get-system-fonts'),
   getUpdateStatus: () => ipcRenderer.invoke('scripty:get-update-status'),
   checkForUpdates: () => ipcRenderer.invoke('scripty:check-updates'),
