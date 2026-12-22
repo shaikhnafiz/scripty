@@ -9,6 +9,7 @@ import { SpaceView } from './components/SpaceView';
 import {
   createDefaultInfoTable,
   createSeedIndex,
+  DEFAULT_DASHBOARD_SECTION_ORDER,
   DEFAULT_DASHBOARD_WIDGETS,
   DEFAULT_SETTINGS,
   SEED_SCRIPTS,
@@ -22,6 +23,7 @@ import type {
   AppSettings,
   BodyFontSizePreset,
   CreateSpacePayload,
+  DashboardSectionId,
   DashboardWidget,
   NavView,
   ScriptBlock,
@@ -284,13 +286,30 @@ export function App() {
       const migratedWidgets =
         filteredWidgets.length > 0 ? filteredWidgets : DEFAULT_DASHBOARD_WIDGETS;
 
+      const rawSectionOrder = loadedIndex.settings?.dashboardSectionOrder;
+      const validSectionSet = new Set<DashboardSectionId>(DEFAULT_DASHBOARD_SECTION_ORDER);
+      const seenSections = new Set<DashboardSectionId>();
+      const cleanedSections: DashboardSectionId[] = [];
+      if (Array.isArray(rawSectionOrder)) {
+        for (const sid of rawSectionOrder) {
+          if (validSectionSet.has(sid) && !seenSections.has(sid)) {
+            seenSections.add(sid);
+            cleanedSections.push(sid);
+          }
+        }
+      }
+      for (const sid of DEFAULT_DASHBOARD_SECTION_ORDER) {
+        if (!seenSections.has(sid)) cleanedSections.push(sid);
+      }
+
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
         dashboardWidgets: migratedWidgets,
+        dashboardSectionOrder: cleanedSections,
       };
       loadedIndex = { ...loadedIndex, settings: mergedSettings };
-      if (needsWidgetMigration) {
+      if (needsWidgetMigration || !Array.isArray(rawSectionOrder)) {
         await storageService.saveIndex(loadedIndex);
       }
 
@@ -1189,6 +1208,14 @@ export function App() {
     });
   };
 
+  const handleUpdateSectionOrder = (sectionOrder: DashboardSectionId[]) => {
+    if (!index) return;
+    handleUpdateSettings({
+      ...index.settings,
+      dashboardSectionOrder: sectionOrder,
+    });
+  };
+
   if (loading || !index) {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#6E6E73] text-[15px]">
@@ -1276,9 +1303,20 @@ export function App() {
             scripts={activeScripts}
             spaces={index.spaces}
             widgets={index.settings.dashboardWidgets}
+            sectionOrder={
+              index.settings.dashboardSectionOrder || DEFAULT_DASHBOARD_SECTION_ORDER
+            }
             templates={templates}
             onUpdateWidgets={handleUpdateWidgets}
-            onRestoreDefaultWidgets={() => handleUpdateWidgets(DEFAULT_DASHBOARD_WIDGETS)}
+            onUpdateSectionOrder={handleUpdateSectionOrder}
+            onRestoreDefaultWidgets={() => {
+              if (!index) return;
+              handleUpdateSettings({
+                ...index.settings,
+                dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS,
+                dashboardSectionOrder: DEFAULT_DASHBOARD_SECTION_ORDER,
+              });
+            }}
             onOpenScript={handleOpenScript}
             onCreateScript={(spId, dateOverride, templateId) =>
               void handleCreateScript(spId, dateOverride, templateId)

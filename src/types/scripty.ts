@@ -186,6 +186,8 @@ export interface CustomFont {
   addedAt: string;
 }
 
+export type DashboardSectionId = 'metrics' | 'recent' | 'templates';
+
 export type WidgetKind =
   | 'week-scripts'
   | 'month-scripts'
@@ -221,6 +223,7 @@ export interface AppSettings {
   englishFont: string;
   customFonts: CustomFont[];
   dashboardWidgets: DashboardWidget[];
+  dashboardSectionOrder?: DashboardSectionId[];
   backupDebounceMs: number;
   lastBackupAt?: string;
   defaultArchiveRetentionDays?: number;

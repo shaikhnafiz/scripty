@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  DashboardSectionId,
   DashboardWidget,
   InfoTableData,
   ScriptBlock,
@@ -88,6 +89,12 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidget[] = [
   },
 ];
 
+export const DEFAULT_DASHBOARD_SECTION_ORDER: DashboardSectionId[] = [
+  'metrics',
+  'recent',
+  'templates',
+];
+
 export const DEFAULT_SETTINGS: AppSettings = {
   mainFolderName: undefined,
   backupFolderName: undefined,
@@ -105,6 +112,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   englishFont: 'Inter',
   customFonts: [],
   dashboardWidgets: DEFAULT_DASHBOARD_WIDGETS,
+  dashboardSectionOrder: DEFAULT_DASHBOARD_SECTION_ORDER,
   backupDebounceMs: 1200,
   defaultArchiveRetentionDays: 30,
   futureCloudSync: {

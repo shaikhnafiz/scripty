@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  DashboardSectionId,
   DashboardWidget,
   ScriptMetadata,
   ScriptTemplate,
@@ -30,17 +31,19 @@ import type {
   WidgetKind,
 } from '../types/scripty';
 import { resolveBodyTypographyPreset } from '../utils/bodyTypography';
+import { useFlipSortable } from '../utils/dragSort';
 import { createId, formatFullDuration, normalizeTemplateKeyword } from '../utils/metrics';
 import { AppleSelect } from './AppleDropdown';
 import { MediaImage } from './MediaImage';
-import { ScriptyLogo } from './ScriptyLogo';
 
 interface DashboardViewProps {
   scripts: ScriptMetadata[];
   spaces: Space[];
   widgets: DashboardWidget[];
+  sectionOrder: DashboardSectionId[];
   templates: ScriptTemplate[];
   onUpdateWidgets: (widgets: DashboardWidget[]) => void;
+  onUpdateSectionOrder: (order: DashboardSectionId[]) => void;
   onRestoreDefaultWidgets: () => void;
   onOpenScript: (scriptId: string) => void;
   onCreateScript: (targetSpaceId?: string, dateOverride?: string, templateId?: string) => void;
@@ -160,12 +163,23 @@ function summarizeTemplateBlocks(tpl: ScriptTemplate): string {
   return `${blockCount} ${blockCount === 1 ? 'block' : 'blocks'}`;
 }
 
+function nudgeInList<T>(list: T[], idx: number, delta: -1 | 1): T[] | null {
+  const target = idx + delta;
+  if (target < 0 || target >= list.length) return null;
+  const next = [...list];
+  const [moved] = next.splice(idx, 1);
+  next.splice(target, 0, moved);
+  return next;
+}
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   scripts,
   spaces,
   widgets,
+  sectionOrder,
   templates,
   onUpdateWidgets,
+  onUpdateSectionOrder,
   onRestoreDefaultWidgets,
   onOpenScript,
   onCreateScript,
@@ -175,9 +189,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [configuringWidget, setConfiguringWidget] = useState<DashboardWidget | null>(null);
   const [openMenuWidgetId, setOpenMenuWidgetId] = useState<string | null>(null);
-  const [dragReadyId, setDragReadyId] = useState<string | null>(null);
-  const [draggingWidgetId, setDraggingWidgetId] = useState<string | null>(null);
-  const [dragOverWidgetId, setDragOverWidgetId] = useState<string | null>(null);
   const [templateViewMode, setTemplateViewMode] = useState<'grid' | 'list'>('grid');
   const [newScriptModal, setNewScriptModal] = useState<{
     spaceId: string;
@@ -226,25 +237,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const spaceMap = useMemo(() => new Map(spaces.map((s) => [s.id, s])), [spaces]);
   const { startOfWeekMs, startOfMonthMs } = useMemo(() => getTimeBoundaries(nowTs), [nowTs]);
 
-  const reorderWidget = (fromId: string, toId: string) => {
-    if (fromId === toId) return;
-    const fromIdx = widgets.findIndex((w) => w.id === fromId);
-    const toIdx = widgets.findIndex((w) => w.id === toId);
-    if (fromIdx < 0 || toIdx < 0) return;
-    const next = [...widgets];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    onUpdateWidgets(next);
+  const metricWidgets = useMemo(
+    () => widgets.filter((w) => w.kind !== 'recent-scripts'),
+    [widgets]
+  );
+  const recentWidgets = useMemo(
+    () => widgets.filter((w) => w.kind === 'recent-scripts'),
+    [widgets]
+  );
+
+  const metricIds = useMemo(() => metricWidgets.map((w) => w.id), [metricWidgets]);
+
+  const visibleSections = useMemo(() => {
+    const allowed = new Set<DashboardSectionId>(['templates']);
+    if (metricWidgets.length > 0) allowed.add('metrics');
+    if (recentWidgets.length > 0) allowed.add('recent');
+    const ordered = sectionOrder.filter((id) => allowed.has(id));
+    for (const fallback of ['metrics', 'recent', 'templates'] as DashboardSectionId[]) {
+      if (allowed.has(fallback) && !ordered.includes(fallback)) ordered.push(fallback);
+    }
+    return ordered;
+  }, [metricWidgets.length, recentWidgets.length, sectionOrder]);
+
+  const commitMetricOrder = (nextMetricIds: string[]) => {
+    const metricById = new Map(metricWidgets.map((w) => [w.id, w]));
+    const reorderedMetrics = nextMetricIds
+      .map((id) => metricById.get(id))
+      .filter((w): w is DashboardWidget => Boolean(w));
+    onUpdateWidgets([...reorderedMetrics, ...recentWidgets]);
   };
 
-  const nudgeWidget = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= widgets.length) return;
-    const next = [...widgets];
-    const [moved] = next.splice(index, 1);
-    next.splice(target, 0, moved);
-    onUpdateWidgets(next);
+  const commitSectionOrder = (nextVisible: DashboardSectionId[]) => {
+    // Preserve any temporarily hidden section id cleanly in relative order
+    const hidden = sectionOrder.filter((id) => !nextVisible.includes(id));
+    onUpdateSectionOrder([...nextVisible, ...hidden]);
   };
+
+  const sectionSortable = useFlipSortable<DashboardSectionId>({
+    items: visibleSections,
+    axis: 'vertical',
+    onCommit: commitSectionOrder,
+  });
+
+  const metricSortable = useFlipSortable<string>({
+    items: metricIds,
+    axis: 'grid',
+    onCommit: commitMetricOrder,
+  });
+
+  const widgetById = useMemo(() => new Map(metricWidgets.map((w) => [w.id, w])), [metricWidgets]);
 
   const removeWidget = (id: string) => {
     setOpenMenuWidgetId(null);
@@ -299,22 +340,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     primaryValue: string,
     unitLabel: string,
     supportingText: string,
-    accent = false
+    isTextHero = false
   ) => (
-    <div className="flex-1 flex flex-col justify-between pt-2 min-h-[88px]">
-      <div className="text-[14px] text-[#6E6E73] leading-snug">{supportingText}</div>
-      <div className="mt-4 flex items-baseline justify-end gap-2 text-right">
+    <div className="flex-1 flex flex-col justify-between pt-3 min-h-[92px]">
+      <div className="flex items-baseline gap-2">
         <span
-          className={`text-[36px] sm:text-[40px] font-bold tracking-tight tabular-nums leading-none ${
-            accent ? 'text-[#800020]' : 'text-[#1D1D1F]'
-          }`}
+          className={`${
+            isTextHero ? 'text-[30px] sm:text-[32px]' : 'text-[38px] sm:text-[42px]'
+          } font-bold tracking-tight text-[#1C1917] tabular-nums leading-none`}
         >
           {primaryValue}
         </span>
         {unitLabel && (
-          <span className="text-[14px] font-medium text-[#86868B]">{unitLabel}</span>
+          <span className="text-[14px] font-medium text-[#78716C]">{unitLabel}</span>
         )}
       </div>
+      <div className="mt-3 text-[14px] text-[#78716C] leading-snug">{supportingText}</div>
     </div>
   );
 
@@ -329,8 +370,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return renderCounterBody(
         String(weekList.length),
         weekList.length === 1 ? 'script' : 'scripts',
-        `${weekWords.toLocaleString()} words · ${formatFullDuration(weekRuntime)}`,
-        true
+        `${weekWords.toLocaleString()} words · ${formatFullDuration(weekRuntime)}`
       );
     }
 
@@ -363,8 +403,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return renderCounterBody(
         totalWords.toLocaleString(),
         'words',
-        `~${avgWords.toLocaleString()} words per script`,
-        true
+        `~${avgWords.toLocaleString()} words per script`
       );
     }
 
@@ -374,23 +413,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       return renderCounterBody(
         roundedPages.toLocaleString(),
         roundedPages === 1 ? 'page' : 'pages',
-        'Estimated at 250 words per page'
+        'Estimated at 250 words/page'
       );
     }
 
     if (widget.kind === 'total-runtime') {
       const totalMinutes = scopedScripts.reduce((acc, s) => acc + s.durationMinutes, 0);
-      return (
-        <div className="flex-1 flex flex-col justify-between pt-2 min-h-[88px]">
-          <div className="text-[14px] text-[#6E6E73] leading-snug">
-            Estimated spoken screen time
-          </div>
-          <div className="mt-4 flex justify-end text-right">
-            <span className="text-[28px] sm:text-[32px] font-bold tracking-tight text-[#1D1D1F] tabular-nums leading-tight">
-              {formatFullDuration(totalMinutes)}
-            </span>
-          </div>
-        </div>
+      return renderCounterBody(
+        formatFullDuration(totalMinutes),
+        '',
+        'Estimated spoken screen time',
+        true
       );
     }
 
@@ -402,7 +435,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     if (sortedRecent.length === 0) {
       return (
-        <div className="text-[14px] text-[#86868B] py-8 text-center">
+        <div className="text-[14px] text-[#78716C] py-8 text-center">
           No scripts created yet. Click New Script to get started.
         </div>
       );
@@ -414,15 +447,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (posterScripts.length === 0) {
         return (
           <div className="py-8 text-center space-y-2">
-            <p className="text-[14px] text-[#6E6E73]">
+            <p className="text-[14px] text-[#78716C]">
               No scripts have a poster assigned yet.
             </p>
             <button
               type="button"
               onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sq-sm bg-[#F3E6D5]/80 hover:bg-[#F3E6D5] text-[#800020] text-[14px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sq-sm bg-[#F3ECE2] hover:bg-[#EAE0D2] text-[#1C1917] text-[14px] font-medium transition-colors"
             >
-              <ImageIcon className="w-4 h-4" />
+              <ImageIcon className="w-4 h-4 text-[#78716C]" />
               <span>Switch to Thumbnail Grid</span>
             </button>
           </div>
@@ -430,7 +463,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
 
       return (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 pt-2">
           {posterScripts.map((sc) => {
             const sp = spaceMap.get(sc.spaceId);
             return (
@@ -475,7 +508,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const thumbGridItems = sortedRecent.slice(0, 6);
 
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-2">
         {thumbGridItems.map((sc) => {
           const sp = spaceMap.get(sc.spaceId);
           const thumbId = sc.thumbnailMediaId || sc.firstInlineImageId;
@@ -516,20 +549,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             );
           }
 
-          // Clean borderless typographic tile when a script has no thumbnail (no heavy NO THUMBNAIL box)
           return (
             <button
               key={sc.id}
               type="button"
               onClick={() => onOpenScript(sc.id)}
-              className="group aspect-video sq-md p-4 bg-[#FFF9F2] hover:bg-[#F3E6D5]/75 border border-[#E8DFD3]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+              className="group aspect-video sq-md p-4 bg-[#FFF9F2] hover:bg-[#F3ECE2] border border-[#E8DFD3]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
             >
-              <div className="text-[16px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
+              <div className="text-[16px] font-semibold text-[#1C1917] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
                 {sc.title || 'Untitled Script'}
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#6E6E73] tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#78716C] tabular-nums">
                 {sp && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 sq-xs bg-white border border-black/[0.06] text-[#3A3A3C] font-medium">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 sq-xs bg-white border border-black/[0.06] text-[#44403C] font-medium">
                     <span
                       className="w-2 h-2 rounded-[3px] shrink-0"
                       style={{ backgroundColor: sp.color }}
@@ -549,21 +581,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const widgetIcon = (kind: WidgetKind) => {
+    const cls = 'w-[18px] h-[18px] text-[#78716C] shrink-0';
     switch (kind) {
       case 'week-scripts':
-        return <CalendarDays className="w-5 h-5 text-[#800020] shrink-0" />;
+        return <CalendarDays className={cls} strokeWidth={1.75} />;
       case 'month-scripts':
-        return <CalendarRange className="w-5 h-5 text-[#D45060] shrink-0" />;
+        return <CalendarRange className={cls} strokeWidth={1.75} />;
       case 'total-scripts':
-        return <FileText className="w-5 h-5 text-[#800020] shrink-0" />;
+        return <FileText className={cls} strokeWidth={1.75} />;
       case 'total-words':
-        return <Type className="w-5 h-5 text-[#D45060] shrink-0" />;
+        return <Type className={cls} strokeWidth={1.75} />;
       case 'total-pages':
-        return <BookOpen className="w-5 h-5 text-[#800020] shrink-0" />;
+        return <BookOpen className={cls} strokeWidth={1.75} />;
       case 'total-runtime':
-        return <Clock className="w-5 h-5 text-[#D45060] shrink-0" />;
+        return <Clock className={cls} strokeWidth={1.75} />;
       case 'recent-scripts':
-        return <CalendarClock className="w-5 h-5 text-[#800020] shrink-0" />;
+        return <CalendarClock className={cls} strokeWidth={1.75} />;
     }
   };
 
@@ -574,275 +607,341 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .map((b) => (b.label || b.content).trim());
   };
 
-  return (
-    <div className="h-full overflow-y-auto px-8 py-7 max-w-7xl mx-auto space-y-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <ScriptyLogo className="w-10 h-10" />
-          <div>
-            <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
-              Dashboard
-            </h1>
-            <p className="text-[15px] text-[#6E6E73] mt-0.5">
-              Permanent library counts, recent scripts, and reusable templates.
-            </p>
+  const renderWidgetOptionsMenu = (widget: DashboardWidget, revealed: boolean) => {
+    const isMenuOpen = openMenuWidgetId === widget.id;
+    return (
+      <div
+        className="relative shrink-0"
+        ref={isMenuOpen ? widgetMenuRef : undefined}
+      >
+        <button
+          type="button"
+          onClick={() =>
+            setOpenMenuWidgetId((cur) => (cur === widget.id ? null : widget.id))
+          }
+          aria-label={`Widget settings for ${widget.title}`}
+          aria-expanded={isMenuOpen}
+          title="Widget options"
+          className={`p-1.5 sq-xs transition-all duration-150 ${
+            isMenuOpen
+              ? 'opacity-100 pointer-events-auto bg-black/[0.06] text-[#1C1917]'
+              : revealed
+                ? 'opacity-100 pointer-events-auto text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+          }`}
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+        </button>
+
+        {isMenuOpen && (
+          <div className="absolute right-0 top-full mt-1.5 w-48 sq-md bg-white border border-black/[0.08] shadow-xl p-1.5 z-30 animate-apple-popover space-y-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenuWidgetId(null);
+                setConfiguringWidget({ ...widget });
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#1C1917] hover:bg-black/[0.04] transition-colors text-left"
+            >
+              <Settings2 className="w-4 h-4 text-[#78716C] shrink-0" />
+              <span>Edit Widget</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => removeWidget(widget.id)}
+              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#800020] hover:bg-[#D45060]/10 transition-colors text-left"
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span>Hide / Remove</span>
+            </button>
           </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={openAddWidget}
-            className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-[#D45060]/50 text-[#1D1D1F] text-[14px] font-semibold shadow-xs transition-all"
-          >
-            <Plus className="w-4 h-4 text-[#800020]" />
-            <span>Add Widget</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openNewScriptFlow('')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#800020] text-white text-[14px] font-semibold shadow-sm hover:bg-[#D45060] transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Script</span>
-          </button>
-        </div>
+        )}
       </div>
+    );
+  };
 
-      {/* Permanent Widgets Grid */}
-      {widgets.length === 0 ? (
-        <div className="apple-card sq-lg p-10 text-center space-y-3">
-          <p className="text-[17px] font-semibold text-[#1D1D1F]">No widgets pinned</p>
-          <p className="text-[14px] text-[#6E6E73]">
-            Add permanent widgets or restore the default Dashboard layout.
-          </p>
-          <div className="flex items-center justify-center gap-3 pt-1">
+  const renderSection = (sectionId: DashboardSectionId, sectionIdx: number) => {
+    const isSectionDragging = sectionSortable.draggingId === sectionId;
+
+    if (sectionId === 'metrics') {
+      return (
+        <section
+          key="metrics"
+          ref={sectionSortable.registerItem('metrics')}
+          className={`group/section space-y-3 transition-shadow ${
+            isSectionDragging
+              ? 'opacity-80 scale-[0.99] z-20 relative'
+              : ''
+          }`}
+        >
+          {/* Quiet Section Grip Row (Hover-only grip with zero layout shift) */}
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={openAddWidget}
-              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.09] text-[14px] font-semibold text-[#1D1D1F] hover:border-[#D45060]/50"
+              aria-label="Drag to reorder Metric Cards section"
+              title="Drag to reorder section"
+              onPointerDown={(e) => sectionSortable.startDrag('metrics', e)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const next = nudgeInList(visibleSections, sectionIdx, -1);
+                  if (next) commitSectionOrder(next);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const next = nudgeInList(visibleSections, sectionIdx, 1);
+                  if (next) commitSectionOrder(next);
+                }
+              }}
+              className={`p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+                isSectionDragging
+                  ? 'opacity-100 pointer-events-auto text-[#800020]'
+                  : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+              }`}
             >
-              <Plus className="w-4 h-4 text-[#800020]" />
-              <span>Add Widget</span>
+              <GripVertical className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              onClick={onRestoreDefaultWidgets}
-              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060]"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Restore Defaults</span>
-            </button>
+            <span className="text-[14px] font-medium text-[#78716C] select-none">
+              Library Metrics
+            </span>
           </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {widgets.map((widget, idx) => {
-            const spanClass =
-              widget.size === 'lg'
-                ? 'lg:col-span-12'
-                : widget.size === 'md'
-                  ? 'lg:col-span-6'
-                  : 'lg:col-span-4';
 
+          <div
+            ref={metricSortable.containerRef}
+            className="relative grid grid-cols-1 lg:grid-cols-12 gap-5"
+          >
+            {metricSortable.displayedOrder.map((wId, idx) => {
+              const widget = widgetById.get(wId);
+              if (!widget) return null;
+              const isDraggingCard = metricSortable.draggingId === widget.id;
+              const spanClass =
+                widget.size === 'lg'
+                  ? 'lg:col-span-12'
+                  : widget.size === 'md'
+                    ? 'lg:col-span-6'
+                    : 'lg:col-span-4';
+
+              const scopeLabel =
+                widget.spaceId === 'all'
+                  ? 'All Spaces'
+                  : spaceMap.get(widget.spaceId)?.name || 'Space';
+
+              return (
+                <div
+                  key={widget.id}
+                  ref={metricSortable.registerItem(widget.id)}
+                  className={`group/card apple-card sq-lg p-5 flex flex-col transition-shadow ${spanClass} ${
+                    isDraggingCard
+                      ? 'opacity-80 scale-[0.985] shadow-xl ring-2 ring-[#800020]/30 z-20 relative'
+                      : ''
+                  }`}
+                >
+                  <div className="mb-1">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          aria-label={`Reorder ${widget.title}`}
+                          title="Drag to reorder card"
+                          onPointerDown={(e) => metricSortable.startDrag(widget.id, e)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                              e.preventDefault();
+                              const next = nudgeInList(metricSortable.displayedOrder, idx, -1);
+                              if (next) commitMetricOrder(next);
+                            } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                              e.preventDefault();
+                              const next = nudgeInList(metricSortable.displayedOrder, idx, 1);
+                              if (next) commitMetricOrder(next);
+                            }
+                          }}
+                          className={`p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+                            isDraggingCard
+                              ? 'opacity-100 pointer-events-auto text-[#800020]'
+                              : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                          }`}
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </button>
+
+                        {widgetIcon(widget.kind)}
+
+                        <h2 className="text-[16.5px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0 flex-1">
+                          {widget.title}
+                        </h2>
+                      </div>
+
+                      {renderWidgetOptionsMenu(widget, isDraggingCard)}
+                    </div>
+
+                    <div className="mt-1 pl-[28px] text-[14px] text-[#78716C]">{scopeLabel}</div>
+                  </div>
+
+                  <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      );
+    }
+
+    if (sectionId === 'recent') {
+      return (
+        <section
+          key="recent"
+          ref={sectionSortable.registerItem('recent')}
+          className={`space-y-4 transition-shadow ${
+            isSectionDragging ? 'opacity-80 scale-[0.99] z-20 relative' : ''
+          }`}
+        >
+          {recentWidgets.map((widget) => {
+            const recentViewMode =
+              widget.recentViewMode === 'thumbnail' ? 'thumbnail' : 'poster';
             const scopeLabel =
               widget.spaceId === 'all'
                 ? 'All Spaces'
                 : spaceMap.get(widget.spaceId)?.name || 'Space';
 
-            const isDragging = draggingWidgetId === widget.id;
-            const isDropTarget =
-              dragOverWidgetId === widget.id &&
-              draggingWidgetId !== null &&
-              draggingWidgetId !== widget.id;
-            const recentViewMode = widget.recentViewMode === 'thumbnail' ? 'thumbnail' : 'poster';
-
             return (
               <div
                 key={widget.id}
-                draggable={dragReadyId === widget.id}
-                onDragStart={(e) => {
-                  setDraggingWidgetId(widget.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', widget.id);
-                }}
-                onDragOver={(e) => {
-                  if (!draggingWidgetId || draggingWidgetId === widget.id) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (dragOverWidgetId !== widget.id) {
-                    setDragOverWidgetId(widget.id);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (draggingWidgetId && draggingWidgetId !== widget.id) {
-                    reorderWidget(draggingWidgetId, widget.id);
-                  }
-                  setDragReadyId(null);
-                  setDraggingWidgetId(null);
-                  setDragOverWidgetId(null);
-                }}
-                onDragEnd={() => {
-                  setDragReadyId(null);
-                  setDraggingWidgetId(null);
-                  setDragOverWidgetId(null);
-                }}
-                className={`apple-card sq-lg p-5 flex flex-col transition-all ${spanClass} ${
-                  isDragging ? 'opacity-55 scale-[0.99]' : ''
-                } ${isDropTarget ? 'ring-2 ring-[#800020]/45 bg-[#FFF9F2]' : ''}`}
+                className={`group/card apple-card sq-lg p-5 flex flex-col ${
+                  isSectionDragging ? 'ring-2 ring-[#800020]/30 shadow-xl' : ''
+                }`}
               >
-                {/* Minimal Widget Header: Top-Left Drag Grip + Full Title + Right Controls */}
-                <div className="mb-2">
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                <div className="mb-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       <button
                         type="button"
-                        aria-label={`Reorder ${widget.title}`}
-                        title="Drag to reorder widget"
-                        onPointerDown={() => setDragReadyId(widget.id)}
-                        onPointerUp={() => setDragReadyId(null)}
+                        aria-label={`Reorder ${widget.title} section`}
+                        title="Drag to reorder section"
+                        onPointerDown={(e) => sectionSortable.startDrag('recent', e)}
                         onKeyDown={(e) => {
-                          if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+                          if (e.key === 'ArrowUp') {
                             e.preventDefault();
-                            nudgeWidget(idx, -1);
-                          } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+                            const next = nudgeInList(visibleSections, sectionIdx, -1);
+                            if (next) commitSectionOrder(next);
+                          } else if (e.key === 'ArrowDown') {
                             e.preventDefault();
-                            nudgeWidget(idx, 1);
+                            const next = nudgeInList(visibleSections, sectionIdx, 1);
+                            if (next) commitSectionOrder(next);
                           }
                         }}
-                        className="mt-0.5 p-1 -ml-1 sq-xs text-[#AEAEB2] hover:text-[#800020] hover:bg-[#F3E6D5]/70 cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                        className={`p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+                          isSectionDragging
+                            ? 'opacity-100 pointer-events-auto text-[#800020]'
+                            : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                        }`}
                       >
                         <GripVertical className="w-4 h-4" />
                       </button>
 
-                      <span className="w-8 h-8 sq-sm bg-[#F3E6D5]/75 flex items-center justify-center shrink-0">
-                        {widgetIcon(widget.kind)}
-                      </span>
+                      {widgetIcon(widget.kind)}
 
-                      <div className="min-w-0 flex-1 pt-0.5">
-                        <h2 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug whitespace-normal break-words">
-                          {widget.title}
-                        </h2>
-                      </div>
+                      <h2 className="text-[17px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0">
+                        {widget.title}
+                      </h2>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {widget.kind === 'recent-scripts' && (
-                        <div
-                          role="group"
-                          aria-label="Recent scripts grid layout"
-                          className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[#F3E6D5]/75 border border-black/[0.06]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setRecentViewMode(widget.id, 'poster')}
-                            aria-pressed={recentViewMode === 'poster'}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                              recentViewMode === 'poster'
-                                ? 'bg-white text-[#800020] shadow-2xs'
-                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                            }`}
-                          >
-                            <Film className="w-3.5 h-3.5" />
-                            <span>Poster</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
-                            aria-pressed={recentViewMode === 'thumbnail'}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
-                              recentViewMode === 'thumbnail'
-                                ? 'bg-white text-[#800020] shadow-2xs'
-                                : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                            }`}
-                          >
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            <span>Thumbnail</span>
-                          </button>
-                        </div>
-                      )}
-
                       <div
-                        className="relative"
-                        ref={openMenuWidgetId === widget.id ? widgetMenuRef : undefined}
+                        role="group"
+                        aria-label="Recent scripts grid layout"
+                        className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[#F3ECE2] border border-black/[0.05]"
                       >
                         <button
                           type="button"
-                          onClick={() =>
-                            setOpenMenuWidgetId((cur) =>
-                              cur === widget.id ? null : widget.id
-                            )
-                          }
-                          aria-label={`Widget settings for ${widget.title}`}
-                          aria-expanded={openMenuWidgetId === widget.id}
-                          title="Widget options"
-                          className={`p-1.5 sq-xs transition-colors ${
-                            openMenuWidgetId === widget.id
-                              ? 'bg-[#F3E6D5] text-[#800020]'
-                              : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
+                          onClick={() => setRecentViewMode(widget.id, 'poster')}
+                          aria-pressed={recentViewMode === 'poster'}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                            recentViewMode === 'poster'
+                              ? 'bg-white text-[#800020] shadow-2xs'
+                              : 'text-[#78716C] hover:text-[#1C1917]'
                           }`}
                         >
-                          <SlidersHorizontal className="w-4 h-4" />
+                          <Film className="w-3.5 h-3.5" />
+                          <span>Poster</span>
                         </button>
-
-                        {openMenuWidgetId === widget.id && (
-                          <div className="absolute right-0 top-full mt-1.5 w-48 sq-md bg-white border border-black/[0.08] shadow-xl p-1.5 z-30 animate-apple-popover space-y-0.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuWidgetId(null);
-                                setConfiguringWidget({ ...widget });
-                              }}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#1D1D1F] hover:bg-[#F3E6D5]/70 transition-colors text-left"
-                            >
-                              <Settings2 className="w-4 h-4 text-[#800020] shrink-0" />
-                              <span>Edit Widget</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeWidget(widget.id)}
-                              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#800020] hover:bg-[#D45060]/12 transition-colors text-left"
-                            >
-                              <Trash2 className="w-4 h-4 shrink-0" />
-                              <span>Hide / Remove</span>
-                            </button>
-                          </div>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
+                          aria-pressed={recentViewMode === 'thumbnail'}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
+                            recentViewMode === 'thumbnail'
+                              ? 'bg-white text-[#800020] shadow-2xs'
+                              : 'text-[#78716C] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                          <span>Thumbnail</span>
+                        </button>
                       </div>
+
+                      {renderWidgetOptionsMenu(widget, isSectionDragging)}
                     </div>
                   </div>
 
-                  {/* Dedicated Sub-Row for Secondary Scope Metadata */}
-                  <div className="mt-1 pl-[30px] text-[14px] text-[#86868B]">{scopeLabel}</div>
+                  <div className="mt-1 pl-[28px] text-[14px] text-[#78716C]">{scopeLabel}</div>
                 </div>
 
                 <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
               </div>
             );
           })}
-        </div>
-      )}
+        </section>
+      );
+    }
 
-      {/* Saved Templates Hub */}
-      <section className="space-y-4 pb-6">
+    // 'templates' — Saved Templates Hub Section (Reorderable vertically)
+    return (
+      <section
+        key="templates"
+        ref={sectionSortable.registerItem('templates')}
+        className={`group/section space-y-4 pb-6 transition-shadow ${
+          isSectionDragging
+            ? 'opacity-80 scale-[0.99] z-20 relative sq-lg ring-2 ring-[#800020]/25 bg-[#FFF9F2]/90 p-2 -mx-2'
+            : ''
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="w-10 h-10 sq-md bg-white border border-black/[0.08] shadow-2xs flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5 text-[#800020]" />
-            </span>
+          <div className="flex items-start gap-1.5">
+            <button
+              type="button"
+              aria-label="Drag to reorder Saved Templates section"
+              title="Drag to reorder section"
+              onPointerDown={(e) => sectionSortable.startDrag('templates', e)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const next = nudgeInList(visibleSections, sectionIdx, -1);
+                  if (next) commitSectionOrder(next);
+                } else if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const next = nudgeInList(visibleSections, sectionIdx, 1);
+                  if (next) commitSectionOrder(next);
+                }
+              }}
+              className={`mt-1 p-1 -ml-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
+                isSectionDragging
+                  ? 'opacity-100 pointer-events-auto text-[#800020]'
+                  : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+              }`}
+            >
+              <GripVertical className="w-4 h-4" />
+            </button>
+
             <div>
               <div className="flex items-center gap-2.5">
-                <h2 className="text-[22px] font-bold tracking-tight text-[#1D1D1F]">
+                <Sparkles className="w-5 h-5 text-[#78716C] shrink-0" strokeWidth={1.75} />
+                <h2 className="text-[22px] font-bold tracking-tight text-[#1C1917]">
                   Saved Templates
                 </h2>
-                <span className="px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold tabular-nums">
+                <span className="px-2.5 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-semibold tabular-nums">
                   {templates.length}
                 </span>
               </div>
-              <p className="text-[14px] text-[#6E6E73]">
+              <p className="text-[14px] text-[#78716C] mt-0.5">
                 Start new scripts from reusable structures or edit any saved template directly.
               </p>
             </div>
@@ -851,7 +950,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div
             role="group"
             aria-label="Templates view layout"
-            className="inline-flex items-center gap-1 p-1 sq-md bg-[#F3E6D5]/75 border border-black/[0.06]"
+            className="inline-flex items-center gap-1 p-1 sq-md bg-[#F3ECE2] border border-black/[0.05]"
           >
             <button
               type="button"
@@ -860,7 +959,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm text-[14px] font-medium transition-colors ${
                 templateViewMode === 'grid'
                   ? 'bg-white text-[#800020] shadow-2xs'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  : 'text-[#78716C] hover:text-[#1C1917]'
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
@@ -873,7 +972,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm text-[14px] font-medium transition-colors ${
                 templateViewMode === 'list'
                   ? 'bg-white text-[#800020] shadow-2xs'
-                  : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                  : 'text-[#78716C] hover:text-[#1C1917]'
               }`}
             >
               <List className="w-4 h-4" />
@@ -884,9 +983,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {templates.length === 0 ? (
           <div className="apple-card sq-lg p-12 text-center">
-            <Sparkles className="w-9 h-9 text-[#AEAEB2] mx-auto mb-2.5" />
-            <p className="text-[17px] font-semibold text-[#1D1D1F]">No saved templates yet</p>
-            <p className="text-[14px] text-[#6E6E73] mt-1">
+            <Sparkles className="w-8 h-8 text-[#A8A29E] mx-auto mb-2.5" strokeWidth={1.6} />
+            <p className="text-[17px] font-semibold text-[#1C1917]">No saved templates yet</p>
+            <p className="text-[14px] text-[#78716C] mt-1">
               Open any script, click the top-right menu, and choose Make it a Template.
             </p>
           </div>
@@ -917,10 +1016,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     ) : (
                       <div className="px-4 py-3.5 bg-[#FFF9F2] border-b border-[#E8DFD3]/80 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center px-2.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold">
+                          <span className="inline-flex items-center px-2.5 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-medium">
                             #{tpl.keyword}
                           </span>
-                          <span className="text-[14px] text-[#86868B]">{presetInfo.label}</span>
+                          <span className="text-[14px] text-[#78716C]">{presetInfo.label}</span>
                         </div>
                         {previewLines.length > 0 && (
                           <div className="space-y-0.5 pt-0.5">
@@ -929,8 +1028,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                 key={`${tpl.id}_line_${i}`}
                                 className={`truncate ${
                                   i === 0
-                                    ? 'text-[14.5px] font-semibold text-[#3A322C]'
-                                    : 'text-[14px] text-[#6E6E73]'
+                                    ? 'text-[14.5px] font-semibold text-[#292524]'
+                                    : 'text-[14px] text-[#78716C]'
                                 }`}
                               >
                                 {line}
@@ -943,19 +1042,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                     <div className="p-4 space-y-1.5">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2">
+                        <h3 className="text-[17px] font-semibold text-[#1C1917] leading-snug line-clamp-2">
                           {tpl.name}
                         </h3>
                         {previewId && (
-                          <span className="px-2 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold shrink-0">
+                          <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-medium shrink-0">
                             #{tpl.keyword}
                           </span>
                         )}
                       </div>
-                      <div className="text-[14px] text-[#6E6E73]">
+                      <div className="text-[14px] text-[#78716C]">
                         {summarizeTemplateBlocks(tpl)}
                       </div>
-                      <div className="text-[14px] text-[#86868B] tabular-nums">
+                      <div className="text-[14px] text-[#A8A29E] tabular-nums">
                         Updated {formatDateBadge(tpl.updatedAt)}
                       </div>
                     </div>
@@ -975,9 +1074,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onEditTemplate(tpl.id)}
-                        className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5] border border-[#E8DFD3] text-[#1D1D1F] text-[14px] font-medium whitespace-nowrap transition-colors"
+                        className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.08] text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
                       >
-                        <Pencil className="w-3.5 h-3.5 text-[#800020]" />
+                        <Pencil className="w-3.5 h-3.5 text-[#78716C]" />
                         <span>Edit</span>
                       </button>
 
@@ -992,7 +1091,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         }
                         title="Rename template"
                         aria-label={`Rename ${tpl.name}`}
-                        className="h-9 px-2.5 sq-sm text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F3E6D5]/70 text-[14px] font-medium transition-colors"
+                        className="h-9 px-2.5 sq-sm text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04] text-[14px] font-medium transition-colors"
                       >
                         Rename
                       </button>
@@ -1002,7 +1101,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         onClick={() => setDeletingTemplate(tpl)}
                         title="Delete template"
                         aria-label={`Delete ${tpl.name}`}
-                        className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 transition-colors"
+                        className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1024,7 +1123,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <div className="flex items-center gap-3.5 min-w-0 flex-1">
                     {previewId ? (
-                      <div className="w-24 aspect-video shrink-0 sq-sm overflow-hidden bg-black/[0.03] border border-black/[0.06]">
+                      <div className="w-24 aspect-video shrink-0 sq-sm overflow-hidden bg-black/[0.03]">
                         <MediaImage
                           mediaId={previewId}
                           alt={tpl.name}
@@ -1034,24 +1133,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         />
                       </div>
                     ) : (
-                      <div className="w-12 h-12 shrink-0 sq-md bg-[#FFF9F2] border border-[#E8DFD3] flex items-center justify-center text-[#800020]">
-                        <Sparkles className="w-5 h-5" />
-                      </div>
+                      <Sparkles className="w-5 h-5 text-[#78716C] shrink-0" strokeWidth={1.75} />
                     )}
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-[16px] font-semibold text-[#1D1D1F] truncate">
+                        <h3 className="text-[16px] font-semibold text-[#1C1917] truncate">
                           {tpl.name}
                         </h3>
-                        <span className="px-2 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold">
+                        <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-medium">
                           #{tpl.keyword}
                         </span>
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[#6E6E73] tabular-nums">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[#78716C] tabular-nums">
                         <span>{summarizeTemplateBlocks(tpl)}</span>
                         <span>·</span>
-                        <span className="text-[#86868B]">
+                        <span className="text-[#A8A29E]">
                           Updated {formatDateBadge(tpl.updatedAt)}
                         </span>
                       </div>
@@ -1070,9 +1167,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onEditTemplate(tpl.id)}
-                      className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-[#F3E6D5] border border-[#E8DFD3] text-[#1D1D1F] text-[14px] font-medium whitespace-nowrap transition-colors"
+                      className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.08] text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
                     >
-                      <Pencil className="w-3.5 h-3.5 text-[#800020]" />
+                      <Pencil className="w-3.5 h-3.5 text-[#78716C]" />
                       <span>Edit</span>
                     </button>
                     <button
@@ -1084,7 +1181,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           keyword: tpl.keyword,
                         })
                       }
-                      className="h-9 px-3 sq-sm text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F3E6D5]/70 text-[14px] font-medium whitespace-nowrap transition-colors"
+                      className="h-9 px-3 sq-sm text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04] text-[14px] font-medium whitespace-nowrap transition-colors"
                     >
                       Rename
                     </button>
@@ -1092,7 +1189,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       type="button"
                       onClick={() => setDeletingTemplate(tpl)}
                       aria-label={`Delete ${tpl.name}`}
-                      className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#86868B] hover:text-[#D45060] hover:bg-[#D45060]/12 transition-colors"
+                      className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1103,6 +1200,74 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         )}
       </section>
+    );
+  };
+
+  return (
+    <div className="h-full overflow-y-auto px-8 py-7 max-w-7xl mx-auto space-y-8">
+      {/* Clean Header (No Duplicate Logo) */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[32px] font-bold tracking-tight text-[#1C1917] leading-tight">
+            Dashboard
+          </h1>
+          <p className="text-[15px] text-[#78716C] mt-0.5">
+            Permanent library counts, recent scripts, and reusable templates.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={openAddWidget}
+            className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs transition-all"
+          >
+            <Plus className="w-4 h-4 text-[#78716C]" />
+            <span>Add Widget</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openNewScriptFlow('')}
+            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#800020] text-white text-[14px] font-semibold shadow-sm hover:bg-[#D45060] transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Script</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Reorderable Top-Level Dashboard Sections */}
+      <div ref={sectionSortable.containerRef} className="relative space-y-8">
+        {widgets.length === 0 && (
+          <div className="apple-card sq-lg p-10 text-center space-y-3">
+            <p className="text-[17px] font-semibold text-[#1C1917]">No widgets pinned</p>
+            <p className="text-[14px] text-[#78716C]">
+              Add permanent widgets or restore the default Dashboard layout.
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={openAddWidget}
+                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.09] text-[14px] font-semibold text-[#1C1917] hover:border-black/[0.2]"
+              >
+                <Plus className="w-4 h-4 text-[#78716C]" />
+                <span>Add Widget</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRestoreDefaultWidgets}
+                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060]"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Restore Defaults</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {sectionSortable.displayedOrder.map((secId, idx) => renderSection(secId, idx))}
+      </div>
 
       {/* Configure / Add Permanent Widget Modal */}
       {configuringWidget && (
@@ -1115,15 +1280,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="w-full max-w-lg sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
-                <Settings2 className="w-5 h-5 text-[#800020]" />
-                <h3 className="text-[20px] font-bold text-[#1D1D1F]">
+                <Settings2 className="w-5 h-5 text-[#78716C]" />
+                <h3 className="text-[20px] font-bold text-[#1C1917]">
                   Configure Dashboard Widget
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setConfiguringWidget(null)}
-                className="p-1.5 sq-xs hover:bg-black/[0.06] text-[#6E6E73]"
+                className="p-1.5 sq-xs hover:bg-black/[0.06] text-[#78716C]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1226,7 +1391,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onRestoreDefaultWidgets();
                   setConfiguringWidget(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#800020] hover:bg-[#F3E6D5]/70"
+                className="inline-flex items-center gap-1.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04]"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Restore Defaults</span>
@@ -1236,7 +1401,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfiguringWidget(null)}
-                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
                 >
                   Cancel
                 </button>
@@ -1263,13 +1428,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         >
           <div className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-[20px] font-bold text-[#1D1D1F]">
+              <h3 className="text-[20px] font-bold text-[#1C1917]">
                 {newScriptModal.templateId ? 'New Script from Template' : 'Create New Script'}
               </h3>
               <button
                 type="button"
                 onClick={() => setNewScriptModal(null)}
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-black/[0.06]"
+                className="p-1.5 sq-xs text-[#78716C] hover:bg-black/[0.06]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1320,7 +1485,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setNewScriptModal(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
               >
                 Cancel
               </button>
@@ -1363,11 +1528,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[20px] font-bold text-[#1D1D1F]">Rename Template</h3>
+              <h3 className="text-[20px] font-bold text-[#1C1917]">Rename Template</h3>
               <button
                 type="button"
                 onClick={() => setRenamingTemplate(null)}
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-black/[0.06]"
+                className="p-1.5 sq-xs text-[#78716C] hover:bg-black/[0.06]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1392,7 +1557,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 Shortcut Keyword
               </label>
               <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
-                <span className="text-[15px] font-bold text-[#800020] mr-1">#</span>
+                <span className="text-[15px] font-bold text-[#57534E] mr-1">#</span>
                 <input
                   value={renamingTemplate.keyword}
                   onChange={(e) =>
@@ -1410,7 +1575,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRenamingTemplate(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
               >
                 Cancel
               </button>
@@ -1440,17 +1605,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-[19px] font-bold text-[#1D1D1F]">Delete Saved Template?</h3>
-                <p className="text-[14px] text-[#6E6E73] mt-1">
+                <h3 className="text-[19px] font-bold text-[#1C1917]">Delete Saved Template?</h3>
+                <p className="text-[14px] text-[#78716C] mt-1">
                   Scripts already created from{' '}
-                  <strong className="text-[#1D1D1F]">{deletingTemplate.name}</strong> will stay
+                  <strong className="text-[#1C1917]">{deletingTemplate.name}</strong> will stay
                   untouched.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDeletingTemplate(null)}
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="p-1.5 sq-xs text-[#78716C] hover:bg-[#F3E6D5]/70"
               >
                 <X className="w-4 h-4" />
               </button>
