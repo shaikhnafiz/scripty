@@ -38,7 +38,7 @@ Every script, poster, template, font, and backup lives natively on your local dr
 ## Feature Showcase
 
 ### 1. Spaces & Visual Library
-Organize scripts into custom **Spaces** with personalized icons, accent colors, cover avatars, and multiple layouts (`2:3` Poster cards, Thumbnails, Calendar, and Table views).
+Organize scripts into custom **Spaces** with personalized icons, accent colors, cover avatars, and multiple layouts (Poster cards, Thumbnails, Calendar, and Table views).
 
 <p align="center">
   <img src="src/assets/product_images/Light_Theme_space_view_page_sequence_1.png" alt="Scripty Space View — Light Mode" width="100%" />
@@ -55,7 +55,7 @@ Organize scripts into custom **Spaces** with personalized icons, accent colors, 
 ---
 
 ### 2. Typewriter & Night Writer Modes
-Write with a tactile **Typewriter Carriage Slider** anchored directly beneath your active line and a soft, viewport-bounded **Night Writer** torch beam (`20°–160°`) that tracks your live caret.
+Write with a tactile **Typewriter Carriage Slider** anchored directly beneath your active line and a soft, viewport-bounded **Night Writer** torch beam that tracks your live caret.
 
 <p align="center">
   <img src="src/assets/product_images/light_theme_Type_write_mode_script_write_page_sequence_2.png" alt="Scripty Typewriter Mode — Light Mode" width="100%" />
@@ -72,7 +72,7 @@ Write with a tactile **Typewriter Carriage Slider** anchored directly beneath yo
 ---
 
 ### 3. Standard Editorial Script Editor
-A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, and voiceover notes—with overlay properties and Find &amp; Replace that stay out of your way while typing.
+A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, and voiceover notes—with overlay properties 
 
 <p align="center">
   <img src="src/assets/product_images/light_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Light Mode" width="100%" />
@@ -89,7 +89,7 @@ A distraction-free block editor supporting headings, checklists, callouts, quote
 ---
 
 ### 4. Dual Font Harmony
-Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) across the app interface and per-script/template typography—with automatic system font discovery, persistent local `.ttf`/`.otf`/`.woff2` loading, and a cached Google Fonts catalog.
+Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) across the app interface and per-script/template typography—with automatic system font discovery, persistent local `.ttf`/`.otf`/`.woff2` loading, and a 1500+ Google Fonts.
 
 <p align="center">
   <img src="src/assets/product_images/Dual_font_hermony_feature_Secuence_4.png" alt="Scripty Dual Font Harmony — Primary and Secondary Typography" width="100%" />
@@ -101,13 +101,9 @@ Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) 
 
 ## Key Features
 
-- **Block Editor & Shortcuts:** Press `/` for slash commands, `Shift + Enter` for soft poetry/dialogue line breaks, and `Alt + Enter` to insert a new collapsible section below.
-- **Templates & Custom Metadata:** Save reusable `#template` layouts and track custom fields, single-star decimal ratings, and customizable SVG progress rings.
-- **Large-Document Responsiveness:** Viewport-virtualized editor rendering, 100-step structural-sharing Undo/Redo, and segmented `schemaVersion: 3` chunk storage.
-- **Word (`.docx`) & PDF Workflows:** Import `.docx` documents (preserving embedded body images, multi-line tables, and inline formatting) and export clean `.docx` or paginated PDFs.
-- **Crash-Safe Local Storage & Backups:** Atomic `.tmp` + `fsync` + `.bak` writes, `quarantine/` preservation, `pre-update` / `pre-switch` snapshots, safe Main/Backup folder switching with optional `history/` migration, and `downgradeLock` protection.
-- **Archive Retention & Media Safety:** Soft-delete scripts to Archive (`3`, `5`, `30` days, or custom retention) with reference-checked media cleanup—uploaded images and posters survive even if original files are moved or deleted.
-- **In-App Updates:** Built-in GitHub Releases checker in **Settings → Updates** with release notes viewer, optional permissionless **Auto-update**, and desktop notifications.
+- **Block Editor & Shortcuts:** Press `/` for slash commands, `Shift + Enter` for soft poetry/dialogue line breaks, and `Alt + Enter` to insert a new section below.
+- **Templates & Custom Metadata:** make any script a template and use it later, you can make multiple script templates. each template has it's own properties to track and monitor script progress.
+- **Word (`.docx`) & PDF Workflows:** Import `.docx` documents and export clean `.docx` or paginated PDFs.
 
 ---
 
