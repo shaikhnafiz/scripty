@@ -702,6 +702,12 @@ export function App() {
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
+        ...(nextStatus.mode === 'electron-fs'
+          ? {
+              mainFolderName: nextStatus.mainFolderName || loadedIndex.settings.mainFolderName,
+              backupFolderName: nextStatus.backupFolderName,
+            }
+          : {}),
       };
       const normalized = { ...loadedIndex, settings: mergedSettings };
       indexRef.current = normalized;
@@ -2028,7 +2034,14 @@ export function App() {
               await flushPendingSave();
               if (storageService.isDesktopStorage) {
                 const inspection = await storageService.inspectMainFolderPick();
-                if (!inspection || inspection.sameFolder || !inspection.targetPath) return;
+                if (
+                  !inspection ||
+                  inspection.sameFolder ||
+                  inspection.invalidReason ||
+                  !inspection.targetPath
+                ) {
+                  return;
+                }
                 if (inspection.hasExistingWorkspace) {
                   setPendingFolderConflict(inspection);
                   return;
@@ -2040,6 +2053,7 @@ export function App() {
                 handleUpdateSettings({
                   ...index.settings,
                   mainFolderName: nextStatus.mainFolderName || inspection.targetName,
+                  backupFolderName: nextStatus.backupFolderName,
                 });
                 setFolderStatus(nextStatus);
                 return;
@@ -2220,13 +2234,16 @@ export function App() {
                 onClick={() => {
                   void (async () => {
                     setSwitchingFolder(true);
-                    await storageService.switchMainFolder(
-                      pendingFolderConflict.targetPath!,
-                      'merge-newer'
-                    );
-                    await reloadWorkspaceFromStorage();
-                    setPendingFolderConflict(null);
-                    setSwitchingFolder(false);
+                    try {
+                      await storageService.switchMainFolder(
+                        pendingFolderConflict.targetPath!,
+                        'merge-newer'
+                      );
+                      await reloadWorkspaceFromStorage();
+                      setPendingFolderConflict(null);
+                    } finally {
+                      setSwitchingFolder(false);
+                    }
                   })();
                 }}
                 className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-left"
@@ -2243,13 +2260,16 @@ export function App() {
                 onClick={() => {
                   void (async () => {
                     setSwitchingFolder(true);
-                    await storageService.switchMainFolder(
-                      pendingFolderConflict.targetPath!,
-                      'use-target'
-                    );
-                    await reloadWorkspaceFromStorage();
-                    setPendingFolderConflict(null);
-                    setSwitchingFolder(false);
+                    try {
+                      await storageService.switchMainFolder(
+                        pendingFolderConflict.targetPath!,
+                        'use-target'
+                      );
+                      await reloadWorkspaceFromStorage();
+                      setPendingFolderConflict(null);
+                    } finally {
+                      setSwitchingFolder(false);
+                    }
                   })();
                 }}
                 className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-card)] hover:bg-[var(--sc-card-hover)] border border-[var(--sc-border)] text-left"
@@ -2258,7 +2278,9 @@ export function App() {
                   Switch &amp; Load Target Folder
                 </div>
                 <div className="text-[13.5px] text-[var(--sc-muted)]">
-                  Creates a safety snapshot of your current workspace first, then opens the target.
+                  {pendingFolderConflict.hasActiveBackup
+                    ? `Snapshots your current workspace first, detaches Backup Folder "${pendingFolderConflict.activeBackupFolderName}" so prior backups stay safe, and opens the target.`
+                    : 'Creates a safety snapshot of your current workspace first, then opens the target.'}
                 </div>
               </button>
 
@@ -2268,13 +2290,16 @@ export function App() {
                 onClick={() => {
                   void (async () => {
                     setSwitchingFolder(true);
-                    await storageService.switchMainFolder(
-                      pendingFolderConflict.targetPath!,
-                      'replace-target'
-                    );
-                    await reloadWorkspaceFromStorage();
-                    setPendingFolderConflict(null);
-                    setSwitchingFolder(false);
+                    try {
+                      await storageService.switchMainFolder(
+                        pendingFolderConflict.targetPath!,
+                        'replace-target'
+                      );
+                      await reloadWorkspaceFromStorage();
+                      setPendingFolderConflict(null);
+                    } finally {
+                      setSwitchingFolder(false);
+                    }
                   })();
                 }}
                 className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-surface)] hover:bg-[var(--sc-card)] border border-[var(--sc-border-neutral)] text-left"

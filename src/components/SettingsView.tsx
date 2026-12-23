@@ -349,10 +349,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ).toISOString();
     return isScriptExpired({ ...s, purgeAt: hypotheticalPurge });
   }).length;
-  const backupFolderDisplay = folderStatus.backupFolderName || settings.backupFolderName || '';
+  const isDesktopFs = folderStatus.mode === 'electron-fs';
+  const backupFolderDisplay = isDesktopFs
+    ? folderStatus.backupFolderName || ''
+    : folderStatus.backupFolderName || settings.backupFolderName || '';
   const hasBackupTarget = Boolean(folderStatus.backupFolderConnected || backupFolderDisplay);
   const effectiveLastBackupAt = hasBackupTarget
-    ? folderStatus.lastBackupAt || settings.lastBackupAt
+    ? isDesktopFs
+      ? folderStatus.lastBackupAt
+      : folderStatus.lastBackupAt || settings.lastBackupAt
     : undefined;
   const canRunBackup = folderStatus.fsSupported && folderStatus.backupFolderConnected;
 

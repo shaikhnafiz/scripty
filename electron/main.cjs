@@ -70,11 +70,20 @@ let lastUpdateStatus = {
   canAutoDownload: app.isPackaged,
 };
 
+function getRestrictedInstallDirs() {
+  const dirs = [process.resourcesPath, path.join(__dirname), path.resolve(__dirname, '..', 'dist')];
+  if (app.isPackaged) {
+    dirs.push(path.dirname(app.getPath('exe')), app.getAppPath());
+  }
+  return Array.from(new Set(dirs.filter(Boolean).map((d) => path.resolve(d))));
+}
+
 function getWorkspaceStorage() {
   if (!workspaceStorage) {
     workspaceStorage = createWorkspaceStorage({
       userDataDir: app.getPath('userData'),
       appVersion: resolveScriptyAppVersion(),
+      restrictedInstallDirs: getRestrictedInstallDirs(),
     });
   }
   return workspaceStorage;
@@ -755,7 +764,8 @@ app.whenReady().then(() => {
       properties: ['openDirectory', 'createDirectory'],
     });
     if (res.canceled || !res.filePaths[0]) return null;
-    await getWorkspaceStorage().setBackupFolderPath(res.filePaths[0]);
+    const result = await getWorkspaceStorage().setBackupFolderPath(res.filePaths[0]);
+    if (result === null) return null;
     return getWorkspaceStorage().getStatus();
   });
   ipcMain.handle('scripty:storage:pick-folder-dialog', async (_e, titleText) => {

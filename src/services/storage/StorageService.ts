@@ -212,7 +212,9 @@ class StorageService {
     if (!this.desktopStorage) return null;
     const picked = await this.desktopStorage.pickFolderDialog('Choose Scripty Main Folder');
     if (!picked) return null;
-    return this.desktopStorage.inspectMainFolder(picked);
+    const res = await this.desktopStorage.inspectMainFolder(picked);
+    await this.syncDesktopNotices();
+    return res;
   }
 
   async switchMainFolder(
@@ -290,6 +292,7 @@ class StorageService {
   async pickBackupFolder(): Promise<string | null> {
     if (this.desktopStorage) {
       const next = (await this.desktopStorage.pickBackupFolder()) as FolderConnectionStatus | null;
+      await this.syncDesktopNotices();
       if (!next) return null;
       this.desktopStatusCache = next;
       if (next.lastBackupAt && this.onBackupComplete) {

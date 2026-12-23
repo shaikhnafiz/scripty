@@ -54,6 +54,7 @@ export interface DesktopReadResult<T> {
 export interface MainFolderInspection {
   sameFolder: boolean;
   hasExistingWorkspace: boolean;
+  invalidReason?: string;
   targetPath?: string;
   targetName?: string;
   currentScriptCount?: number;
@@ -61,6 +62,8 @@ export interface MainFolderInspection {
   targetScriptCount?: number;
   targetUpdatedAt?: string | null;
   targetSchemaVersion?: number;
+  hasActiveBackup?: boolean;
+  activeBackupFolderName?: string;
 }
 
 export interface ScriptChunkLoadHead {
