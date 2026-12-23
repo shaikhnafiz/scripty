@@ -15,7 +15,6 @@
       frame.classList.toggle('is-dark-visible', showDark);
     };
 
-    // Slight stagger between sections so transitions feel organic and calm
     const initialDelay = 2400 + index * 700;
     window.setTimeout(() => {
       toggle();

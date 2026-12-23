@@ -9,19 +9,22 @@
       content="A calm, private writing home for video scripts, stories, and creative ideas—saved right on your computer."
     />
     <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@1,6..72,500&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="shell topbar-inner">
-        <a href="#top" class="brand">
-          <img src="./assets/logo.svg" alt="Scripty" width="28" height="28" />
-          <span>Scripty</span>
-        </a>
+        <a href="#top" class="brand">Scripty</a>
 
         <nav class="topnav" aria-label="Primary">
-          <a href="#showcase">Inside Scripty</a>
-          <a href="#principles">Why Scripty</a>
+          <a href="#showcase">Workspace</a>
+          <a href="#trust">Principles</a>
           <a href="#faq">FAQ</a>
         </nav>
 
@@ -37,68 +40,80 @@
     </header>
 
     <main id="top">
-      <!-- Coded Editorial Hero + Sequence 1 Spotlight -->
+      <!-- Hero: Top Parallel (~36% Brand + Actions | ~64% Sequence 1) + Base Summary Strip -->
       <section class="hero">
         <div class="shell">
-          <div class="hero-copy">
-            <div class="hero-kicker">
-              <img src="./assets/logo.svg" alt="" width="22" height="22" aria-hidden="true" />
-              <span>Scripty for Windows &middot; v1.0.1</span>
+          <div class="hero-split">
+            <div class="hero-copy">
+              <img
+                src="./assets/logo.svg"
+                alt="Scripty"
+                class="hero-logo"
+                width="64"
+                height="64"
+              />
+              <h1>Scripty</h1>
+              <p class="hero-tagline">Solo, local-first scriptwriting studio for Windows.</p>
+              <div class="hero-actions">
+                <a
+                  href="https://github.com/shaikhnafiz/scripty/releases/latest"
+                  class="btn btn-primary"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Download for Windows
+                </a>
+                <a href="#showcase" class="btn btn-ghost">Explore the studio</a>
+              </div>
             </div>
-            <h1>A calm writing home for your scripts, stories, and ideas.</h1>
-            <p class="hero-lead">
-              Organize every project visually, write under gentle focus light, and keep your entire
-              library saved privately on your own computer—with no accounts, no subscriptions, and
-              no internet required.
-            </p>
-            <div class="hero-actions">
-              <a
-                href="https://github.com/shaikhnafiz/scripty/releases/latest"
-                class="btn btn-primary"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Download for Windows
-              </a>
-              <a href="#showcase" class="btn btn-ghost">Explore the workspace</a>
+
+            <div class="hero-media">
+              <div class="blend-frame" data-blend-pair>
+                <img
+                  src="./assets/spaces-light.png"
+                  alt="Scripty Spaces visual library"
+                  class="blend-img blend-base"
+                />
+                <img
+                  src="./assets/spaces-dark.png"
+                  alt="Scripty Spaces visual library"
+                  class="blend-img blend-overlay"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
 
-          <!-- Sequence 1: Spaces & Visual Library (Auto-Blending Light <-> Dark) -->
-          <div class="hero-spotlight">
-            <div class="blend-frame" data-blend-pair>
-              <img
-                src="./assets/spaces-light.png"
-                alt="Scripty Spaces visual library"
-                class="blend-img blend-base"
-              />
-              <img
-                src="./assets/spaces-dark.png"
-                alt="Scripty Spaces visual library in evening palette"
-                class="blend-img blend-overlay"
-                aria-hidden="true"
-              />
-            </div>
+          <div class="hero-base-strip">
+            <h2>
+              <span>Write scripts in peace.</span>
+              <span>Keep every word yours.</span>
+            </h2>
+            <p>
+              A calm, private writing studio for video creators, storytellers, and poets. Organize
+              every project visually, write under gentle focus light, and keep your entire library
+              saved on your own computer—offline and account-free.
+            </p>
           </div>
         </div>
       </section>
 
-      <!-- Zigzag Feature Showcase (Sequences 2 -> 4) -->
+      <!-- Edge-Weighted Zigzag Showcase (Sequences 2 -> 4) -->
       <section id="showcase" class="showcase">
         <div class="shell showcase-stack">
-          <!-- Sequence 2: Image Left (63%) | Text Right (37%) -->
+          <!-- Sequence 2: Image Left (~67%) | Text Right (~33%) -->
           <article class="zigzag-row">
             <div class="zigzag-media">
               <div class="blend-frame" data-blend-pair>
                 <img
                   src="./assets/typewriter-light.png"
-                  alt="Scripty Day Writer mode with tactile typewriter carriage slider"
+                  alt="Scripty Day Writer focus mode"
                   class="blend-img blend-base"
                   loading="lazy"
                 />
                 <img
                   src="./assets/typewriter-dark.png"
-                  alt="Scripty Night Writer mode with focused beam"
+                  alt="Scripty Night Writer focus mode"
                   class="blend-img blend-overlay"
                   aria-hidden="true"
                   loading="lazy"
@@ -107,29 +122,29 @@
             </div>
             <div class="zigzag-text">
               <span class="section-index">01 &middot; Focus Modes</span>
-              <h2>Write on warm paper by day, or under a quiet beam at night.</h2>
+              <h2>Warm paper by day, quiet beam by night.</h2>
               <p>
-                Switch effortlessly between <strong>Day Writer</strong> and
-                <strong>Night Writer</strong> whenever you want deep focus. A tactile carriage
+                Step out of harsh screen glare into <strong>Day Writer</strong> or
+                <strong>Night Writer</strong> whenever you need deep flow. A tactile carriage
                 pointer glides right beneath your active line so your eyes stay anchored on the words
                 you are shaping right now.
               </p>
             </div>
           </article>
 
-          <!-- Sequence 3: Text Left (37%) | Image Right (63%) -->
+          <!-- Sequence 3: Text Left (~33%) | Image Right (~67%) -->
           <article class="zigzag-row zigzag-row-flip">
             <div class="zigzag-media">
               <div class="blend-frame" data-blend-pair>
                 <img
                   src="./assets/editor-light.png"
-                  alt="Scripty Standard editorial script editor"
+                  alt="Scripty editorial script editor"
                   class="blend-img blend-base"
                   loading="lazy"
                 />
                 <img
                   src="./assets/editor-dark.png"
-                  alt="Scripty Standard editorial script editor in dark mode"
+                  alt="Scripty editorial script editor in dark palette"
                   class="blend-img blend-overlay"
                   aria-hidden="true"
                   loading="lazy"
@@ -137,24 +152,24 @@
               </div>
             </div>
             <div class="zigzag-text">
-              <span class="section-index">02 &middot; Distraction-Free Editor</span>
-              <h2>Shape scenes, dialogue, and voiceover notes without breaking stride.</h2>
+              <span class="section-index">02 &middot; Editorial Script Editor</span>
+              <h2>Shape scenes, dialogue, and voiceover notes without friction.</h2>
               <p>
-                Type <code>/</code> anywhere to drop in headings, checklists, callouts, collapsible
-                sections, tables, or images. Use <code>Shift + Enter</code> for tight poetry or
-                dialogue breaks, save reusable <code>#</code> templates, and let inspector panels
-                tuck away automatically the moment you start typing.
+                Type <code>/</code> anywhere for headings, checklists, callouts, collapsible
+                sections, tables, or images. Press <code>Shift + Enter</code> for clean poetry or
+                dialogue line breaks, reuse favorite <code>#</code> templates, and let side panels
+                tuck away automatically while you write.
               </p>
             </div>
           </article>
 
-          <!-- Sequence 4: Image Left (63%) | Text Right (37%) — Single Image -->
+          <!-- Sequence 4: Image Left (~67%) | Text Right (~33%) — Single Image -->
           <article class="zigzag-row">
             <div class="zigzag-media">
               <div class="blend-frame">
                 <img
                   src="./assets/dual-fonts.png"
-                  alt="Scripty Dual Font Harmony settings"
+                  alt="Scripty Dual Font Harmony"
                   class="blend-img blend-base"
                   loading="lazy"
                 />
@@ -162,70 +177,71 @@
             </div>
             <div class="zigzag-text">
               <span class="section-index">03 &middot; Dual Font Harmony</span>
-              <h2>Pair two languages and scripts so every line feels natural.</h2>
+              <h2>Two languages, one cohesive look on the page.</h2>
               <p>
-                Choose separate Primary and Secondary fonts—such as English and Bangla—for the
-                interface and individual scripts. Use fonts already on your computer, load your own
-                font files, or pick from the built-in catalog, and import or export clean Word and
-                printable PDF scripts anytime.
+                Pair separate Primary and Secondary fonts—like English and Bangla—for the app and
+                individual scripts. Use fonts already on your computer, load your own font files, or
+                pick from the built-in catalog, and import or export clean Word and printable PDF
+                scripts anytime.
               </p>
             </div>
           </article>
         </div>
       </section>
 
-      <!-- Editorial Principles -->
-      <section id="principles" class="principles">
+      <!-- Deep Obsidian Contrast Band (Minimal Trust Strip) -->
+      <section id="trust" class="contrast-band">
         <div class="shell">
-          <div class="principles-header">
-            <span class="section-index">Built for Solo Creators</span>
-            <h2>Simple on the surface. Protective underneath.</h2>
+          <div class="contrast-header">
+            <span class="section-index section-index-light">Why Writers Choose Scripty</span>
+            <h2>Built for focus, speed, and complete ownership.</h2>
           </div>
 
-          <div class="principles-grid">
-            <div class="principle-item">
+          <div class="trust-strip">
+            <div class="trust-col">
               <h3>Organized by Space</h3>
               <p>
-                Separate YouTube series, Reels, Shorts, or novels into dedicated Spaces with custom
-                icons, 2:3 movie posters, star ratings, and progress rings.
+                Separate YouTube channels, Reels, Shorts, or novels into dedicated Spaces with
+                posters, star ratings, and progress rings.
               </p>
             </div>
-            <div class="principle-item">
-              <h3>Private &amp; Offline</h3>
+            <div class="trust-col">
+              <h3>100% Offline &amp; Private</h3>
               <p>
-                Zero sign-ins, zero subscriptions, and zero cloud lock-in. Write on a plane or in a
-                quiet studio with everything saved directly on your PC.
+                No accounts, no subscriptions, and no cloud lock-in. Write anywhere with every word
+                saved directly on your computer.
               </p>
             </div>
-            <div class="principle-item">
+            <div class="trust-col">
               <h3>Safe Media &amp; Archive</h3>
               <p>
-                Uploaded posters and photos stay safe inside your workspace even if you clear out
-                your Downloads folder, and deleted scripts rest in Archive before permanent removal.
+                Uploaded posters and photos stay safe even if you clear Downloads, and deleted
+                scripts rest in Archive before permanent removal.
               </p>
             </div>
-            <div class="principle-item">
+            <div class="trust-col">
               <h3>Automatic Backups</h3>
               <p>
-                Changes save continuously as you write, with optional mirror backups to a second
-                folder or external drive and quiet background updates when you want them.
+                Saves continuously as you write, with optional mirror backups to a second folder or
+                external drive.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Simple End-User FAQ -->
+      <!-- Borderless Typographic FAQ + Crisp Closing CTA -->
       <section id="faq" class="faq">
         <div class="shell faq-layout">
           <div class="faq-intro">
-            <span class="section-index">Questions</span>
-            <h2>Everything you need to know before downloading.</h2>
+            <span class="section-index">FAQ</span>
+            <h2>Common questions.</h2>
+            <p>Everything stays local on your Windows PC, ready whenever inspiration strikes.</p>
           </div>
 
           <div class="faq-items">
             <details class="faq-row" open>
-              <summary>Who is Scripty designed for?</summary>
+              <summary>Who is Scripty built for?</summary>
               <p>
                 Solo YouTubers, short-form creators, story writers, and poets who want clean visual
                 organization alongside a focused, paper-inspired place to write.
@@ -235,9 +251,8 @@
             <details class="faq-row">
               <summary>Do I need an account or internet connection?</summary>
               <p>
-                No. Scripty works completely offline with no accounts or sign-ins. You only need an
-                internet connection if you choose to check for updates or browse new downloadable
-                fonts.
+                No. Scripty works completely offline with zero sign-ins or subscriptions. You only
+                need internet if you choose to check for updates or browse downloadable fonts.
               </p>
             </details>
 
@@ -252,18 +267,72 @@
                 >
                   Releases page
                 </a>
-                , run it, and start your first Space. You can also connect an extra Backup Folder in
-                Settings for automatic mirror copies.
+                , run it, and create your first Space. You can also connect an extra Backup Folder
+                in Settings for automatic mirror copies.
               </p>
             </details>
 
             <details class="faq-row">
-              <summary>Can I bring in Word documents or export to PDF?</summary>
+              <summary>Can I import Word documents or export to PDF?</summary>
               <p>
-                Yes. You can import existing Word documents with their embedded images, tables, and
+                Yes. Bring in existing Word documents with their embedded images, tables, and
                 formatting, and export finished scripts cleanly to Word or printable PDF.
               </p>
             </details>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Piny-Inspired Centered Download Band + 3-Step Strip -->
+      <section class="download-band">
+        <div class="shell download-inner">
+          <div class="download-hero">
+            <div class="download-icon-wrap">
+              <div class="download-glow" aria-hidden="true"></div>
+              <img src="./assets/logo.svg" alt="Scripty" width="64" height="64" />
+            </div>
+            <h2>Scripty</h2>
+            <p class="download-tagline">
+              A calm, private writing home for your scripts, stories, and creative ideas.
+            </p>
+            <p class="download-highlights">
+              Windows ready &middot; Local &amp; private &middot; No account needed
+            </p>
+            <a
+              href="https://github.com/shaikhnafiz/scripty/releases/latest"
+              class="btn btn-primary"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Download for Windows
+            </a>
+          </div>
+
+          <hr class="download-divider" />
+
+          <div class="steps-strip">
+            <div class="step-item">
+              <span class="step-num">1</span>
+              <div>
+                <h3>Download &amp; Install</h3>
+                <p>Grab the Windows installer and set up Scripty in under a minute.</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <span class="step-num">2</span>
+              <div>
+                <h3>Open Your Studio</h3>
+                <p>Create your first Space with custom icons, colors, and covers.</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <span class="step-num">3</span>
+              <div>
+                <h3>Start Writing</h3>
+                <p>Draft in peace with automatic local saving and optional backups.</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -272,8 +341,16 @@
     <footer class="footer">
       <div class="shell footer-inner">
         <div class="footer-brand">
-          <img src="./assets/logo.svg" alt="" width="22" height="22" />
-          <span><strong>Scripty</strong> &mdash; Solo, local-first scriptwriting studio.</span>
+          <span>
+            &copy; Scripty &middot; Released under the
+            <a
+              href="https://github.com/shaikhnafiz/scripty/blob/main/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GPL-3.0 License
+            </a>
+          </span>
         </div>
 
         <div class="footer-links">
@@ -298,13 +375,7 @@
           >
             Support
           </a>
-          <a
-            href="https://github.com/shaikhnafiz/scripty/blob/main/LICENSE"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            GPL-3.0 License
-          </a>
+          <a href="#top" class="back-to-top">Back to top &uarr;</a>
         </div>
       </div>
     </footer>
