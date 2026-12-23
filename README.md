@@ -40,60 +40,51 @@ Every script, poster, template, font, and backup lives natively on your local dr
 ### 1. Spaces & Visual Library
 Organize scripts into custom **Spaces** with personalized icons, accent colors, cover avatars, and multiple layouts (`2:3` Poster cards, Thumbnails, Calendar, and Table views).
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="src/assets/product_images/Light_Theme_space_view_page_sequence_1.png" alt="Scripty Space View — Light Mode" width="100%" />
-      <br />
-      <sub><strong>Light Mode</strong> — Warm editorial paper palette</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="src/assets/product_images/Dark_Theme_space_view_page_sequence_1.png" alt="Scripty Space View — Dark Mode" width="100%" />
-      <br />
-      <sub><strong>Dark Mode</strong> — Warm Espresso Studio palette</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="src/assets/product_images/Light_Theme_space_view_page_sequence_1.png" alt="Scripty Space View — Light Mode" width="100%" />
+  <br />
+  <sub><strong>Light Mode</strong> — Warm editorial paper palette</sub>
+</p>
+
+<p align="center">
+  <img src="src/assets/product_images/Dark_Theme_space_view_page_sequence_1.png" alt="Scripty Space View — Dark Mode" width="100%" />
+  <br />
+  <sub><strong>Dark Mode</strong> — Warm Espresso Studio palette</sub>
+</p>
 
 ---
 
 ### 2. Typewriter & Night Writer Modes
 Write with a tactile **Typewriter Carriage Slider** anchored directly beneath your active line and a soft, viewport-bounded **Night Writer** torch beam (`20°–160°`) that tracks your live caret.
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="src/assets/product_images/light_theme_Type_write_mode_script_write_page_sequence_2.png" alt="Scripty Typewriter Mode — Light Mode" width="100%" />
-      <br />
-      <sub><strong>Light Mode (Day Writer)</strong> — Aged paper grain &amp; 3D carriage knob</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="src/assets/product_images/Dark_theme_Type_write_mode_script_write_page_sequence_2.png" alt="Scripty Night Writer Mode — Dark Mode" width="100%" />
-      <br />
-      <sub><strong>Dark Mode (Night Writer)</strong> — Knob-projected torch beam &amp; LED indicators</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="src/assets/product_images/light_theme_Type_write_mode_script_write_page_sequence_2.png" alt="Scripty Typewriter Mode — Light Mode" width="100%" />
+  <br />
+  <sub><strong>Light Mode (Day Writer)</strong> — Aged paper grain &amp; 3D carriage knob</sub>
+</p>
+
+<p align="center">
+  <img src="src/assets/product_images/Dark_theme_Type_write_mode_script_write_page_sequence_2.png" alt="Scripty Night Writer Mode — Dark Mode" width="100%" />
+  <br />
+  <sub><strong>Dark Mode (Night Writer)</strong> — Knob-projected torch beam &amp; LED indicators</sub>
+</p>
 
 ---
 
 ### 3. Standard Editorial Script Editor
 A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, and voiceover notes—with overlay properties and Find &amp; Replace that stay out of your way while typing.
 
-<table>
-  <tr>
-    <td width="50%" align="center">
-      <img src="src/assets/product_images/light_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Light Mode" width="100%" />
-      <br />
-      <sub><strong>Light Mode</strong> — Clean paper sheet &amp; slide-over properties</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="src/assets/product_images/Dark_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Dark Mode" width="100%" />
-      <br />
-      <sub><strong>Dark Mode</strong> — Low-glare espresso sheet &amp; crisp ink contrast</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="src/assets/product_images/light_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Light Mode" width="100%" />
+  <br />
+  <sub><strong>Light Mode</strong> — Clean paper sheet &amp; slide-over properties</sub>
+</p>
+
+<p align="center">
+  <img src="src/assets/product_images/Dark_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Dark Mode" width="100%" />
+  <br />
+  <sub><strong>Dark Mode</strong> — Low-glare espresso sheet &amp; crisp ink contrast</sub>
+</p>
 
 ---
 
