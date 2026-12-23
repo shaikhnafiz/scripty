@@ -169,4 +169,4 @@ Other available scripts:
 
 Contributions, bug reports, and feature suggestions are welcome via [GitHub Issues](https://github.com/shaikhnafiz/scripty/issues) and Pull Requests.
 
-*Note: This repository is currently marked `"private": true` in `package.json` and does not include an open-source `LICENSE` file.*
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
