@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FolderOpen,
   HardDrive,
+  Info,
   Monitor,
   MoonStar,
   Palette,
@@ -67,6 +68,7 @@ interface SettingsViewProps {
 
 const GITHUB_RELEASES_URL = 'https://github.com/shaikhnafiz/scripty/releases';
 const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/shaikhnafiz/scripty/releases/latest';
+const DEVELOPER_GITHUB_URL = 'https://github.com/shaikhnafiz';
 
 function compareSemverStrings(a: string, b: string): number {
   const parse = (v: string) =>
@@ -255,6 +257,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleOpenDeveloperGithub = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    const desktop = window.scriptyDesktop;
+    if (desktop?.isDesktop) {
+      e.preventDefault();
+      if (desktop.openExternalUrl) {
+        void desktop.openExternalUrl(DEVELOPER_GITHUB_URL);
+      } else if (desktop.openExternal) {
+        void desktop.openExternal(DEVELOPER_GITHUB_URL);
+      }
+    }
+  };
+
   const handleDownloadOrInstallUpdate = async () => {
     const desktop = window.scriptyDesktop;
     if (updateStatus.state === 'downloaded' && desktop?.installUpdate) {
@@ -382,9 +396,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Appearance, workspace folders, backups, app typography, archive retention, and desktop updates.
           </p>
         </div>
-        <span className="inline-flex items-center px-3 py-1 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border)] text-[14px] font-semibold text-[var(--sc-accent)] tabular-nums">
-          v{appVersion}
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="inline-flex items-center px-3 py-1 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border)] text-[14px] font-semibold text-[var(--sc-accent)] tabular-nums">
+            v{appVersion}
+          </span>
+          <Tooltip content="Developer Info — Open GitHub Profile" side="left">
+            <a
+              href={DEVELOPER_GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Developer Info — Open GitHub Profile"
+              onClick={handleOpenDeveloperGithub}
+              className="inline-flex items-center justify-center w-8 h-8 sq-xs bg-[var(--sc-card)] border border-[var(--sc-border)] text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-card-hover)] transition-colors"
+            >
+              <Info className="w-4 h-4" strokeWidth={1.8} />
+            </a>
+          </Tooltip>
+        </div>
       </div>
 
       {/* Appearance (Light / Dark / System) */}

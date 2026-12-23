@@ -154,6 +154,7 @@ declare global {
       downloadUpdate?: () => Promise<AppUpdateStatus>;
       installUpdate?: () => Promise<boolean>;
       openExternal?: (url: string) => Promise<boolean>;
+      openExternalUrl?: (url: string) => Promise<boolean>;
       setTitleBarTheme?: (
         mode: boolean | 'light' | 'dark-app' | 'dark-night',
         persistAppDark?: boolean

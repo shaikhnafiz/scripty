@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
   downloadUpdate: () => ipcRenderer.invoke('scripty:download-update'),
   installUpdate: () => ipcRenderer.invoke('scripty:install-update'),
   openExternal: (url) => ipcRenderer.invoke('scripty:open-external', url),
+  openExternalUrl: (url) => ipcRenderer.invoke('scripty:open-external-url', url),
   setTitleBarTheme: (mode, persistAppDark) =>
     ipcRenderer.invoke('scripty:set-titlebar-theme', mode, persistAppDark),
   exportPdfFromHtml: (htmlContent) => ipcRenderer.invoke('scripty:export:print-pdf', htmlContent),

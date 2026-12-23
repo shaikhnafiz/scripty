@@ -875,15 +875,30 @@ app.whenReady().then(() => {
     return false;
   });
 
-  ipcMain.handle('scripty:open-external', async (_event, targetUrl) => {
-    if (
-      typeof targetUrl === 'string' &&
-      (targetUrl.startsWith('https://') || targetUrl.startsWith('http://'))
-    ) {
-      await shell.openExternal(targetUrl);
-      return true;
+  function validateSafeExternalUrl(rawUrl, requireGitHubHost = false) {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) return null;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'https:') return null;
+      if (requireGitHubHost && parsed.hostname !== 'github.com') return null;
+      return parsed.toString();
+    } catch {
+      return null;
     }
-    return false;
+  }
+
+  ipcMain.handle('scripty:open-external', async (_event, targetUrl) => {
+    const safeUrl = validateSafeExternalUrl(targetUrl, false);
+    if (!safeUrl) return false;
+    await shell.openExternal(safeUrl);
+    return true;
+  });
+
+  ipcMain.handle('scripty:open-external-url', async (_event, targetUrl) => {
+    const safeUrl = validateSafeExternalUrl(targetUrl, true);
+    if (!safeUrl) return false;
+    await shell.openExternal(safeUrl);
+    return true;
   });
 
   ipcMain.handle('scripty:set-titlebar-theme', (_event, themeArg, persistAppDark) => {
