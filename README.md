@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>A calm, local-first scriptwriting studio for Windows—combining Notion-style organization with tactile Typewriter &amp; Night Writer focus modes.</strong>
+  <strong>A calm, local-first scriptwriting studio for Windows with tactile Typewriter &amp; Night Writer focus modes.</strong>
 </p>
 
 <p align="center">
@@ -29,9 +29,9 @@
 
 ## Overview
 
-**Scripty** is an offline-first desktop studio built for solo video creators, story writers, and poets who want structured project organization without cloud lock-in, account sign-ins, or bloated interfaces.
+**Scripty** is an offline-first desktop studio built for solo video creators, story writers, and poets, content creators who want structured project organization without cloud lock-in, account sign-ins, or bloated interfaces.
 
-Every script, poster, template, font, and backup lives natively on your local drive in crash-safe segmented storage—paired with **Warm Espresso Studio** dark mode, a physical-inspired **Typewriter Carriage Slider**, and **Night Writer** torch lighting.
+Every script, poster, template, font, and backup lives natively on your local drive paired with **Warm Espresso Studio** dark mode, a physical-inspired **Typewriter Carriage Slider**, and **Night Writer** torch lighting.
 
 ---
 
