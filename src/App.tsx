@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { History, Loader2 } from 'lucide-react';
 import { ArchiveConfirmModal } from './components/ArchiveConfirmModal';
 import { ArchiveView } from './components/ArchiveView';
 import { DashboardView } from './components/DashboardView';
 import { ScriptEditor } from './components/ScriptEditor';
-import { SettingsView } from './components/SettingsView';
+import { SettingsView, type SettingsBackupNotice } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { SpaceView } from './components/SpaceView';
 import {
@@ -24,7 +25,11 @@ import { type AppThemeMode } from './types/scripty';
 import { importDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
-import type { MainFolderInspection, WorkspaceSnapshotEntry } from './vite-env';
+import type {
+  BackupFolderInspection,
+  MainFolderInspection,
+  WorkspaceSnapshotEntry,
+} from './vite-env';
 import type {
   AppSettings,
   BodyFontSizePreset,
@@ -193,6 +198,12 @@ export function App() {
     null
   );
   const [switchingFolder, setSwitchingFolder] = useState(false);
+  const [pendingBackupSwitch, setPendingBackupSwitch] = useState<BackupFolderInspection | null>(
+    null
+  );
+  const [switchingBackupFolder, setSwitchingBackupFolder] = useState(false);
+  const [backupSwitchPhase, setBackupSwitchPhase] = useState<string | null>(null);
+  const [backupCardNotice, setBackupCardNotice] = useState<SettingsBackupNotice | null>(null);
 
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveMaxWaitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1798,6 +1809,83 @@ export function App() {
     ...index.settings.writerModePrefs,
   };
 
+  const formatByteSize = (bytes: number): string => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+    if (bytes < 1024) return `${bytes} B`;
+    const kb = bytes / 1024;
+    if (kb < 1024) return `${Math.max(1, Math.round(kb))} KB`;
+    return `${(kb / 1024).toFixed(1)} MB`;
+  };
+
+  const applyBackupSwitch = async (
+    inspection: BackupFolderInspection,
+    copyHistory: boolean
+  ) => {
+    if (!inspection.targetPath || !indexRef.current) return;
+    setSwitchingBackupFolder(true);
+    setBackupSwitchPhase(
+      copyHistory
+        ? 'Copying history archives and running initial backup…'
+        : 'Switching Backup Folder and running initial backup…'
+    );
+    try {
+      const res = await storageService.switchBackupFolder(inspection.targetPath, {
+        copyHistory,
+      });
+      if (!res.ok) {
+        setPendingBackupSwitch(null);
+        setBackupCardNotice({
+          type: 'error',
+          message:
+            res.error ||
+            'Could not switch the Backup Folder. Your previous Backup Folder remains active.',
+        });
+        setFolderStatus(res.status);
+        return;
+      }
+
+      const currentSettings = indexRef.current.settings;
+      handleUpdateSettings({
+        ...currentSettings,
+        backupFolderName:
+          res.status.backupFolderName || inspection.effectiveTargetName || inspection.targetName,
+        lastBackupAt: res.lastBackupAt ?? currentSettings.lastBackupAt,
+      });
+      setFolderStatus(res.status);
+      setPendingBackupSwitch(null);
+
+      if (!copyHistory && inspection.oldHistory?.hasHistory && inspection.oldBackupName) {
+        setBackupCardNotice({
+          type: 'info',
+          message: `Switched to "${res.status.backupFolderName || inspection.targetName}". Your previous history archives remain untouched in "${inspection.oldBackupName}".`,
+        });
+      } else {
+        setBackupCardNotice(null);
+        if (copyHistory && res.historyCopyResult) {
+          const copiedTotal =
+            res.historyCopyResult.copiedFiles + res.historyCopyResult.suffixedFiles;
+          if (copiedTotal > 0) {
+            setRecoveryNotice(
+              `Copied ${copiedTotal} history archive ${copiedTotal === 1 ? 'file' : 'files'} into "${res.status.backupFolderName || inspection.effectiveTargetName || inspection.targetName}". Old folder kept intact.`
+            );
+          }
+        }
+      }
+    } catch (err) {
+      setPendingBackupSwitch(null);
+      setBackupCardNotice({
+        type: 'error',
+        message:
+          err instanceof Error
+            ? `Backup switch failed: ${err.message}. Previous Backup Folder stays active.`
+            : 'Backup switch failed. Previous Backup Folder stays active.',
+      });
+    } finally {
+      setSwitchingBackupFolder(false);
+      setBackupSwitchPhase(null);
+    }
+  };
+
   return (
     <div
       className={`h-screen w-screen flex overflow-hidden scripty-font transition-colors duration-300 ${
@@ -2026,6 +2114,8 @@ export function App() {
             settings={index.settings}
             folderStatus={folderStatus}
             archivedScripts={archivedScripts}
+            backupNotice={backupCardNotice}
+            onDismissBackupNotice={() => setBackupCardNotice(null)}
             onUpdateSettings={handleUpdateSettings}
             onApplyRetentionToExisting={(days, basis) =>
               void handleApplyRetentionToExisting(days, basis)
@@ -2065,6 +2155,18 @@ export function App() {
               }
             }}
             onPickBackupFolder={async () => {
+              if (storageService.isDesktopStorage) {
+                const inspection = await storageService.inspectBackupFolderPick();
+                if (!inspection || inspection.invalidReason || !inspection.targetPath) {
+                  return;
+                }
+                if (inspection.oldHistory?.hasHistory && !inspection.sameFolder) {
+                  setPendingBackupSwitch(inspection);
+                  return;
+                }
+                await applyBackupSwitch(inspection, false);
+                return;
+              }
               const name = await storageService.pickBackupFolder();
               if (name) {
                 const nextStatus = storageService.getStatus();
@@ -2319,6 +2421,120 @@ export function App() {
                 disabled={switchingFolder}
                 onClick={() => setPendingFolderConflict(null)}
                 className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingBackupSwitch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => !switchingBackupFolder && setPendingBackupSwitch(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scripty-backup-history-modal-title"
+        >
+          <div
+            className="w-full max-w-lg bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <div className="flex items-center gap-2">
+                <History className="w-5 h-5 text-[var(--sc-accent)] shrink-0" />
+                <h3
+                  id="scripty-backup-history-modal-title"
+                  className="text-[20px] font-bold text-[var(--sc-text)]"
+                >
+                  Previous Backup History Found
+                </h3>
+              </div>
+              <p className="text-[14px] text-[var(--sc-muted)] mt-1.5 leading-relaxed">
+                Switching to{' '}
+                <strong className="text-[var(--sc-text)]">
+                  {pendingBackupSwitch.effectiveTargetName || pendingBackupSwitch.targetName}
+                </strong>{' '}
+                will create a fresh <span className="font-medium">latest/</span> backup copy there,
+                while older deleted and snapshot archives in{' '}
+                <strong className="text-[var(--sc-text)]">
+                  {pendingBackupSwitch.oldBackupName || 'your previous backup folder'}
+                </strong>{' '}
+                stay untouched unless you copy them over.
+              </p>
+            </div>
+
+            {pendingBackupSwitch.oldHistory && (
+              <div className="px-4 py-3 sq-sm bg-[var(--sc-card)] border border-[var(--sc-border)] text-[14px] text-[var(--sc-text-secondary)] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Found{' '}
+                  <strong className="text-[var(--sc-text)]">
+                    {pendingBackupSwitch.oldHistory.deletedArchiveCount > 0
+                      ? `${pendingBackupSwitch.oldHistory.deletedArchiveCount} deleted ${
+                          pendingBackupSwitch.oldHistory.deletedArchiveCount === 1
+                            ? 'archive'
+                            : 'archives'
+                        }`
+                      : `${pendingBackupSwitch.oldHistory.totalArchiveCount} history ${
+                          pendingBackupSwitch.oldHistory.totalArchiveCount === 1
+                            ? 'archive'
+                            : 'archives'
+                        }`}
+                  </strong>{' '}
+                  ({pendingBackupSwitch.oldHistory.fileCount}{' '}
+                  {pendingBackupSwitch.oldHistory.fileCount === 1 ? 'file' : 'files'})
+                </span>
+                <span className="text-[14px] font-medium text-[var(--sc-muted)] tabular-nums">
+                  ~{formatByteSize(pendingBackupSwitch.oldHistory.totalBytes)}
+                </span>
+              </div>
+            )}
+
+            {switchingBackupFolder && backupSwitchPhase && (
+              <div
+                role="status"
+                className="px-4 py-2.5 sq-sm bg-[var(--sc-inset-soft)] border border-[var(--sc-border)] flex items-center gap-2.5 text-[14px] text-[var(--sc-accent)] font-medium"
+              >
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>{backupSwitchPhase}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={switchingBackupFolder}
+                onClick={() => void applyBackupSwitch(pendingBackupSwitch, true)}
+                className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-55 text-white text-left transition-colors"
+              >
+                <div className="text-[14.5px] font-semibold">Copy History &amp; Switch</div>
+                <div className="text-[14px] opacity-90">
+                  Safely copies old history archives to the new folder, updates latest/, and leaves the old folder intact.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={switchingBackupFolder}
+                onClick={() => void applyBackupSwitch(pendingBackupSwitch, false)}
+                className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-card)] hover:bg-[var(--sc-card-hover)] disabled:opacity-55 border border-[var(--sc-border)] text-left transition-colors"
+              >
+                <div className="text-[14.5px] font-semibold text-[var(--sc-text)]">
+                  Switch Only (Keep Old History)
+                </div>
+                <div className="text-[14px] text-[var(--sc-muted)]">
+                  Switches Backup Folder and runs a fresh latest/ backup while keeping old archives in the previous folder.
+                </div>
+              </button>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={switchingBackupFolder}
+                onClick={() => setPendingBackupSwitch(null)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)] disabled:opacity-45"
               >
                 Cancel
               </button>

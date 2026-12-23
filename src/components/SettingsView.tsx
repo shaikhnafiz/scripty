@@ -47,10 +47,17 @@ import { useAppVersion } from '../utils/appVersion';
 import { FontPickerDropdown } from './FontPickerDropdown';
 import { Tooltip } from './Tooltip';
 
+export interface SettingsBackupNotice {
+  type: 'info' | 'error';
+  message: string;
+}
+
 interface SettingsViewProps {
   settings: AppSettings;
   folderStatus: FolderConnectionStatus;
   archivedScripts?: ScriptMetadata[];
+  backupNotice?: SettingsBackupNotice | null;
+  onDismissBackupNotice?: () => void;
   onUpdateSettings: (next: AppSettings) => void;
   onApplyRetentionToExisting?: (days: number, basis: 'from-today' | 'from-archived') => void;
   onPickMainFolder: () => Promise<void>;
@@ -85,6 +92,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   folderStatus,
   archivedScripts = [],
+  backupNotice,
+  onDismissBackupNotice,
   onUpdateSettings,
   onApplyRetentionToExisting,
   onPickMainFolder,
@@ -530,6 +539,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </div>
+
+        {backupNotice && (
+          <div
+            role={backupNotice.type === 'error' ? 'alert' : 'status'}
+            className={`px-4 py-3 sq-sm border flex items-start justify-between gap-3 text-[14px] ${
+              backupNotice.type === 'error'
+                ? 'bg-[var(--sc-accent-tint)] border-[var(--sc-border-strong)] text-[var(--sc-text)]'
+                : 'bg-[var(--sc-inset-soft)] border-[var(--sc-border)] text-[var(--sc-text-secondary)]'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              {backupNotice.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+              ) : (
+                <ShieldCheck className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+              )}
+              <span className="leading-snug">{backupNotice.message}</span>
+            </div>
+            {onDismissBackupNotice && (
+              <button
+                type="button"
+                onClick={onDismissBackupNotice}
+                aria-label="Dismiss backup notice"
+                className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] shrink-0 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="px-4 py-2.5 sq-sm bg-[var(--sc-inset-soft)] border border-[var(--sc-border)] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[var(--sc-muted)]">
           <div className="flex items-center gap-2.5">

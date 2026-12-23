@@ -63,6 +63,13 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
       ipcRenderer.invoke('scripty:storage:delete-font', fontId, fileName),
     runBackupNow: () => ipcRenderer.invoke('scripty:storage:run-backup'),
     pickBackupFolder: () => ipcRenderer.invoke('scripty:storage:pick-backup-folder'),
+    pickBackupFolderInspect: () => ipcRenderer.invoke('scripty:storage:pick-backup-folder-inspect'),
+    switchBackupFolder: (folderPath, options) =>
+      ipcRenderer.invoke('scripty:storage:switch-backup-folder', folderPath, options),
+    inspectBackupHistory: (backupPath) =>
+      ipcRenderer.invoke('scripty:storage:inspect-backup-history', backupPath),
+    copyBackupHistory: (oldPath, newPath) =>
+      ipcRenderer.invoke('scripty:storage:copy-backup-history', oldPath, newPath),
     pickFolderDialog: (titleText) => ipcRenderer.invoke('scripty:storage:pick-folder-dialog', titleText),
     inspectMainFolder: (folderPath) =>
       ipcRenderer.invoke('scripty:storage:inspect-main-folder', folderPath),

@@ -51,6 +51,41 @@ export interface DesktopReadResult<T> {
   error?: string;
 }
 
+export interface BackupHistorySummary {
+  exists: boolean;
+  hasHistory: boolean;
+  deletedArchiveCount: number;
+  totalArchiveCount: number;
+  fileCount: number;
+  totalBytes: number;
+}
+
+export interface BackupFolderInspection {
+  sameFolder: boolean;
+  invalidReason?: string;
+  targetPath?: string;
+  targetName?: string;
+  effectiveTargetPath?: string;
+  effectiveTargetName?: string;
+  willIsolate?: boolean;
+  existingWorkspaceOwner?: string;
+  oldBackupPath?: string | null;
+  oldBackupName?: string;
+  oldHistory?: BackupHistorySummary;
+}
+
+export interface BackupSwitchResult {
+  ok: boolean;
+  error?: string;
+  status: DesktopFolderStatus;
+  lastBackupAt?: string | null;
+  historyCopyResult?: {
+    copiedFiles: number;
+    skippedFiles: number;
+    suffixedFiles: number;
+  } | null;
+}
+
 export interface MainFolderInspection {
   sameFolder: boolean;
   hasExistingWorkspace: boolean;
@@ -165,6 +200,16 @@ declare global {
         deleteFont: (fontId: string, fileName?: string) => Promise<boolean>;
         runBackupNow: () => Promise<string | null>;
         pickBackupFolder: () => Promise<DesktopFolderStatus | null>;
+        pickBackupFolderInspect: () => Promise<BackupFolderInspection | null>;
+        switchBackupFolder: (
+          folderPath: string,
+          options?: { copyHistory?: boolean }
+        ) => Promise<BackupSwitchResult>;
+        inspectBackupHistory: (backupPath: string) => Promise<BackupHistorySummary>;
+        copyBackupHistory: (
+          oldBackupPath: string,
+          newBackupPath: string
+        ) => Promise<{ copiedFiles: number; skippedFiles: number; suffixedFiles: number }>;
         pickFolderDialog: (titleText?: string) => Promise<string | null>;
         inspectMainFolder: (folderPath: string) => Promise<MainFolderInspection>;
         switchMainFolder: (

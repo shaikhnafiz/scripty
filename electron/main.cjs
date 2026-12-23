@@ -768,6 +768,23 @@ app.whenReady().then(() => {
     if (result === null) return null;
     return getWorkspaceStorage().getStatus();
   });
+  ipcMain.handle('scripty:storage:pick-backup-folder-inspect', async () => {
+    const res = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Choose Backup Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    return getWorkspaceStorage().inspectTargetBackupFolder(res.filePaths[0]);
+  });
+  ipcMain.handle('scripty:storage:switch-backup-folder', async (_e, folderPath, options) =>
+    getWorkspaceStorage().switchBackupFolder(folderPath, options)
+  );
+  ipcMain.handle('scripty:storage:inspect-backup-history', async (_e, backupPath) =>
+    getWorkspaceStorage().inspectBackupHistory(backupPath)
+  );
+  ipcMain.handle('scripty:storage:copy-backup-history', async (_e, oldPath, newPath) =>
+    getWorkspaceStorage().copyBackupHistory(oldPath, newPath)
+  );
   ipcMain.handle('scripty:storage:pick-folder-dialog', async (_e, titleText) => {
     const res = await dialog.showOpenDialog(mainWindow || undefined, {
       title: titleText || 'Choose Folder',

@@ -478,6 +478,145 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     }
   }
 
+  async function inspectBackupHistory(backupPath) {
+    const emptyResult = {
+      exists: false,
+      hasHistory: false,
+      deletedArchiveCount: 0,
+      totalArchiveCount: 0,
+      fileCount: 0,
+      totalBytes: 0,
+    };
+    if (!backupPath || typeof backupPath !== 'string' || !backupPath.trim()) {
+      return emptyResult;
+    }
+    const historyDir = path.join(path.resolve(backupPath), 'history');
+    let rootStat;
+    try {
+      rootStat = await fsp.stat(historyDir);
+    } catch {
+      return emptyResult;
+    }
+    if (!rootStat.isDirectory()) {
+      return emptyResult;
+    }
+
+    let deletedArchiveCount = 0;
+    let totalArchiveCount = 0;
+    let fileCount = 0;
+    let totalBytes = 0;
+
+    try {
+      const topEntries = await fsp.readdir(historyDir, { withFileTypes: true });
+      for (const entry of topEntries) {
+        if (entry.isDirectory()) {
+          totalArchiveCount += 1;
+          if (entry.name.startsWith('deleted-')) {
+            deletedArchiveCount += 1;
+          }
+        }
+      }
+
+      const walkCount = async (dir) => {
+        const entries = await fsp.readdir(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.name.endsWith('.tmp')) continue;
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            await walkCount(full);
+          } else if (entry.isFile()) {
+            const st = await fsp.stat(full);
+            fileCount += 1;
+            totalBytes += st.size;
+          }
+        }
+      };
+      await walkCount(historyDir);
+    } catch {
+      return emptyResult;
+    }
+
+    return {
+      exists: true,
+      hasHistory: fileCount > 0 || deletedArchiveCount > 0,
+      deletedArchiveCount,
+      totalArchiveCount,
+      fileCount,
+      totalBytes,
+    };
+  }
+
+  async function resolveNonConflictingHistoryPath(destPath) {
+    const dir = path.dirname(destPath);
+    const ext = path.extname(destPath);
+    const base = path.basename(destPath, ext);
+    let idx = 1;
+    while (idx < 10000) {
+      const candidate = path.join(dir, `${base}-prev-${idx}${ext}`);
+      if (!(await exists(candidate))) return candidate;
+      idx += 1;
+    }
+    const fallbackRand = crypto.randomBytes(3).toString('hex');
+    return path.join(dir, `${base}-prev-${fallbackRand}${ext}`);
+  }
+
+  async function copyBackupHistory(oldBackupPath, newBackupPath) {
+    if (!oldBackupPath || !newBackupPath) {
+      return { copiedFiles: 0, skippedFiles: 0, suffixedFiles: 0 };
+    }
+    const resolvedOld = path.resolve(oldBackupPath);
+    const resolvedNew = path.resolve(newBackupPath);
+    if (normalizePathKey(resolvedOld) === normalizePathKey(resolvedNew)) {
+      return { copiedFiles: 0, skippedFiles: 0, suffixedFiles: 0 };
+    }
+
+    const srcHistoryDir = path.join(resolvedOld, 'history');
+    if (!(await exists(srcHistoryDir))) {
+      return { copiedFiles: 0, skippedFiles: 0, suffixedFiles: 0 };
+    }
+    const destHistoryDir = path.join(resolvedNew, 'history');
+
+    let copiedFiles = 0;
+    let skippedFiles = 0;
+    let suffixedFiles = 0;
+
+    const walkCopy = async (srcDir, destDir) => {
+      await fsp.mkdir(destDir, { recursive: true });
+      const entries = await fsp.readdir(srcDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.name.endsWith('.tmp')) continue;
+        const srcPath = path.join(srcDir, entry.name);
+        const destPath = path.join(destDir, entry.name);
+        if (entry.isDirectory()) {
+          await walkCopy(srcPath, destPath);
+          continue;
+        }
+        if (!entry.isFile()) continue;
+
+        const srcBuf = await fsp.readFile(srcPath);
+        if (!(await exists(destPath))) {
+          await writeBinaryAtomic(destPath, srcBuf);
+          copiedFiles += 1;
+          continue;
+        }
+
+        const destBuf = await fsp.readFile(destPath);
+        if (sha256Buffer(srcBuf) === sha256Buffer(destBuf)) {
+          skippedFiles += 1;
+          continue;
+        }
+
+        // Preserve any existing/newer destination file intact by writing migrated version with a safe suffix
+        const safeDest = await resolveNonConflictingHistoryPath(destPath);
+        await writeBinaryAtomic(safeDest, srcBuf);
+        suffixedFiles += 1;
+      }
+    };
+
+    await walkCopy(srcHistoryDir, destHistoryDir);
+    return { copiedFiles, skippedFiles, suffixedFiles };
+  }
+
   async function readManifestObject(manifestPath) {
     try {
       const raw = await fsp.readFile(manifestPath, 'utf8');
@@ -1743,15 +1882,8 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     return nowIso;
   }
 
-  async function setBackupFolderPath(folderPath) {
-    const check = validateFolderChoice(folderPath, 'backup');
-    if (!check.valid) {
-      pushNotice(check.reason);
-      return null;
-    }
-
-    let effectiveBackupDir = check.resolved;
-    const manifestPath = path.join(effectiveBackupDir, 'backup-manifest.json');
+  async function resolveEffectiveBackupDir(resolvedBackupTarget) {
+    const manifestPath = path.join(resolvedBackupTarget, 'backup-manifest.json');
     const existingManifest = await readManifestObject(manifestPath);
     const existingOwner =
       typeof existingManifest.mainFolderPath === 'string' && existingManifest.mainFolderPath.trim()
@@ -1778,17 +1910,166 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
         .update(normalizePathKey(getMainDir()))
         .digest('hex')
         .slice(0, 8);
-      effectiveBackupDir = path.join(effectiveBackupDir, `ScriptyBackup-${slug}-${shortHash}`);
+      return {
+        effectiveBackupDir: path.join(resolvedBackupTarget, `ScriptyBackup-${slug}-${shortHash}`),
+        willIsolate: true,
+        existingOwner,
+      };
+    }
+
+    return {
+      effectiveBackupDir: resolvedBackupTarget,
+      willIsolate: false,
+      existingOwner: null,
+    };
+  }
+
+  async function inspectTargetBackupFolder(folderPath) {
+    const check = validateFolderChoice(folderPath, 'backup');
+    if (!check.valid) {
+      pushNotice(check.reason);
+      return {
+        sameFolder: false,
+        invalidReason: check.reason,
+      };
+    }
+
+    const { effectiveBackupDir, willIsolate, existingOwner } = await resolveEffectiveBackupDir(
+      check.resolved
+    );
+    const previousBackupPath = config.backupFolderPath ? path.resolve(config.backupFolderPath) : null;
+    const sameFolder = Boolean(
+      previousBackupPath && normalizePathKey(previousBackupPath) === normalizePathKey(effectiveBackupDir)
+    );
+
+    const oldHistory =
+      previousBackupPath && !sameFolder
+        ? await inspectBackupHistory(previousBackupPath)
+        : {
+            exists: false,
+            hasHistory: false,
+            deletedArchiveCount: 0,
+            totalArchiveCount: 0,
+            fileCount: 0,
+            totalBytes: 0,
+          };
+
+    return {
+      sameFolder,
+      targetPath: check.resolved,
+      targetName: path.basename(check.resolved),
+      effectiveTargetPath: effectiveBackupDir,
+      effectiveTargetName: path.basename(effectiveBackupDir),
+      willIsolate,
+      existingWorkspaceOwner: existingOwner ? path.basename(existingOwner) : undefined,
+      oldBackupPath: previousBackupPath,
+      oldBackupName: previousBackupPath ? path.basename(previousBackupPath) : undefined,
+      oldHistory,
+    };
+  }
+
+  async function switchBackupFolder(folderPath, options = {}) {
+    const copyHistory = Boolean(options && options.copyHistory);
+    const check = validateFolderChoice(folderPath, 'backup');
+    if (!check.valid) {
+      pushNotice(check.reason);
+      return {
+        ok: false,
+        error: check.reason,
+        status: getStatus(),
+      };
+    }
+    if (mainFolderUnavailable) {
+      const reason = 'Cannot set a Backup Folder while Main Folder is unavailable.';
+      pushNotice(reason);
+      return { ok: false, error: reason, status: getStatus() };
+    }
+
+    const { effectiveBackupDir, willIsolate, existingOwner } = await resolveEffectiveBackupDir(
+      check.resolved
+    );
+    const previousBackupDir = config.backupFolderPath;
+
+    try {
       await fsp.mkdir(effectiveBackupDir, { recursive: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        error: `Could not access the selected Backup Folder: ${message}`,
+        status: getStatus(),
+      };
+    }
+
+    let historyCopyResult = null;
+    if (
+      copyHistory &&
+      previousBackupDir &&
+      normalizePathKey(previousBackupDir) !== normalizePathKey(effectiveBackupDir)
+    ) {
+      try {
+        historyCopyResult = await copyBackupHistory(previousBackupDir, effectiveBackupDir);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        return {
+          ok: false,
+          error: `Could not copy backup history: ${message}. Your previous Backup Folder remains active and untouched.`,
+          status: getStatus(),
+        };
+      }
+    }
+
+    if (willIsolate && existingOwner) {
       pushNotice(
         `Selected folder already held backups for "${path.basename(existingOwner)}". Created isolated backup folder "${path.basename(effectiveBackupDir)}" so prior backups stay untouched.`
       );
     }
 
-    await fsp.mkdir(effectiveBackupDir, { recursive: true });
     config.backupFolderPath = effectiveBackupDir;
-    await saveConfig();
-    return runBackupNow();
+    let backupTs = null;
+    try {
+      await saveConfig();
+      backupTs = await runBackupNow();
+    } catch (err) {
+      config.backupFolderPath = previousBackupDir;
+      try {
+        await saveConfig();
+      } catch {
+        // Ignore rollback save failure
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        error: `Failed to back up into the selected folder: ${message}. Restored your previous Backup Folder.`,
+        status: getStatus(),
+      };
+    }
+
+    if (!backupTs) {
+      config.backupFolderPath = previousBackupDir;
+      try {
+        await saveConfig();
+      } catch {
+        // Ignore rollback save failure
+      }
+      return {
+        ok: false,
+        error: 'Backup could not be completed in the selected folder. Previous Backup Folder was restored.',
+        status: getStatus(),
+      };
+    }
+
+    return {
+      ok: true,
+      status: getStatus(),
+      lastBackupAt: backupTs,
+      historyCopyResult,
+    };
+  }
+
+  async function setBackupFolderPath(folderPath, options = {}) {
+    const res = await switchBackupFolder(folderPath, options);
+    return res.ok ? res.lastBackupAt : null;
   }
 
   async function inspectTargetMainFolder(targetFolder) {
@@ -2238,6 +2519,10 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     deleteFontFile,
     runBackupNow,
     setBackupFolderPath,
+    inspectTargetBackupFolder,
+    inspectBackupHistory,
+    copyBackupHistory,
+    switchBackupFolder,
     inspectTargetMainFolder,
     switchMainFolder,
     useDefaultFallbackFolder,

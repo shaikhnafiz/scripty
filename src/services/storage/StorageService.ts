@@ -6,6 +6,8 @@ import type {
   WorkspaceIndex,
 } from '../../types/scripty';
 import type {
+  BackupFolderInspection,
+  BackupSwitchResult,
   DesktopReadResult,
   MainFolderInspection,
   ScriptChunkLoadHead,
@@ -287,6 +289,33 @@ class StorageService {
       }
     }
     return name;
+  }
+
+  async inspectBackupFolderPick(): Promise<BackupFolderInspection | null> {
+    if (!this.desktopStorage?.pickBackupFolderInspect) return null;
+    const res = await this.desktopStorage.pickBackupFolderInspect();
+    await this.syncDesktopNotices();
+    return res;
+  }
+
+  async switchBackupFolder(
+    folderPath: string,
+    options: { copyHistory?: boolean } = {}
+  ): Promise<BackupSwitchResult> {
+    if (!this.desktopStorage?.switchBackupFolder) {
+      return {
+        ok: false,
+        error: 'Desktop backup switching is unavailable.',
+        status: this.getStatus() as BackupSwitchResult['status'],
+      };
+    }
+    const res = await this.desktopStorage.switchBackupFolder(folderPath, options);
+    this.desktopStatusCache = res.status as FolderConnectionStatus;
+    await this.syncDesktopNotices();
+    if (res.ok && res.lastBackupAt && this.onBackupComplete) {
+      this.onBackupComplete(res.lastBackupAt);
+    }
+    return res;
   }
 
   async pickBackupFolder(): Promise<string | null> {
