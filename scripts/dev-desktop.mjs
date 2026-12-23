@@ -13,7 +13,6 @@ const PREFERRED_PORT = Number.parseInt(process.env.SCRIPTY_DEV_PORT || '5173', 1
 
 const require = createRequire(import.meta.url);
 const viteBin = path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js');
-const electronMain = path.join(rootDir, 'electron', 'main.cjs');
 
 let viteChild = null;
 let electronChild = null;
@@ -173,7 +172,8 @@ async function run() {
   };
   delete electronEnv.ELECTRON_RUN_AS_NODE;
 
-  electronChild = spawn(electronBin, [electronMain], {
+  // Launch rootDir (which resolves "main": "electron/main.cjs" + package.json version cleanly)
+  electronChild = spawn(electronBin, [rootDir], {
     cwd: rootDir,
     stdio: 'inherit',
     env: electronEnv,

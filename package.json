@@ -1,7 +1,7 @@
 {
   "name": "scripty",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "verify:version": "node scripts/verify-version.mjs",
     "release:win": "node scripts/release-win.mjs"
   },
   "dependencies": {

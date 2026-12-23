@@ -16,6 +16,29 @@ const { Readable } = require('node:stream');
 const { autoUpdater } = require('electron-updater');
 const { createWorkspaceStorage } = require('./workspaceStorage.cjs');
 
+let cachedAppVersion = null;
+function resolveScriptyAppVersion() {
+  if (app.isPackaged) {
+    return app.getVersion();
+  }
+  if (cachedAppVersion) {
+    return cachedAppVersion;
+  }
+  try {
+    const pkgPath = path.join(__dirname, '..', 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    if (typeof pkg.version === 'string' && pkg.version.trim()) {
+      cachedAppVersion = pkg.version.trim();
+      return cachedAppVersion;
+    }
+  } catch {
+    // Fall back to Electron app.getVersion() if package.json is unreadable
+  }
+  return app.getVersion();
+}
+
+app.setName('Scripty');
+
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'scripty-media',
@@ -43,7 +66,7 @@ let pendingFlushPromise = null;
 const pendingPrintHtmlJobs = new Map();
 let lastUpdateStatus = {
   state: 'idle',
-  currentVersion: app.getVersion(),
+  currentVersion: resolveScriptyAppVersion(),
   canAutoDownload: app.isPackaged,
 };
 
@@ -51,7 +74,7 @@ function getWorkspaceStorage() {
   if (!workspaceStorage) {
     workspaceStorage = createWorkspaceStorage({
       userDataDir: app.getPath('userData'),
-      appVersion: app.getVersion(),
+      appVersion: resolveScriptyAppVersion(),
     });
   }
   return workspaceStorage;
@@ -165,7 +188,7 @@ function formatUpdaterError(err) {
 function broadcastUpdateStatus(nextStatus) {
   lastUpdateStatus = {
     ...nextStatus,
-    currentVersion: app.getVersion(),
+    currentVersion: resolveScriptyAppVersion(),
     canAutoDownload: app.isPackaged,
   };
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -210,7 +233,7 @@ function initAutoUpdater() {
   });
 
   autoUpdater.on('update-not-available', (info) => {
-    const version = String(info?.version || app.getVersion()).replace(/^v/i, '');
+    const version = String(info?.version || resolveScriptyAppVersion()).replace(/^v/i, '');
     broadcastUpdateStatus({
       state: 'up-to-date',
       latestVersion: version,
@@ -253,7 +276,7 @@ function initAutoUpdater() {
 
 async function checkForGitHubUpdates() {
   initAutoUpdater();
-  const currentVersion = app.getVersion();
+  const currentVersion = resolveScriptyAppVersion();
   broadcastUpdateStatus({ state: 'checking' });
 
   if (app.isPackaged) {
@@ -465,7 +488,7 @@ function createMainWindow() {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       try {
         const info = await mainWindow.webContents.executeJavaScript(
-          '(async () => ({ title: document.title, rootChildren: document.getElementById("root")?.children.length || 0, hasIDB: !!window.indexedDB, hasDirPicker: "showDirectoryPicker" in window, systemFontsCount: window.scriptyDesktop?.getSystemFonts ? (await window.scriptyDesktop.getSystemFonts()).length : 0 }))()'
+          '(async () => ({ title: document.title, rootChildren: document.getElementById("root")?.children.length || 0, appVersion: window.scriptyDesktop?.getAppVersion ? await window.scriptyDesktop.getAppVersion() : null, hasIDB: !!window.indexedDB, hasDirPicker: "showDirectoryPicker" in window, systemFontsCount: window.scriptyDesktop?.getSystemFonts ? (await window.scriptyDesktop.getSystemFonts()).length : 0 }))()'
         );
         console.log('[scripty:smoke]', JSON.stringify(info));
       } finally {
@@ -775,7 +798,7 @@ app.whenReady().then(() => {
     return true;
   });
 
-  ipcMain.handle('scripty:get-app-version', () => app.getVersion());
+  ipcMain.handle('scripty:get-app-version', () => resolveScriptyAppVersion());
 
   ipcMain.handle('scripty:get-system-fonts', async () => {
     try {
@@ -815,7 +838,7 @@ app.whenReady().then(() => {
   ipcMain.handle('scripty:install-update', async () => {
     if (app.isPackaged && lastUpdateStatus.state === 'downloaded') {
       await runQuitFlushBarrier();
-      await getWorkspaceStorage().createSnapshot(`pre-update-v${app.getVersion()}`);
+      await getWorkspaceStorage().createSnapshot(`pre-update-v${resolveScriptyAppVersion()}`);
       allowWindowClose = true;
       setImmediate(() => {
         autoUpdater.quitAndInstall();

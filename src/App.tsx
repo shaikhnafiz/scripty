@@ -21,7 +21,7 @@ import {
   restoreCustomFonts,
 } from './services/fonts/fontLoader';
 import { type AppThemeMode } from './types/scripty';
-import { parseDocxFileToScript } from './services/import/docxImport';
+import { importDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
 import type { MainFolderInspection, WorkspaceSnapshotEntry } from './vite-env';
@@ -927,12 +927,30 @@ export function App() {
     if (!spaceId) return;
 
     await flushPendingSave();
+    const createdMediaIds: string[] = [];
     try {
-      const importedDoc = await parseDocxFileToScript(file, spaceId);
+      const { document: importedDoc, report } = await importDocxFileToScript(file, spaceId, {
+        persistMedia: async (bytes, mimeType, ext) => {
+          const mediaId = createId('med');
+          const copy = new Uint8Array(bytes.byteLength);
+          copy.set(bytes);
+          const blob = new Blob([copy.buffer], { type: mimeType });
+          await storageService.saveMedia(mediaId, blob, `media/${mediaId}.${ext}`);
+          createdMediaIds.push(mediaId);
+          return mediaId;
+        },
+      });
+
+      const firstInline = extractFirstInlineImageId(importedDoc.blocks);
+      importedDoc.metadata.firstInlineImageId = firstInline;
       importedDoc.metadata.mediaRefs = collectScriptMediaRefs(
         importedDoc.metadata,
         importedDoc.blocks
       );
+
+      // Persist script before updating index so partial failure rolls back cleanly without orphan metadata
+      await storageService.saveScript(importedDoc);
+
       const latestIndex = indexRef.current ?? initialIndex;
       const nextIndex: WorkspaceIndex = {
         ...latestIndex,
@@ -940,7 +958,7 @@ export function App() {
         updatedAt: new Date().toISOString(),
       };
       persistIndex(nextIndex);
-      await storageService.saveScript(importedDoc);
+
       setEditingTemplate(null);
       setEditingTemplateDraft(null);
       setTemplateEditDirty(false);
@@ -948,7 +966,48 @@ export function App() {
       setSaveStatus('saved');
       setActiveSpaceId(spaceId);
       setActiveView('editor');
+
+      const warnings: string[] = [];
+      if (report.unsupportedImagesSkipped > 0) {
+        warnings.push(
+          `${report.unsupportedImagesSkipped} unsupported image${
+            report.unsupportedImagesSkipped === 1 ? '' : 's'
+          } (e.g., EMF/WMF/TIFF) skipped`
+        );
+      }
+      if (report.externalImagesSkipped > 0) {
+        warnings.push(
+          `${report.externalImagesSkipped} external linked image${
+            report.externalImagesSkipped === 1 ? '' : 's'
+          } skipped`
+        );
+      }
+      if (report.nestedTablesExtracted > 0) {
+        warnings.push(
+          `${report.nestedTablesExtracted} nested table${
+            report.nestedTablesExtracted === 1 ? '' : 's'
+          } placed below parent table`
+        );
+      }
+      if (warnings.length > 0) {
+        const prefix =
+          report.imagesImported > 0 || report.tablesImported > 0
+            ? `Imported ${report.imagesImported} image${
+                report.imagesImported === 1 ? '' : 's'
+              } & ${report.tablesImported} table${
+                report.tablesImported === 1 ? '' : 's'
+              } · `
+            : 'Import notice: ';
+        setRecoveryNotice(`${prefix}${warnings.join('; ')}.`);
+      }
     } catch (err) {
+      for (const mediaId of createdMediaIds) {
+        try {
+          await storageService.deleteMedia(mediaId);
+        } catch {
+          // Best-effort cleanup of partially saved import media
+        }
+      }
       setRecoveryNotice(
         err instanceof Error ? err.message : 'Failed to import .docx file.'
       );

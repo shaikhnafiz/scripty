@@ -4723,19 +4723,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 {row.map((cell, cIdx) => (
                                   <td
                                     key={cIdx}
-                                    className={`border-t border-r last:border-r-0 p-2.5 ${
+                                    className={`border-t border-r last:border-r-0 p-2.5 align-top ${
                                       isWriterAny
                                         ? 'border-[#B8A182]/40'
                                         : 'border-[var(--sc-border-neutral)]'
                                     }`}
                                   >
-                                    <input
+                                    <AutoResizeTextarea
                                       value={cell}
-                                      onChange={(e) => {
+                                      onChangeValue={(nextVal) => {
                                         const nextData = block.tableData!.map((r, ri) =>
                                           ri === rIdx
                                             ? r.map((c, ci) =>
-                                                ci === cIdx ? e.target.value : c
+                                                ci === cIdx ? nextVal : c
                                               )
                                             : r
                                         );
@@ -4747,8 +4747,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                           )
                                         );
                                       }}
-                                      style={{ fontFamily: 'inherit' }}
-                                      className={`w-full bg-transparent text-[14px] leading-normal outline-none ${
+                                      resizeKey={`${effectiveDisplayMode}:${doc.metadata.id}:tbl:${block.id}:${block.tableData?.length}`}
+                                      className={`text-[14px] leading-normal ${
                                         isWriterAny ? 'text-[#241B16]' : 'text-[var(--sc-text)]'
                                       }`}
                                     />

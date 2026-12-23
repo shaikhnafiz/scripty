@@ -48,8 +48,10 @@ function parseLatestYml(ymlText) {
   };
 }
 
-// 1. Build frontend & types cleanly
+// 1. Verify single-source version wiring, then build frontend & types cleanly
+runStep('node', ['scripts/verify-version.mjs']);
 runStep('npm', ['run', 'build']);
+runStep('node', ['scripts/verify-version.mjs', '--check-dist']);
 
 // 2. Clean raw output directory so stale installers never mix across versions
 fs.rmSync(releaseBuildDir, { recursive: true, force: true });
