@@ -568,10 +568,17 @@ export const SpaceView: React.FC<SpaceViewProps> = ({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search in ${space.name}...`}
                 aria-label={`Search in ${space.name}`}
-                className="w-full h-11 pl-10 pr-8 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] shadow-2xs text-[14px] text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)] outline-none focus:border-[var(--sc-accent-soft)]/60 focus:ring-2 focus:ring-[var(--sc-accent-soft)]/20 transition-all"
+                className="peer w-full h-11 pl-10 pr-8 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] shadow-2xs text-[14px] text-[var(--sc-text)] text-ellipsis overflow-hidden whitespace-nowrap outline-none focus:border-[var(--sc-accent-soft)]/60 focus:ring-2 focus:ring-[var(--sc-accent-soft)]/20 transition-all"
               />
+              {!search && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none select-none absolute left-10 right-3.5 top-1/2 -translate-y-1/2 truncate text-[14px] text-[var(--sc-muted-soft)] peer-focus:opacity-65 transition-opacity"
+                >
+                  Search in {space.name}
+                </span>
+              )}
               {search && (
                 <button
                   type="button"
