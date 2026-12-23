@@ -3,8 +3,9 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 const MAX_SNAPSHOTS = 5;
+const SCRIPT_CHUNK_SIZE = 150;
 
 function sha256Buffer(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
@@ -39,6 +40,55 @@ function validateScriptDocument(value) {
     }
   }
   return true;
+}
+
+function validateScriptManifest(value) {
+  if (!value || typeof value !== 'object') return false;
+  if (!value.metadata || typeof value.metadata !== 'object' || typeof value.metadata.id !== 'string') {
+    return false;
+  }
+  if (!Array.isArray(value.chunkIds)) return false;
+  for (const cid of value.chunkIds) {
+    if (typeof cid !== 'string' || !cid) return false;
+  }
+  if (typeof value.blockCount !== 'number' || value.blockCount < 0) return false;
+  return true;
+}
+
+function validateScriptChunk(value) {
+  if (!value || typeof value !== 'object') return false;
+  if (typeof value.chunkId !== 'string' || !value.chunkId) return false;
+  if (!Array.isArray(value.blocks)) return false;
+  for (const blk of value.blocks) {
+    if (!blk || typeof blk !== 'object' || typeof blk.id !== 'string' || !blk.id || typeof blk.type !== 'string' || !blk.type) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function buildScriptToc(blocks, chunkSize = SCRIPT_CHUNK_SIZE) {
+  const toc = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    const blk = blocks[i];
+    if (!blk || typeof blk !== 'object') continue;
+    if (
+      (typeof blk.type === 'string' && blk.type.startsWith('heading')) ||
+      blk.type === 'toggle'
+    ) {
+      const text = (blk.type === 'toggle' ? blk.label || blk.content : blk.content || '').trim();
+      if (!text) continue;
+      const chunkIdx = Math.floor(i / chunkSize);
+      toc.push({
+        id: blk.id,
+        type: blk.type,
+        text: text.slice(0, 120),
+        chunkId: `chk_${String(chunkIdx).padStart(4, '0')}`,
+        blockIndex: i,
+      });
+    }
+  }
+  return toc;
 }
 
 function validateTemplatesList(value) {
@@ -122,6 +172,7 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     lastBackupAt: null,
     idbImported: false,
     lastKnownAppVersion: appVersion,
+    lastResolvedDark: false,
   };
 
   let mainFolderUnavailable = false;
@@ -169,6 +220,7 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
             typeof parsed.lastKnownAppVersion === 'string'
               ? parsed.lastKnownAppVersion
               : appVersion,
+          lastResolvedDark: Boolean(parsed.lastResolvedDark),
         };
       }
     } catch {
@@ -266,12 +318,13 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     }
   }
 
-  async function writeJsonAtomic(filePath, payload, validator) {
+  async function writeJsonAtomic(filePath, payload, validator, options = {}) {
     if (downgradeLock && !downgradeUnlockedByUser) {
       throw new Error(
         'Workspace is locked in read-only downgrade protection mode. Create a snapshot to unlock.'
       );
     }
+    const { compact = false, skipBak = false } = options;
     const stamped = Array.isArray(payload)
       ? payload
       : {
@@ -280,15 +333,18 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
           writtenByAppVersion: appVersion,
           writtenAt: new Date().toISOString(),
         };
-    const serialized = JSON.stringify(stamped, null, 2);
-    const parsed = JSON.parse(serialized);
-    if (!validator(parsed)) {
+    if (validator && !validator(stamped)) {
       throw new Error(`Invalid JSON schema for ${path.basename(filePath)}`);
     }
+    const serialized = compact
+      ? JSON.stringify(stamped)
+      : JSON.stringify(stamped, null, 2);
 
-    const prev = await tryReadValidatedJsonFile(filePath, validator);
-    if (prev.status === 'valid') {
-      await writeBinaryAtomic(`${filePath}.bak`, prev.rawText);
+    if (!skipBak) {
+      const prev = await tryReadValidatedJsonFile(filePath, validator || (() => true));
+      if (prev.status === 'valid') {
+        await writeBinaryAtomic(`${filePath}.bak`, prev.rawText);
+      }
     }
     await writeBinaryAtomic(filePath, serialized);
   }
@@ -480,11 +536,48 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
       return;
     }
 
-    const snapPath = await createSnapshot(`pre-migration-v${detectedSchema}-to-v${CURRENT_SCHEMA_VERSION}`);
+    const snapPath = await createSnapshot(
+      `pre-migration-v${detectedSchema}-to-v${CURRENT_SCHEMA_VERSION}`
+    );
     try {
+      const scriptsDir = path.join(mainDir, 'scripts');
+      if (await exists(scriptsDir)) {
+        const entries = await fsp.readdir(scriptsDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+          const sid = entry.name.slice(0, -'.json'.length);
+          const legacyPath = path.join(scriptsDir, entry.name);
+          const manifestPath = getScriptManifestPath(sid);
+          if (await exists(manifestPath)) continue;
+
+          const legacyRes = await readJsonWithRecovery(legacyPath, validateScriptDocument, {
+            backupRelativePath: `scripts/${entry.name}`,
+          });
+          if (legacyRes.status === 'corrupt' || !legacyRes.data) {
+            await quarantineFile(legacyPath);
+            continue;
+          }
+          await writeSegmentedScript(legacyRes.data);
+          const verifyManifest = await tryReadValidatedJsonFile(
+            manifestPath,
+            validateScriptManifest
+          );
+          if (verifyManifest.status !== 'valid') {
+            throw new Error(`Migration verification failed for script ${sid}`);
+          }
+          for (const cleanupName of [entry.name, `${entry.name}.bak`, `${entry.name}.tmp`]) {
+            try {
+              await fsp.unlink(path.join(scriptsDir, cleanupName));
+            } catch {
+              // Ignore missing cleanup file
+            }
+          }
+        }
+      }
+
       const migratedIndex = {
         ...idx,
-        version: Math.max(2, Number(idx.version || 2)),
+        version: Math.max(3, Number(idx.version || 3)),
         schemaVersion: CURRENT_SCHEMA_VERSION,
         writtenByAppVersion: appVersion,
       };
@@ -497,7 +590,7 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
       if (tplRes.data) {
         const cleanedTemplates = tplRes.data.map((t) => ({
           ...t,
-          schemaVersion: t.schemaVersion ?? CURRENT_SCHEMA_VERSION,
+          schemaVersion: CURRENT_SCHEMA_VERSION,
         }));
         await writeJsonAtomic(tplPath, cleanedTemplates, validateTemplatesList);
       }
@@ -506,6 +599,10 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
         const snapIdx = path.join(snapPath, 'scripty-index.json');
         if (await exists(snapIdx)) {
           await writeBinaryAtomic(indexPath, await fsp.readFile(snapIdx));
+        }
+        const snapScripts = path.join(snapPath, 'scripts');
+        if (await exists(snapScripts)) {
+          await copyDirFiltered(snapScripts, path.join(mainDir, 'scripts'));
         }
       }
       pushNotice(
@@ -588,9 +685,394 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     });
   }
 
+  function getScriptDir(scriptId) {
+    const safeId = path.basename(String(scriptId || ''));
+    return path.join(getMainDir(), 'scripts', safeId);
+  }
+
+  function getScriptManifestPath(scriptId) {
+    return path.join(getScriptDir(scriptId), 'manifest.json');
+  }
+
+  function getScriptChunkPath(scriptId, chunkId) {
+    const safeChunk = path.basename(String(chunkId || ''));
+    return path.join(getScriptDir(scriptId), 'chunks', `${safeChunk}.json`);
+  }
+
+  function getScriptOpLogPath(scriptId) {
+    return path.join(getScriptDir(scriptId), 'oplog.ndjson');
+  }
+
+  async function readScriptOpLog(scriptId) {
+    const opPath = getScriptOpLogPath(scriptId);
+    try {
+      const raw = await fsp.readFile(opPath, 'utf8');
+      if (!raw.trim()) return [];
+      const entries = [];
+      for (const line of raw.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === 'object') entries.push(parsed);
+        } catch {
+          // Ignore partial trailing line from abrupt power loss
+        }
+      }
+      return entries;
+    } catch {
+      return [];
+    }
+  }
+
+  async function clearScriptOpLog(scriptId) {
+    try {
+      await fsp.unlink(getScriptOpLogPath(scriptId));
+    } catch {
+      // Ignore if absent
+    }
+  }
+
+  async function appendScriptOpLog(scriptId, entry) {
+    if (mainFolderUnavailable) return false;
+    if (downgradeLock && !downgradeUnlockedByUser) return false;
+    const opPath = getScriptOpLogPath(scriptId);
+    await fsp.mkdir(path.dirname(opPath), { recursive: true });
+    await fsp.appendFile(opPath, `${JSON.stringify({ ...entry, ts: Date.now() })}\n`, 'utf8');
+    dirtyForBackup = true;
+    return true;
+  }
+
+  async function writeSegmentedScript(doc, existingManifest = null) {
+    const safeId = path.basename(String(doc?.metadata?.id || ''));
+    const blocks = Array.isArray(doc.blocks) ? doc.blocks : [];
+    const scriptDir = getScriptDir(safeId);
+    const chunksDir = path.join(scriptDir, 'chunks');
+    await fsp.mkdir(chunksDir, { recursive: true });
+
+    const manifestPath = getScriptManifestPath(safeId);
+    let prevManifest = existingManifest;
+    if (!prevManifest) {
+      const mRes = await tryReadValidatedJsonFile(manifestPath, validateScriptManifest);
+      if (mRes.status === 'valid') prevManifest = mRes.data;
+    }
+
+    const totalChunks = Math.max(1, Math.ceil(blocks.length / SCRIPT_CHUNK_SIZE));
+    const chunkIds = [];
+    const chunkHashes = {};
+
+    for (let cIdx = 0; cIdx < totalChunks; cIdx += 1) {
+      const chunkId = `chk_${String(cIdx).padStart(4, '0')}`;
+      chunkIds.push(chunkId);
+      const start = cIdx * SCRIPT_CHUNK_SIZE;
+      const chunkBlocks = blocks.slice(start, start + SCRIPT_CHUNK_SIZE);
+      const chunkPayload = {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        chunkId,
+        blocks: chunkBlocks,
+      };
+      const serialized = JSON.stringify(chunkPayload);
+      const buf = Buffer.from(serialized, 'utf8');
+      const hash = sha256Buffer(buf);
+      chunkHashes[chunkId] = hash;
+
+      const chunkPath = getScriptChunkPath(safeId, chunkId);
+      const unchanged =
+        prevManifest?.chunkHashes?.[chunkId] === hash && (await exists(chunkPath));
+      if (!unchanged) {
+        await writeBinaryAtomic(chunkPath, buf);
+      }
+    }
+
+    // Prune trailing chunks if document shrank
+    try {
+      const existingEntries = await fsp.readdir(chunksDir, { withFileTypes: true });
+      const activeSet = new Set(chunkIds.map((id) => `${id}.json`));
+      for (const e of existingEntries) {
+        if (e.isFile() && e.name.endsWith('.json') && !activeSet.has(e.name)) {
+          await fsp.unlink(path.join(chunksDir, e.name));
+        }
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+
+    const manifestPayload = {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      metadata: doc.metadata,
+      chunkSize: SCRIPT_CHUNK_SIZE,
+      chunkIds,
+      chunkHashes,
+      blockCount: blocks.length,
+      toc: buildScriptToc(blocks, SCRIPT_CHUNK_SIZE),
+    };
+    await writeJsonAtomic(manifestPath, manifestPayload, validateScriptManifest, { compact: true });
+    await clearScriptOpLog(safeId);
+  }
+
+  async function saveScriptDelta(delta) {
+    if (mainFolderUnavailable) {
+      throw new Error('Main folder is currently unavailable.');
+    }
+    return enqueueWrite(async () => {
+      if (downgradeLock && !downgradeUnlockedByUser) {
+        throw new Error('Workspace is in read-only downgrade protection mode.');
+      }
+      const safeId = path.basename(String(delta?.scriptId || delta?.metadata?.id || ''));
+      const manifestPath = getScriptManifestPath(safeId);
+      const prevRes = await tryReadValidatedJsonFile(manifestPath, validateScriptManifest);
+      if (prevRes.status !== 'valid') {
+        return { fallbackRequired: true };
+      }
+      const prevManifest = prevRes.data;
+      const chunksDir = path.join(getScriptDir(safeId), 'chunks');
+      await fsp.mkdir(chunksDir, { recursive: true });
+
+      const nextHashes = { ...(prevManifest.chunkHashes || {}) };
+      for (const dirty of delta.dirtyChunks || []) {
+        const chunkId = path.basename(String(dirty.chunkId || ''));
+        if (!chunkId || !Array.isArray(dirty.blocks)) continue;
+        const payload = {
+          schemaVersion: CURRENT_SCHEMA_VERSION,
+          chunkId,
+          blocks: dirty.blocks,
+        };
+        if (!validateScriptChunk(payload)) {
+          throw new Error(`Invalid script chunk payload: ${chunkId}`);
+        }
+        const serialized = JSON.stringify(payload);
+        const buf = Buffer.from(serialized, 'utf8');
+        const hash = sha256Buffer(buf);
+        if (nextHashes[chunkId] !== hash || !(await exists(getScriptChunkPath(safeId, chunkId)))) {
+          await writeBinaryAtomic(getScriptChunkPath(safeId, chunkId), buf);
+          nextHashes[chunkId] = hash;
+        }
+      }
+
+      const nextChunkIds = Array.isArray(delta.chunkIds) ? delta.chunkIds : prevManifest.chunkIds;
+      const activeSet = new Set(nextChunkIds.map((id) => `${id}.json`));
+      for (const oldId of Object.keys(nextHashes)) {
+        if (!nextChunkIds.includes(oldId)) {
+          delete nextHashes[oldId];
+        }
+      }
+      try {
+        const existingEntries = await fsp.readdir(chunksDir, { withFileTypes: true });
+        for (const e of existingEntries) {
+          if (e.isFile() && e.name.endsWith('.json') && !activeSet.has(e.name)) {
+            await fsp.unlink(path.join(chunksDir, e.name));
+          }
+        }
+      } catch {
+        // Ignore
+      }
+
+      const nextManifest = {
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        metadata: delta.metadata,
+        chunkSize: prevManifest.chunkSize || SCRIPT_CHUNK_SIZE,
+        chunkIds: nextChunkIds,
+        chunkHashes: nextHashes,
+        blockCount:
+          typeof delta.blockCount === 'number' ? delta.blockCount : prevManifest.blockCount,
+        toc: Array.isArray(delta.toc) ? delta.toc : prevManifest.toc || [],
+      };
+      await writeJsonAtomic(manifestPath, nextManifest, validateScriptManifest, { compact: true });
+      await clearScriptOpLog(safeId);
+      dirtyForBackup = true;
+      return { fallbackRequired: false };
+    });
+  }
+
+  function applyOpLogToChunkMap(opEntries, chunkMap, manifestObj) {
+    let updatedMeta = manifestObj?.metadata;
+    let updatedChunkIds = manifestObj?.chunkIds ? [...manifestObj.chunkIds] : null;
+    for (const op of opEntries) {
+      if (op.metadata && typeof op.metadata === 'object') {
+        updatedMeta = op.metadata;
+      }
+      if (Array.isArray(op.chunkIds)) {
+        updatedChunkIds = op.chunkIds;
+      }
+      if (Array.isArray(op.dirtyChunks)) {
+        for (const dc of op.dirtyChunks) {
+          if (dc && typeof dc.chunkId === 'string' && Array.isArray(dc.blocks)) {
+            chunkMap.set(dc.chunkId, dc.blocks);
+          }
+        }
+      }
+    }
+    return { updatedMeta, updatedChunkIds };
+  }
+
+  async function loadScriptChunks(scriptId, chunkIds) {
+    if (mainFolderUnavailable) return {};
+    const safeId = path.basename(String(scriptId || ''));
+    const opEntries = await readScriptOpLog(safeId);
+    const opChunkOverride = new Map();
+    if (opEntries.length > 0) {
+      applyOpLogToChunkMap(opEntries, opChunkOverride, null);
+    }
+
+    const out = {};
+    for (const rawCid of chunkIds || []) {
+      const cid = path.basename(String(rawCid || ''));
+      if (!cid) continue;
+      if (opChunkOverride.has(cid)) {
+        out[cid] = opChunkOverride.get(cid);
+        continue;
+      }
+      const chunkPath = getScriptChunkPath(safeId, cid);
+      const res = await readJsonWithRecovery(chunkPath, validateScriptChunk, {
+        backupRelativePath: `scripts/${safeId}/chunks/${cid}.json`,
+      });
+      if (res.data && Array.isArray(res.data.blocks)) {
+        out[cid] = res.data.blocks;
+      }
+    }
+    return out;
+  }
+
+  async function loadScriptHead(scriptId, initialChunkCount = 2) {
+    if (mainFolderUnavailable) return { status: 'unavailable', data: null };
+    const safeId = path.basename(String(scriptId || ''));
+    const manifestPath = getScriptManifestPath(safeId);
+    if (await exists(manifestPath)) {
+      const mRes = await readJsonWithRecovery(manifestPath, validateScriptManifest, {
+        backupRelativePath: `scripts/${safeId}/manifest.json`,
+      });
+      if (mRes.status === 'corrupt' || !mRes.data) {
+        return {
+          status: mRes.status,
+          data: null,
+          error: mRes.error,
+          quarantinePath: mRes.quarantinePath,
+        };
+      }
+      const manifest = mRes.data;
+      const opEntries = await readScriptOpLog(safeId);
+      const chunkMap = new Map();
+      const { updatedMeta, updatedChunkIds } = applyOpLogToChunkMap(opEntries, chunkMap, manifest);
+      const effectiveChunkIds = updatedChunkIds || manifest.chunkIds;
+      const headIds = effectiveChunkIds.slice(0, Math.max(1, initialChunkCount));
+      const initialBlocks = [];
+
+      for (const cid of headIds) {
+        if (chunkMap.has(cid)) {
+          initialBlocks.push(...chunkMap.get(cid));
+          continue;
+        }
+        const cRes = await readJsonWithRecovery(
+          getScriptChunkPath(safeId, cid),
+          validateScriptChunk,
+          { backupRelativePath: `scripts/${safeId}/chunks/${cid}.json` }
+        );
+        if (cRes.status === 'corrupt' || !cRes.data) {
+          return {
+            status: 'corrupt',
+            data: null,
+            error: cRes.error || `Corrupt chunk ${cid}`,
+            quarantinePath: cRes.quarantinePath,
+          };
+        }
+        initialBlocks.push(...cRes.data.blocks);
+      }
+
+      return {
+        status: mRes.status,
+        recoveredFrom: mRes.recoveredFrom,
+        quarantinePath: mRes.quarantinePath,
+        data: {
+          isSegmented: true,
+          metadata: updatedMeta || manifest.metadata,
+          blocks: initialBlocks,
+          chunkIds: effectiveChunkIds,
+          loadedChunkIds: headIds,
+          chunkSize: manifest.chunkSize || SCRIPT_CHUNK_SIZE,
+          blockCount: manifest.blockCount,
+          toc: manifest.toc || [],
+        },
+      };
+    }
+
+    // Dual-read fallback for legacy single-file scripts/<id>.json
+    const legacyPath = path.join(getMainDir(), 'scripts', `${safeId}.json`);
+    const legRes = await readJsonWithRecovery(legacyPath, validateScriptDocument, {
+      backupRelativePath: `scripts/${safeId}.json`,
+    });
+    if (!legRes.data) return legRes;
+    return {
+      status: legRes.status,
+      recoveredFrom: legRes.recoveredFrom,
+      quarantinePath: legRes.quarantinePath,
+      data: {
+        isSegmented: false,
+        metadata: legRes.data.metadata,
+        blocks: legRes.data.blocks,
+        chunkIds: [],
+        loadedChunkIds: [],
+        chunkSize: SCRIPT_CHUNK_SIZE,
+        blockCount: legRes.data.blocks.length,
+        toc: [],
+      },
+    };
+  }
+
   async function loadScript(scriptId) {
     if (mainFolderUnavailable) return { status: 'unavailable', data: null };
     const safeId = path.basename(String(scriptId || ''));
+    const manifestPath = getScriptManifestPath(safeId);
+    if (await exists(manifestPath)) {
+      const mRes = await readJsonWithRecovery(manifestPath, validateScriptManifest, {
+        backupRelativePath: `scripts/${safeId}/manifest.json`,
+      });
+      if (mRes.status === 'corrupt' || !mRes.data) {
+        return {
+          status: mRes.status,
+          data: null,
+          error: mRes.error,
+          quarantinePath: mRes.quarantinePath,
+        };
+      }
+      const manifest = mRes.data;
+      const opEntries = await readScriptOpLog(safeId);
+      const chunkMap = new Map();
+      const { updatedMeta, updatedChunkIds } = applyOpLogToChunkMap(opEntries, chunkMap, manifest);
+      const effectiveChunkIds = updatedChunkIds || manifest.chunkIds;
+      const allBlocks = [];
+
+      for (const cid of effectiveChunkIds) {
+        if (chunkMap.has(cid)) {
+          allBlocks.push(...chunkMap.get(cid));
+          continue;
+        }
+        const cRes = await readJsonWithRecovery(
+          getScriptChunkPath(safeId, cid),
+          validateScriptChunk,
+          { backupRelativePath: `scripts/${safeId}/chunks/${cid}.json` }
+        );
+        if (cRes.status === 'corrupt' || !cRes.data) {
+          return {
+            status: 'corrupt',
+            data: null,
+            error: cRes.error || `Corrupt chunk ${cid}`,
+            quarantinePath: cRes.quarantinePath,
+          };
+        }
+        allBlocks.push(...cRes.data.blocks);
+      }
+
+      return {
+        status: mRes.status,
+        recoveredFrom: mRes.recoveredFrom,
+        quarantinePath: mRes.quarantinePath,
+        data: {
+          metadata: updatedMeta || manifest.metadata,
+          blocks: allBlocks,
+        },
+      };
+    }
+
     const scriptPath = path.join(getMainDir(), 'scripts', `${safeId}.json`);
     return readJsonWithRecovery(scriptPath, validateScriptDocument, {
       backupRelativePath: `scripts/${safeId}.json`,
@@ -604,8 +1086,15 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     return enqueueWrite(async () => {
       const safeId = path.basename(String(doc?.metadata?.id || ''));
       const scriptsDir = path.join(getMainDir(), 'scripts');
-      const scriptPath = path.join(scriptsDir, `${safeId}.json`);
-      await writeJsonAtomic(scriptPath, doc, validateScriptDocument);
+      await writeSegmentedScript(doc);
+      // Clean up legacy single-file copy once segmented directory is durably written
+      for (const legacyFile of [`${safeId}.json`, `${safeId}.json.bak`, `${safeId}.json.tmp`]) {
+        try {
+          await fsp.unlink(path.join(scriptsDir, legacyFile));
+        } catch {
+          // Ignore missing
+        }
+      }
       if (docxBytes) {
         const cleanDocxName = path.basename(
           docxFileName || doc.metadata.docxFileName || `${safeId}.docx`
@@ -637,6 +1126,11 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
           // Ignore missing
         }
       }
+      try {
+        await fsp.rm(getScriptDir(safeId), { recursive: true, force: true });
+      } catch {
+        // Ignore missing
+      }
       dirtyForBackup = true;
     });
   }
@@ -660,6 +1154,139 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     });
   }
 
+  async function loadMediaManifest() {
+    const manifestPath = path.join(getMainDir(), 'media', 'media-manifest.json');
+    try {
+      const raw = await fsp.readFile(manifestPath, 'utf8');
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async function saveMediaManifest(manifest) {
+    const manifestPath = path.join(getMainDir(), 'media', 'media-manifest.json');
+    await writeBinaryAtomic(manifestPath, JSON.stringify(manifest));
+  }
+
+  async function detectMimeFromFileHeader(filePath) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.mp3') return 'audio/mpeg';
+    if (ext === '.wav') return 'audio/wav';
+    if (ext === '.ogg') return 'audio/ogg';
+    if (ext === '.m4a') return 'audio/mp4';
+    if (ext === '.flac') return 'audio/flac';
+    if (ext === '.webm') return 'audio/webm';
+    if (ext === '.mp4') return 'video/mp4';
+    if (ext === '.svg') return 'image/svg+xml';
+
+    let handle = null;
+    try {
+      handle = await fsp.open(filePath, 'r');
+      const buf = Buffer.alloc(16);
+      const { bytesRead } = await handle.read(buf, 0, 16, 0);
+      if (
+        bytesRead >= 12 &&
+        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        buf.subarray(8, 12).toString('ascii') === 'WEBP'
+      ) {
+        return 'image/webp';
+      }
+      if (bytesRead >= 4 && buf[0] === 0x89 && buf[1] === 0x50) return 'image/png';
+      if (bytesRead >= 3 && buf[0] === 0xff && buf[1] === 0xd8) return 'image/jpeg';
+      if (bytesRead >= 4 && buf.subarray(0, 4).toString('ascii') === 'GIF8') return 'image/gif';
+      if (bytesRead >= 4 && buf.subarray(0, 4).toString('ascii') === 'OggS') return 'audio/ogg';
+      if (bytesRead >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE') return 'audio/wav';
+      if (bytesRead >= 3 && buf.subarray(0, 3).toString('ascii') === 'ID3') return 'audio/mpeg';
+    } catch {
+      // Fallback below
+    } finally {
+      await handle?.close();
+    }
+    if (ext === '.webp') return 'image/webp';
+    if (ext === '.png') return 'image/png';
+    if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+    if (ext === '.gif') return 'image/gif';
+    return 'application/octet-stream';
+  }
+
+  async function resolveOriginalMediaPath(mediaId) {
+    if (mainFolderUnavailable) return null;
+    const safeId = path.basename(String(mediaId || ''));
+    if (!safeId) return null;
+    const mediaDir = path.join(getMainDir(), 'media');
+
+    const manifest = await loadMediaManifest();
+    const mapped = manifest[safeId];
+    if (mapped) {
+      const candidate = path.join(mediaDir, path.basename(mapped));
+      if (await exists(candidate)) return candidate;
+    }
+
+    const direct = path.join(mediaDir, safeId);
+    if (await exists(direct)) {
+      return direct;
+    }
+
+    try {
+      const entries = await fsp.readdir(mediaDir, { withFileTypes: true });
+      const match = entries.find(
+        (e) =>
+          e.isFile() &&
+          e.name !== 'media-manifest.json' &&
+          (e.name === safeId || e.name.startsWith(`${safeId}.`))
+      );
+      if (match) {
+        manifest[safeId] = match.name;
+        try {
+          await saveMediaManifest(manifest);
+        } catch {
+          // Non-fatal cache update
+        }
+        return path.join(mediaDir, match.name);
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  async function resolveMediaFile(kind, mediaId) {
+    if (mainFolderUnavailable) return null;
+    const safeId = path.basename(String(mediaId || ''));
+    if (!safeId) return null;
+    const mediaDir = path.join(getMainDir(), 'media');
+
+    let targetPath = null;
+    if (kind === 'thumb') {
+      const thumbPath = path.join(mediaDir, 'thumbs', `${safeId}.webp`);
+      if (await exists(thumbPath)) targetPath = thumbPath;
+    } else if (kind === 'display') {
+      const dispPath = path.join(mediaDir, 'display', `${safeId}.webp`);
+      if (await exists(dispPath)) targetPath = dispPath;
+      else {
+        const thumbPath = path.join(mediaDir, 'thumbs', `${safeId}.webp`);
+        // Prefer original over small poster thumb for inline viewing if display derivative is absent
+        targetPath = (await resolveOriginalMediaPath(safeId)) || ((await exists(thumbPath)) ? thumbPath : null);
+      }
+    }
+
+    if (!targetPath) {
+      targetPath = await resolveOriginalMediaPath(safeId);
+    }
+    if (!targetPath) return null;
+
+    try {
+      const stat = await fsp.stat(targetPath);
+      if (!stat.isFile()) return null;
+      const mime = await detectMimeFromFileHeader(targetPath);
+      return { filePath: targetPath, size: stat.size, mime };
+    } catch {
+      return null;
+    }
+  }
+
   async function saveMedia(mediaId, bytes, relativePath) {
     if (mainFolderUnavailable) {
       throw new Error('Main folder is currently unavailable.');
@@ -668,31 +1295,24 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
       if (downgradeLock && !downgradeUnlockedByUser) {
         throw new Error('Workspace is in read-only downgrade protection mode.');
       }
-      const safeRel = sanitizeRelPath(String(relativePath || '').replace(/^media\//i, '')) || path.basename(mediaId);
+      const safeId = path.basename(String(mediaId || ''));
+      const safeRel = sanitizeRelPath(String(relativePath || '').replace(/^media\//i, '')) || safeId;
       const targetPath = path.join(getMainDir(), 'media', safeRel);
       await writeBinaryAtomic(targetPath, Buffer.from(bytes));
+      if (safeId && path.dirname(safeRel) === '.') {
+        const manifest = await loadMediaManifest();
+        manifest[safeId] = path.basename(safeRel);
+        await saveMediaManifest(manifest);
+      }
       dirtyForBackup = true;
     });
   }
 
   async function loadMedia(mediaId) {
-    if (mainFolderUnavailable) return null;
-    const safeId = path.basename(String(mediaId || ''));
-    if (!safeId) return null;
-    const mediaDir = path.join(getMainDir(), 'media');
+    const targetPath = await resolveOriginalMediaPath(mediaId);
+    if (!targetPath) return null;
     try {
-      const direct = path.join(mediaDir, safeId);
-      if (await exists(direct)) {
-        return await fsp.readFile(direct);
-      }
-      const entries = await fsp.readdir(mediaDir, { withFileTypes: true });
-      const match = entries.find(
-        (e) => e.isFile() && (e.name === safeId || e.name.startsWith(`${safeId}.`))
-      );
-      if (match) {
-        return await fsp.readFile(path.join(mediaDir, match.name));
-      }
-      return null;
+      return await fsp.readFile(targetPath);
     } catch {
       return null;
     }
@@ -708,18 +1328,30 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
       }
       const mediaDir = path.join(getMainDir(), 'media');
       try {
+        const manifest = await loadMediaManifest();
+        if (manifest[safeId]) {
+          try {
+            await fsp.unlink(path.join(mediaDir, path.basename(manifest[safeId])));
+          } catch {
+            // Ignore missing
+          }
+          delete manifest[safeId];
+          await saveMediaManifest(manifest);
+        }
         const entries = await fsp.readdir(mediaDir, { withFileTypes: true });
         for (const e of entries) {
-          if (e.isFile() && (e.name === safeId || e.name.startsWith(`${safeId}.`))) {
+          if (e.isFile() && e.name !== 'media-manifest.json' && (e.name === safeId || e.name.startsWith(`${safeId}.`))) {
             await fsp.unlink(path.join(mediaDir, e.name));
           }
         }
-        const thumbsDir = path.join(mediaDir, 'thumbs');
-        if (await exists(thumbsDir)) {
-          const tEntries = await fsp.readdir(thumbsDir, { withFileTypes: true });
-          for (const e of tEntries) {
-            if (e.isFile() && (e.name === safeId || e.name.startsWith(`${safeId}.`))) {
-              await fsp.unlink(path.join(thumbsDir, e.name));
+        for (const subDirName of ['thumbs', 'display']) {
+          const subDir = path.join(mediaDir, subDirName);
+          if (await exists(subDir)) {
+            const sEntries = await fsp.readdir(subDir, { withFileTypes: true });
+            for (const e of sEntries) {
+              if (e.isFile() && (e.name === safeId || e.name.startsWith(`${safeId}.`))) {
+                await fsp.unlink(path.join(subDir, e.name));
+              }
             }
           }
         }
@@ -749,6 +1381,30 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     const thumbPath = path.join(getMainDir(), 'media', 'thumbs', `${safeId}.webp`);
     try {
       return await fsp.readFile(thumbPath);
+    } catch {
+      return null;
+    }
+  }
+
+  async function saveDisplayMedia(mediaId, bytes) {
+    if (mainFolderUnavailable) return;
+    const safeId = path.basename(String(mediaId || ''));
+    if (!safeId) return;
+    return enqueueWrite(async () => {
+      if (downgradeLock && !downgradeUnlockedByUser) return;
+      const displayPath = path.join(getMainDir(), 'media', 'display', `${safeId}.webp`);
+      await writeBinaryAtomic(displayPath, Buffer.from(bytes));
+      dirtyForBackup = true;
+    });
+  }
+
+  async function loadDisplayMedia(mediaId) {
+    if (mainFolderUnavailable) return null;
+    const safeId = path.basename(String(mediaId || ''));
+    if (!safeId) return null;
+    const displayPath = path.join(getMainDir(), 'media', 'display', `${safeId}.webp`);
+    try {
+      return await fsp.readFile(displayPath);
     } catch {
       return null;
     }
@@ -1071,8 +1727,11 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
       await copyDirFiltered(path.join(resolvedCurrent, 'fonts'), path.join(resolvedTarget, 'fonts'));
 
       for (const sid of winnerFromCurrentIds) {
+        const srcSegmentedDir = path.join(resolvedCurrent, 'scripts', sid);
         const srcDoc = path.join(resolvedCurrent, 'scripts', `${sid}.json`);
-        if (await exists(srcDoc)) {
+        if (await exists(path.join(srcSegmentedDir, 'manifest.json'))) {
+          await copyDirFiltered(srcSegmentedDir, path.join(resolvedTarget, 'scripts', sid));
+        } else if (await exists(srcDoc)) {
           await writeBinaryAtomic(
             path.join(resolvedTarget, 'scripts', `${sid}.json`),
             await fsp.readFile(srcDoc)
@@ -1170,12 +1829,7 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
       if (Array.isArray(bundle.scripts)) {
         for (const sc of bundle.scripts) {
           if (!validateScriptDocument(sc)) continue;
-          const sid = path.basename(sc.metadata.id);
-          await writeJsonAtomic(
-            path.join(getMainDir(), 'scripts', `${sid}.json`),
-            sc,
-            validateScriptDocument
-          );
+          await writeSegmentedScript(sc);
         }
       }
       if (Array.isArray(bundle.docx)) {
@@ -1230,20 +1884,35 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
 
   async function restoreScriptFromSnapshot(scriptId, snapshotName) {
     const safeId = path.basename(String(scriptId || ''));
-    const snapScriptPath = path.join(
+    const snapScriptsDir = path.join(
       getMainDir(),
       'snapshots',
       path.basename(String(snapshotName || '')),
-      'scripts',
-      `${safeId}.json`
+      'scripts'
     );
+    const snapSegDir = path.join(snapScriptsDir, safeId);
+    const snapManifestPath = path.join(snapSegDir, 'manifest.json');
+    if (await exists(snapManifestPath)) {
+      const mRes = await tryReadValidatedJsonFile(snapManifestPath, validateScriptManifest);
+      if (mRes.status !== 'valid' || !mRes.data) return null;
+      const blocks = [];
+      for (const cid of mRes.data.chunkIds) {
+        const cRes = await tryReadValidatedJsonFile(
+          path.join(snapSegDir, 'chunks', `${path.basename(cid)}.json`),
+          validateScriptChunk
+        );
+        if (cRes.status !== 'valid' || !cRes.data) return null;
+        blocks.push(...cRes.data.blocks);
+      }
+      const restored = { metadata: mRes.data.metadata, blocks };
+      await writeSegmentedScript(restored);
+      return restored;
+    }
+
+    const snapScriptPath = path.join(snapScriptsDir, `${safeId}.json`);
     const res = await tryReadValidatedJsonFile(snapScriptPath, validateScriptDocument);
-    if (res.status !== 'valid') return null;
-    await writeJsonAtomic(
-      path.join(getMainDir(), 'scripts', `${safeId}.json`),
-      res.data,
-      validateScriptDocument
-    );
+    if (res.status !== 'valid' || !res.data) return null;
+    await writeSegmentedScript(res.data);
     return res.data;
   }
 
@@ -1265,22 +1934,43 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
     await releaseLock();
   }
 
+  async function setThemeHint(isDark) {
+    const nextVal = Boolean(isDark);
+    if (config.lastResolvedDark === nextVal) return nextVal;
+    config.lastResolvedDark = nextVal;
+    try {
+      await saveConfig();
+    } catch {
+      // Non-fatal
+    }
+    return nextVal;
+  }
+
   return {
     CURRENT_SCHEMA_VERSION,
+    SCRIPT_CHUNK_SIZE,
     initWorkspace,
+    setThemeHint,
     getStatus,
     loadIndex,
     saveIndex,
     loadScript,
+    loadScriptHead,
+    loadScriptChunks,
     saveScript,
+    saveScriptDelta,
+    appendScriptOpLog,
     deleteScript,
     loadTemplates,
     saveTemplates,
     saveMedia,
     loadMedia,
+    resolveMediaFile,
     deleteMedia,
     saveThumbMedia,
     loadThumbMedia,
+    saveDisplayMedia,
+    loadDisplayMedia,
     saveFontFile,
     loadFontBuffer,
     deleteFontFile,
@@ -1304,7 +1994,10 @@ function createWorkspaceStorage({ userDataDir, appVersion }) {
 module.exports = {
   createWorkspaceStorage,
   CURRENT_SCHEMA_VERSION,
+  SCRIPT_CHUNK_SIZE,
   validateWorkspaceIndex,
   validateScriptDocument,
+  validateScriptManifest,
+  validateScriptChunk,
   validateTemplatesList,
 };

@@ -350,15 +350,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <span
           className={`${
             isTextHero ? 'text-[30px] sm:text-[32px]' : 'text-[38px] sm:text-[42px]'
-          } font-bold tracking-tight text-[#1C1917] tabular-nums leading-none`}
+          } font-bold tracking-tight text-[var(--sc-text)] tabular-nums leading-none`}
         >
           {primaryValue}
         </span>
         {unitLabel && (
-          <span className="text-[14px] font-medium text-[#78716C]">{unitLabel}</span>
+          <span className="text-[14px] font-medium text-[var(--sc-muted)]">{unitLabel}</span>
         )}
       </div>
-      <div className="mt-3 text-[14px] text-[#78716C] leading-snug">{supportingText}</div>
+      <div className="mt-3 text-[14px] text-[var(--sc-muted)] leading-snug">{supportingText}</div>
     </div>
   );
 
@@ -438,7 +438,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
     if (sortedRecent.length === 0) {
       return (
-        <div className="text-[14px] text-[#78716C] py-8 text-center">
+        <div className="text-[14px] text-[var(--sc-muted)] py-8 text-center">
           No scripts created yet. Click New Script to get started.
         </div>
       );
@@ -450,15 +450,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (posterScripts.length === 0) {
         return (
           <div className="py-8 text-center space-y-2">
-            <p className="text-[14px] text-[#78716C]">
+            <p className="text-[14px] text-[var(--sc-muted)]">
               No scripts have a poster assigned yet.
             </p>
             <button
               type="button"
               onClick={() => setRecentViewMode(widget.id, 'thumbnail')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sq-sm bg-[#F3ECE2] hover:bg-[#EAE0D2] text-[#1C1917] text-[14px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sq-sm bg-[var(--sc-inset)] hover:bg-[var(--sc-inset-deep)] text-[var(--sc-text)] text-[14px] font-medium transition-colors"
             >
-              <ImageIcon className="w-4 h-4 text-[#78716C]" />
+              <ImageIcon className="w-4 h-4 text-[var(--sc-muted)]" />
               <span>Switch to Thumbnail Grid</span>
             </button>
           </div>
@@ -475,7 +475,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 type="button"
                 onClick={() => onOpenScript(sc.id)}
                 aria-label={sc.title || 'Untitled Script'}
-                className="group relative aspect-[2/3] sq-md overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+                className="group relative aspect-[2/3] sq-md overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]"
               >
                 <MediaImage
                   mediaId={sc.posterMediaId}
@@ -523,7 +523,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 type="button"
                 onClick={() => onOpenScript(sc.id)}
                 aria-label={sc.title || 'Untitled Script'}
-                className="group relative aspect-video sq-md overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+                className="group relative aspect-video sq-md overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]"
               >
                 <MediaImage
                   mediaId={thumbId}
@@ -557,14 +557,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               key={sc.id}
               type="button"
               onClick={() => onOpenScript(sc.id)}
-              className="group aspect-video sq-md p-4 bg-white/85 hover:bg-[#F3ECE2] border border-[#E8DFD3]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060]"
+              className="group aspect-video sq-md p-4 bg-[var(--sc-surface)]/90 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)]/80 flex flex-col justify-between text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]"
             >
-              <div className="text-[16px] font-semibold text-[#1C1917] leading-snug line-clamp-2 group-hover:text-[#800020] transition-colors">
+              <div className="text-[16px] font-semibold text-[var(--sc-text)] leading-snug line-clamp-2 group-hover:text-[var(--sc-accent)] transition-colors">
                 {sc.title || 'Untitled Script'}
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#78716C] tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[var(--sc-muted)] tabular-nums">
                 {sp && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 sq-xs bg-white border border-black/[0.06] text-[#44403C] font-medium">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 sq-xs bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[var(--sc-text-secondary)] font-medium">
                     <span
                       className="w-2 h-2 rounded-[3px] shrink-0"
                       style={{ backgroundColor: sp.color }}
@@ -584,7 +584,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const widgetIcon = (kind: WidgetKind) => {
-    const cls = 'w-[18px] h-[18px] text-[#78716C] shrink-0';
+    const cls = 'w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0';
     switch (kind) {
       case 'week-scripts':
         return <CalendarDays className={cls} strokeWidth={1.75} />;
@@ -620,10 +620,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             aria-expanded={isMenuOpen}
             className={`p-1.5 sq-xs transition-all duration-150 ${
               isMenuOpen
-                ? 'opacity-100 pointer-events-auto bg-black/[0.06] text-[#1C1917]'
+                ? 'opacity-100 pointer-events-auto bg-[var(--sc-hover-neutral)] text-[var(--sc-text)]'
                 : revealed
-                  ? 'opacity-100 pointer-events-auto text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04]'
-                  : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                  ? 'opacity-100 pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
+                  : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[var(--sc-muted-soft)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
             }`}
           >
             <SlidersHorizontal className="w-4 h-4" />
@@ -631,22 +631,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </Tooltip>
 
         {isMenuOpen && (
-          <div className="absolute right-0 top-full mt-1.5 w-48 sq-md bg-white border border-black/[0.08] shadow-xl p-1.5 z-30 animate-apple-popover space-y-0.5">
+          <div className="absolute right-0 top-full mt-1.5 w-48 sq-md bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] shadow-xl p-1.5 z-30 animate-apple-popover space-y-0.5">
             <button
               type="button"
               onClick={() => {
                 setOpenMenuWidgetId(null);
                 setConfiguringWidget({ ...widget });
               }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#1C1917] hover:bg-black/[0.04] transition-colors text-left"
+              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] transition-colors text-left"
             >
-              <Settings2 className="w-4 h-4 text-[#78716C] shrink-0" />
+              <Settings2 className="w-4 h-4 text-[var(--sc-muted)] shrink-0" />
               <span>Edit Widget</span>
             </button>
             <button
               type="button"
               onClick={() => removeWidget(widget.id)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#800020] hover:bg-[#D45060]/10 transition-colors text-left"
+              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)] transition-colors text-left"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span>Hide / Remove</span>
@@ -691,14 +691,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               }}
               className={`sm:absolute sm:-left-7 sm:top-0 p-1 mr-1.5 sm:mr-0 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
                 isSectionDragging
-                  ? 'opacity-100 pointer-events-auto text-[#800020]'
-                  : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                  ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)]'
+                  : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[var(--sc-muted-soft)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
               }`}
             >
               <GripVertical className="w-4 h-4" />
             </button>
             </Tooltip>
-            <span className="text-[14px] font-medium text-[#78716C] select-none">
+            <span className="text-[14px] font-medium text-[var(--sc-muted)] select-none">
               Library Metrics
             </span>
           </div>
@@ -738,7 +738,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     }}
                     className={`group/card apple-card sq-lg p-5 flex flex-col select-none cursor-grab active:cursor-grabbing transition-shadow ${spanClass} ${
                       isDraggingCard
-                        ? 'opacity-80 scale-[0.985] shadow-xl ring-2 ring-[#800020]/30 z-20 relative'
+                        ? 'opacity-80 scale-[0.985] shadow-xl ring-2 ring-[var(--sc-accent-soft)]/30 z-20 relative'
                         : ''
                     }`}
                   >
@@ -747,7 +747,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <div className="flex items-center gap-2 min-w-0 flex-1">
                           {widgetIcon(widget.kind)}
 
-                          <h2 className="text-[16.5px] font-semibold text-[#1C1917] leading-snug whitespace-normal break-words min-w-0 flex-1">
+                          <h2 className="text-[16.5px] font-semibold text-[var(--sc-text)] leading-snug whitespace-normal break-words min-w-0 flex-1">
                             {widget.title}
                           </h2>
                         </div>
@@ -755,7 +755,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {renderWidgetOptionsMenu(widget, isDraggingCard)}
                       </div>
 
-                      <div className="mt-1 text-[14px] text-[#78716C]">{scopeLabel}</div>
+                      <div className="mt-1 text-[14px] text-[var(--sc-muted)]">{scopeLabel}</div>
                     </div>
 
                     <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
@@ -789,7 +789,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <div
                 key={widget.id}
                 className={`group/card flex flex-col space-y-2 ${
-                  isSectionDragging ? 'sq-lg p-3 -m-3 ring-2 ring-[#800020]/30 bg-[#FFF9F2]/80' : ''
+                  isSectionDragging ? 'sq-lg p-3 -m-3 ring-2 ring-[var(--sc-accent-soft)]/30 bg-[var(--sc-bg)]/80' : ''
                 }`}
               >
                 <div className="relative mb-1">
@@ -813,15 +813,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         }}
                         className={`sm:absolute sm:-left-7 sm:top-0.5 p-1 mr-1.5 sm:mr-0 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
                           isSectionDragging
-                            ? 'opacity-100 pointer-events-auto text-[#800020]'
-                            : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                            ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)]'
+                            : 'opacity-0 pointer-events-none group-hover/card:opacity-100 group-hover/card:pointer-events-auto group-focus-within/card:opacity-100 group-focus-within/card:pointer-events-auto text-[var(--sc-muted-soft)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
                         }`}
                       >
                         <GripVertical className="w-4 h-4" />
                       </button>
                       </Tooltip>
 
-                      <h2 className="text-[20px] font-bold tracking-tight text-[#1C1917] leading-snug whitespace-normal break-words min-w-0">
+                      <h2 className="text-[20px] font-bold tracking-tight text-[var(--sc-text)] leading-snug whitespace-normal break-words min-w-0">
                         {widget.title}
                       </h2>
                     </div>
@@ -830,7 +830,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div
                         role="group"
                         aria-label="Recent scripts grid layout"
-                        className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[#F3ECE2] border border-black/[0.05]"
+                        className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)]"
                       >
                         <Tooltip content="Poster layout (2:3)" side="top">
                           <button
@@ -839,8 +839,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             aria-pressed={recentViewMode === 'poster'}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
                               recentViewMode === 'poster'
-                                ? 'bg-white text-[#800020] shadow-2xs'
-                                : 'text-[#78716C] hover:text-[#1C1917]'
+                                ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
+                                : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
                             }`}
                           >
                             <Film className="w-3.5 h-3.5" />
@@ -854,8 +854,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             aria-pressed={recentViewMode === 'thumbnail'}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
                               recentViewMode === 'thumbnail'
-                                ? 'bg-white text-[#800020] shadow-2xs'
-                                : 'text-[#78716C] hover:text-[#1C1917]'
+                                ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
+                                : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
                             }`}
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
@@ -868,7 +868,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="mt-0.5 text-[14px] text-[#78716C]">{scopeLabel}</div>
+                  <div className="mt-0.5 text-[14px] text-[var(--sc-muted)]">{scopeLabel}</div>
                 </div>
 
                 <div className="flex-1 flex flex-col">{renderWidgetBody(widget)}</div>
@@ -886,7 +886,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         ref={sectionSortable.registerItem('templates')}
         className={`group/section space-y-4 pb-6 transition-shadow ${
           isSectionDragging
-            ? 'opacity-80 scale-[0.99] z-20 relative sq-lg ring-2 ring-[#800020]/25 bg-[#FFF9F2]/90 p-2 -mx-2'
+            ? 'opacity-80 scale-[0.99] z-20 relative sq-lg ring-2 ring-[var(--sc-accent-soft)]/25 bg-[var(--sc-bg)]/90 p-2 -mx-2'
             : ''
         }`}
       >
@@ -910,8 +910,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               }}
               className={`sm:absolute sm:-left-7 sm:top-1 p-1 mr-1.5 sm:mr-0 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-opacity duration-150 ${
                 isSectionDragging
-                  ? 'opacity-100 pointer-events-auto text-[#800020]'
-                  : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                  ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)]'
+                  : 'opacity-0 pointer-events-none group-hover/section:opacity-100 group-hover/section:pointer-events-auto group-focus-within/section:opacity-100 group-focus-within/section:pointer-events-auto text-[var(--sc-muted-soft)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
               }`}
             >
               <GripVertical className="w-4 h-4" />
@@ -920,14 +920,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div>
               <div className="flex items-center gap-2.5">
-                <h2 className="text-[22px] font-bold tracking-tight text-[#1C1917]">
+                <h2 className="text-[22px] font-bold tracking-tight text-[var(--sc-text)]">
                   Saved Templates
                 </h2>
-                <span className="px-2.5 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[14px] font-semibold tabular-nums">
+                <span className="px-2.5 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[14px] font-semibold tabular-nums">
                   {templates.length}
                 </span>
               </div>
-              <p className="text-[14px] text-[#78716C] mt-0.5">
+              <p className="text-[14px] text-[var(--sc-muted)] mt-0.5">
                 Start new scripts from reusable structures or edit any saved template directly.
               </p>
             </div>
@@ -936,7 +936,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div
             role="group"
             aria-label="Templates view layout"
-            className="inline-flex items-center gap-1 p-1 sq-md bg-[#F3ECE2] border border-black/[0.05]"
+            className="inline-flex items-center gap-1 p-1 sq-md bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)]"
           >
             <button
               type="button"
@@ -944,8 +944,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               aria-pressed={templateViewMode === 'grid'}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm text-[14px] font-medium transition-colors ${
                 templateViewMode === 'grid'
-                  ? 'bg-white text-[#800020] shadow-2xs'
-                  : 'text-[#78716C] hover:text-[#1C1917]'
+                  ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
+                  : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
@@ -957,8 +957,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               aria-pressed={templateViewMode === 'list'}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 sq-sm text-[14px] font-medium transition-colors ${
                 templateViewMode === 'list'
-                  ? 'bg-white text-[#800020] shadow-2xs'
-                  : 'text-[#78716C] hover:text-[#1C1917]'
+                  ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
+                  : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
               }`}
             >
               <List className="w-4 h-4" />
@@ -969,9 +969,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         {templates.length === 0 ? (
           <div className="apple-card sq-lg p-12 text-center">
-            <FileText className="w-8 h-8 text-[#A8A29E] mx-auto mb-2.5" strokeWidth={1.6} />
-            <p className="text-[17px] font-semibold text-[#1C1917]">No saved templates yet</p>
-            <p className="text-[14px] text-[#78716C] mt-1">
+            <FileText className="w-8 h-8 text-[var(--sc-muted-soft)] mx-auto mb-2.5" strokeWidth={1.6} />
+            <p className="text-[17px] font-semibold text-[var(--sc-text)]">No saved templates yet</p>
+            <p className="text-[14px] text-[var(--sc-muted)] mt-1">
               Open any script, click the top-right menu, and choose Make it a Template.
             </p>
           </div>
@@ -987,29 +987,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <div className="space-y-2 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-[17px] font-semibold text-[#1C1917] leading-snug line-clamp-2 min-w-0">
+                      <h3 className="text-[17px] font-semibold text-[var(--sc-text)] leading-snug line-clamp-2 min-w-0">
                         {tpl.name}
                       </h3>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                        <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[13.5px] font-medium">
                           {presetInfo.label}
                         </span>
-                        <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                        <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[13.5px] font-medium">
                           #{tpl.keyword}
                         </span>
                       </div>
                     </div>
 
-                    <div className="text-[14px] text-[#78716C] tabular-nums">
+                    <div className="text-[14px] text-[var(--sc-muted)] tabular-nums">
                       {summarizeTemplateBlocks(tpl)} · Updated {formatDateBadge(tpl.updatedAt)}
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-black/[0.05] space-y-2">
+                  <div className="pt-3 border-t border-[var(--sc-border-neutral)] space-y-2">
                     <button
                       type="button"
                       onClick={() => openNewScriptFlow(tpl.id)}
-                      className="w-full inline-flex items-center justify-center gap-2 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold whitespace-nowrap transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-2 h-9 px-3.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold whitespace-nowrap transition-colors"
                     >
                       <FilePlus2 className="w-4 h-4 shrink-0" />
                       <span>Use Template</span>
@@ -1020,9 +1020,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onEditTemplate(tpl.id)}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.08] text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-bg)] hover:bg-[var(--sc-hover-neutral)] border border-[var(--sc-border-neutral)] text-[var(--sc-text)] text-[14px] font-medium whitespace-nowrap transition-colors"
                         >
-                          <Pencil className="w-3.5 h-3.5 text-[#78716C] shrink-0" />
+                          <Pencil className="w-3.5 h-3.5 text-[var(--sc-muted)] shrink-0" />
                           <span>Edit</span>
                         </button>
 
@@ -1037,7 +1037,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               })
                             }
                             aria-label={`Rename ${tpl.name}`}
-                            className="flex-1 h-9 px-3 sq-sm bg-white hover:bg-black/[0.04] border border-black/[0.06] text-[#57534E] hover:text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
+                            className="flex-1 h-9 px-3 sq-sm bg-[var(--sc-surface)] hover:bg-[var(--sc-hover-neutral)] border border-[var(--sc-border-neutral)] text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] text-[14px] font-medium whitespace-nowrap transition-colors"
                           >
                             Rename
                           </button>
@@ -1049,7 +1049,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           type="button"
                           onClick={() => setDeletingTemplate(tpl)}
                           aria-label={`Delete ${tpl.name}`}
-                          className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors shrink-0"
+                          className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[var(--sc-muted-soft)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)] transition-colors shrink-0"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1071,17 +1071,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[16px] font-semibold text-[#1C1917] truncate">
+                      <h3 className="text-[16px] font-semibold text-[var(--sc-text)] truncate">
                         {tpl.name}
                       </h3>
-                      <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                      <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[13.5px] font-medium">
                         {presetInfo.label}
                       </span>
-                      <span className="px-2 py-0.5 sq-xs bg-[#EFEAE2] text-[#57534E] text-[13.5px] font-medium">
+                      <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[13.5px] font-medium">
                         #{tpl.keyword}
                       </span>
                     </div>
-                    <div className="text-[14px] text-[#78716C] tabular-nums">
+                    <div className="text-[14px] text-[var(--sc-muted)] tabular-nums">
                       {summarizeTemplateBlocks(tpl)} · Updated {formatDateBadge(tpl.updatedAt)}
                     </div>
                   </div>
@@ -1090,7 +1090,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => openNewScriptFlow(tpl.id)}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold whitespace-nowrap transition-colors"
+                      className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold whitespace-nowrap transition-colors"
                     >
                       <FilePlus2 className="w-4 h-4" />
                       <span>Use Template</span>
@@ -1098,9 +1098,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onEditTemplate(tpl.id)}
-                      className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.08] text-[#1C1917] text-[14px] font-medium whitespace-nowrap transition-colors"
+                      className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-bg)] hover:bg-[var(--sc-hover-neutral)] border border-[var(--sc-border-neutral)] text-[var(--sc-text)] text-[14px] font-medium whitespace-nowrap transition-colors"
                     >
-                      <Pencil className="w-3.5 h-3.5 text-[#78716C]" />
+                      <Pencil className="w-3.5 h-3.5 text-[var(--sc-muted)]" />
                       <span>Edit</span>
                     </button>
                     <button
@@ -1112,7 +1112,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           keyword: tpl.keyword,
                         })
                       }
-                      className="h-9 px-3 sq-sm text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04] text-[14px] font-medium whitespace-nowrap transition-colors"
+                      className="h-9 px-3 sq-sm text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] text-[14px] font-medium whitespace-nowrap transition-colors"
                     >
                       Rename
                     </button>
@@ -1120,7 +1120,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       type="button"
                       onClick={() => setDeletingTemplate(tpl)}
                       aria-label={`Delete ${tpl.name}`}
-                      className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[#A8A29E] hover:text-[#800020] hover:bg-[#D45060]/10 transition-colors"
+                      className="h-9 w-9 inline-flex items-center justify-center sq-sm text-[var(--sc-muted-soft)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)] transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1139,10 +1139,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Clean Header (No Duplicate Logo) */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-[32px] font-bold tracking-tight text-[#1C1917] leading-tight">
+          <h1 className="text-[32px] font-bold tracking-tight text-[var(--sc-text)] leading-tight">
             Dashboard
           </h1>
-          <p className="text-[15px] text-[#78716C] mt-0.5">
+          <p className="text-[15px] text-[var(--sc-muted)] mt-0.5">
             Permanent library counts, recent scripts, and reusable templates.
           </p>
         </div>
@@ -1152,9 +1152,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <button
               type="button"
               onClick={openAddWidget}
-              className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-white border border-black/[0.09] hover:border-black/[0.2] text-[#1C1917] text-[14px] font-semibold shadow-2xs transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2.5 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] hover:border-[var(--sc-border-strong)] text-[var(--sc-text)] text-[14px] font-semibold shadow-2xs transition-all"
             >
-              <Plus className="w-4 h-4 text-[#78716C]" />
+              <Plus className="w-4 h-4 text-[var(--sc-muted)]" />
               <span>Add Widget</span>
             </button>
           </Tooltip>
@@ -1162,7 +1162,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => openNewScriptFlow('')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[#800020] text-white text-[14px] font-semibold shadow-sm hover:bg-[#D45060] transition-all"
+            className="inline-flex items-center gap-2 px-5 py-2.5 sq-sm bg-[var(--sc-accent-cta)] text-white text-[14px] font-semibold shadow-sm hover:bg-[var(--sc-accent-cta-hover)] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>New Script</span>
@@ -1174,23 +1174,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div ref={sectionSortable.containerRef} className="relative space-y-8">
         {widgets.length === 0 && (
           <div className="apple-card sq-lg p-10 text-center space-y-3">
-            <p className="text-[17px] font-semibold text-[#1C1917]">No widgets pinned</p>
-            <p className="text-[14px] text-[#78716C]">
+            <p className="text-[17px] font-semibold text-[var(--sc-text)]">No widgets pinned</p>
+            <p className="text-[14px] text-[var(--sc-muted)]">
               Add permanent widgets or restore the default Dashboard layout.
             </p>
             <div className="flex items-center justify-center gap-3 pt-1">
               <button
                 type="button"
                 onClick={openAddWidget}
-                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-white border border-black/[0.09] text-[14px] font-semibold text-[#1C1917] hover:border-black/[0.2]"
+                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[14px] font-semibold text-[var(--sc-text)] hover:border-[var(--sc-border-strong)]"
               >
-                <Plus className="w-4 h-4 text-[#78716C]" />
+                <Plus className="w-4 h-4 text-[var(--sc-muted)]" />
                 <span>Add Widget</span>
               </button>
               <button
                 type="button"
                 onClick={onRestoreDefaultWidgets}
-                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060]"
+                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] text-white text-[14px] font-semibold hover:bg-[var(--sc-accent-cta-hover)]"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Restore Defaults</span>
@@ -1210,18 +1210,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             if (e.target === e.currentTarget) setConfiguringWidget(null);
           }}
         >
-          <div className="w-full max-w-lg sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover">
+          <div className="w-full max-w-lg sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
-                <Settings2 className="w-5 h-5 text-[#78716C]" />
-                <h3 className="text-[20px] font-bold text-[#1C1917]">
+                <Settings2 className="w-5 h-5 text-[var(--sc-muted)]" />
+                <h3 className="text-[20px] font-bold text-[var(--sc-text)]">
                   Configure Dashboard Widget
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setConfiguringWidget(null)}
-                className="p-1.5 sq-xs hover:bg-black/[0.06] text-[#78716C]"
+                className="p-1.5 sq-xs hover:bg-[var(--sc-hover-neutral)] text-[var(--sc-muted)]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1229,7 +1229,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div className="space-y-4 text-[14px]">
               <div>
-                <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                   Widget Title
                 </label>
                 <input
@@ -1237,13 +1237,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onChange={(e) =>
                     setConfiguringWidget({ ...configuringWidget, title: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                  className="w-full px-3.5 py-2.5 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                  <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                     Widget Type
                   </label>
                   <AppleSelect
@@ -1271,7 +1271,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                  <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                     Width Size
                   </label>
                   <AppleSelect
@@ -1293,7 +1293,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                   Space Scope
                 </label>
                 <AppleSelect
@@ -1324,7 +1324,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onRestoreDefaultWidgets();
                   setConfiguringWidget(null);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:text-[#1C1917] hover:bg-black/[0.04]"
+                className="inline-flex items-center gap-1.5 px-3 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Restore Defaults</span>
@@ -1334,14 +1334,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfiguringWidget(null)}
-                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={saveConfiguredWidget}
-                  className="px-5 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060] transition-colors"
+                  className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] text-white text-[14px] font-semibold hover:bg-[var(--sc-accent-cta-hover)] transition-colors"
                 >
                   Save Widget
                 </button>
@@ -1359,15 +1359,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             if (e.target === e.currentTarget) setNewScriptModal(null);
           }}
         >
-          <div className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-5">
+          <div className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-[20px] font-bold text-[#1C1917]">
+              <h3 className="text-[20px] font-bold text-[var(--sc-text)]">
                 {newScriptModal.templateId ? 'New Script from Template' : 'Create New Script'}
               </h3>
               <button
                 type="button"
                 onClick={() => setNewScriptModal(null)}
-                className="p-1.5 sq-xs text-[#78716C] hover:bg-black/[0.06]"
+                className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1375,7 +1375,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             <div className="space-y-4">
               <div>
-                <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                   Target Space
                 </label>
                 <AppleSelect
@@ -1393,7 +1393,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+                <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                   Starting Structure
                 </label>
                 <AppleSelect
@@ -1418,9 +1418,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => docxImportInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 sq-sm bg-[#FFF9F2] hover:bg-black/[0.04] border border-black/[0.09] text-[#1C1917] text-[14px] font-medium transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 sq-sm bg-[var(--sc-bg)] hover:bg-[var(--sc-hover-neutral)] border border-[var(--sc-border-neutral)] text-[var(--sc-text)] text-[14px] font-medium transition-colors"
               >
-                <FileUp className="w-4 h-4 text-[#78716C]" />
+                <FileUp className="w-4 h-4 text-[var(--sc-muted)]" />
                 <span>Import .docx</span>
               </button>
 
@@ -1428,7 +1428,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setNewScriptModal(null)}
-                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
                 >
                   Cancel
                 </button>
@@ -1439,7 +1439,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     setNewScriptModal(null);
                     onCreateScript(spaceId, undefined, templateId || undefined);
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create Script</span>
@@ -1484,21 +1484,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onRenameTemplate(renamingTemplate.id, cleanName, cleanKw);
               setRenamingTemplate(null);
             }}
-            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4"
+            className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-[20px] font-bold text-[#1C1917]">Rename Template</h3>
+              <h3 className="text-[20px] font-bold text-[var(--sc-text)]">Rename Template</h3>
               <button
                 type="button"
                 onClick={() => setRenamingTemplate(null)}
-                className="p-1.5 sq-xs text-[#78716C] hover:bg-black/[0.06]"
+                className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div>
-              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+              <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                 Template Name
               </label>
               <input
@@ -1507,16 +1507,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onChange={(e) =>
                   setRenamingTemplate({ ...renamingTemplate, name: e.target.value })
                 }
-                className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                className="w-full px-3.5 py-2.5 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
               />
             </div>
 
             <div>
-              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+              <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                 Shortcut Keyword
               </label>
-              <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
-                <span className="text-[15px] font-bold text-[#57534E] mr-1">#</span>
+              <div className="flex items-center sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] px-3.5 py-2.5 focus-within:bg-[var(--sc-surface)] focus-within:ring-2 focus-within:ring-[var(--sc-accent-soft)]/30">
+                <span className="text-[15px] font-bold text-[var(--sc-text-secondary)] mr-1">#</span>
                 <input
                   value={renamingTemplate.keyword}
                   onChange={(e) =>
@@ -1534,13 +1534,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRenamingTemplate(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#78716C] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 Save Name
               </button>
@@ -1560,21 +1560,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-[480px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-5"
+            className="w-full max-w-[480px] sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-[19px] font-bold text-[#1C1917]">Delete Saved Template?</h3>
-                <p className="text-[14px] text-[#78716C] mt-1">
+                <h3 className="text-[19px] font-bold text-[var(--sc-text)]">Delete Saved Template?</h3>
+                <p className="text-[14px] text-[var(--sc-muted)] mt-1">
                   Scripts already created from{' '}
-                  <strong className="text-[#1C1917]">{deletingTemplate.name}</strong> will stay
+                  <strong className="text-[var(--sc-text)]">{deletingTemplate.name}</strong> will stay
                   untouched.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDeletingTemplate(null)}
-                className="p-1.5 sq-xs text-[#78716C] hover:bg-[#F3E6D5]/70"
+                className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1585,7 +1585,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 type="button"
                 autoFocus
                 onClick={() => setDeletingTemplate(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#5A4D41] hover:bg-[#F3E6D5]/70 transition-colors"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-text-secondary)] hover:bg-[var(--sc-inset)]/70 transition-colors"
               >
                 Cancel
               </button>
@@ -1596,7 +1596,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   setDeletingTemplate(null);
                   onDeleteTemplate(id);
                 }}
-                className="inline-flex items-center gap-2 px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Delete Template</span>

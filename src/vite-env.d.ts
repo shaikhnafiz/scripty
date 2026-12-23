@@ -63,6 +63,37 @@ export interface MainFolderInspection {
   targetSchemaVersion?: number;
 }
 
+export interface ScriptChunkLoadHead {
+  isSegmented: boolean;
+  metadata: unknown;
+  blocks: unknown[];
+  chunkIds: string[];
+  loadedChunkIds: string[];
+  chunkSize: number;
+  blockCount: number;
+  toc: Array<{
+    id: string;
+    type: string;
+    text: string;
+    chunkId: string;
+    blockIndex: number;
+  }>;
+}
+
+export interface ScriptDeltaPayload {
+  scriptId: string;
+  metadata: unknown;
+  chunkIds: string[];
+  dirtyChunks: Array<{ chunkId: string; blocks: unknown[] }>;
+  blockCount: number;
+  toc: Array<{
+    id: string;
+    type: string;
+    text: string;
+    chunkId: string;
+    blockIndex: number;
+  }>;
+}
 export interface WorkspaceSnapshotEntry {
   name: string;
   path: string;
@@ -85,7 +116,11 @@ declare global {
       downloadUpdate?: () => Promise<AppUpdateStatus>;
       installUpdate?: () => Promise<boolean>;
       openExternal?: (url: string) => Promise<boolean>;
-      setTitleBarTheme?: (isDark: boolean) => Promise<boolean>;
+      setTitleBarTheme?: (
+        mode: boolean | 'light' | 'dark-app' | 'dark-night',
+        persistAppDark?: boolean
+      ) => Promise<boolean>;
+      exportPdfFromHtml?: (htmlContent: string) => Promise<Uint8Array>;
       onUpdateStatus?: (callback: (status: AppUpdateStatus) => void) => () => void;
       onRequestFinalFlush?: (callback: () => void) => () => void;
       notifyFinalFlushDone?: () => void;
@@ -95,11 +130,21 @@ declare global {
         loadIndex: () => Promise<DesktopReadResult<unknown>>;
         saveIndex: (index: unknown) => Promise<boolean>;
         loadScript: (scriptId: string) => Promise<DesktopReadResult<unknown>>;
+        loadScriptHead: (
+          scriptId: string,
+          initialChunkCount?: number
+        ) => Promise<DesktopReadResult<ScriptChunkLoadHead>>;
+        loadScriptChunks: (
+          scriptId: string,
+          chunkIds: string[]
+        ) => Promise<Record<string, unknown[]>>;
         saveScript: (
           doc: unknown,
           docxBytes?: Uint8Array | null,
           docxFileName?: string
         ) => Promise<boolean>;
+        saveScriptDelta: (delta: ScriptDeltaPayload) => Promise<{ fallbackRequired: boolean }>;
+        appendOpLog: (scriptId: string, entry: unknown) => Promise<boolean>;
         deleteScript: (scriptId: string, docxFileName?: string) => Promise<boolean>;
         loadTemplates: () => Promise<DesktopReadResult<unknown>>;
         saveTemplates: (templates: unknown) => Promise<boolean>;
@@ -111,6 +156,7 @@ declare global {
         loadMedia: (mediaId: string) => Promise<Uint8Array | null>;
         deleteMedia: (mediaId: string) => Promise<boolean>;
         saveThumb: (mediaId: string, bytes: Uint8Array) => Promise<boolean>;
+        saveDisplay: (mediaId: string, bytes: Uint8Array) => Promise<boolean>;
         saveFont: (fontId: string, bytes: Uint8Array, fileName: string) => Promise<boolean>;
         loadFont: (fontId: string, fileName?: string) => Promise<Uint8Array | null>;
         deleteFont: (fontId: string, fileName?: string) => Promise<boolean>;

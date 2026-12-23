@@ -99,17 +99,22 @@ import {
 } from '../utils/bodyTypography';
 import {
   collectScriptMediaRefs,
+  computeIncrementalScriptMetrics,
   computeScriptMetrics,
+  countBlocksWords,
   createId,
   ensureTrailingParagraph,
   extractFirstInlineImageId,
   extractInfoTable,
   formatDuration,
+  metricsFromWordCount,
   normalizeTemplateKeyword,
 } from '../utils/metrics';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+import { isLightHexColor, useIsDarkTheme } from '../utils/theme';
 import {
   getBlockHtml,
+  plainTextToHtml,
   replaceAllInInlineHtml,
   sanitizeInlineHtml,
   stripTrailingTriggerFromBlock,
@@ -285,7 +290,7 @@ function TactileSwitch({ checked }: { checked: boolean }) {
       className={`w-[46px] h-[26px] sq-toggle-track p-[2.5px] transition-colors duration-200 motion-reduce:transition-none flex items-center border shrink-0 ${
         checked
           ? 'bg-gradient-to-b from-[#7B1A32] to-[#8F243E] border-[#6A1026]/45 shadow-[inset_0_1.5px_3px_rgba(32,0,8,0.28)]'
-          : 'bg-gradient-to-b from-[#E5DDD1] to-[#EFE8DE] border-[#D8CEBF] shadow-[inset_0_1.5px_3px_rgba(36,27,22,0.12)]'
+          : 'bg-[var(--sc-inset-deep)] border-[var(--sc-border-neutral)] shadow-[inset_0_1.5px_3px_rgba(0,0,0,0.14)]'
       }`}
     >
       <span
@@ -298,20 +303,119 @@ function TactileSwitch({ checked }: { checked: boolean }) {
 }
 
 const MAX_HISTORY = 100;
+const BLOCK_ROW_GAP = 16;
+const VIRTUAL_OVERSCAN_PX = 950;
 
-interface DocHistorySnapshot {
-  title: string;
-  blocks: ScriptBlock[];
+interface DocHistoryPatch {
+  titleBefore: string;
+  titleAfter: string;
+  startIndex: number;
+  removed: ScriptBlock[];
+  inserted: ScriptBlock[];
+  focusBeforeId?: string | null;
+  focusAfterId?: string | null;
 }
 
-function cloneStructuralSnapshot(snapshot: DocHistorySnapshot): DocHistorySnapshot {
-  // Structural sharing: immutable block objects are shared by reference; only tableData arrays clone if present.
+function cloneBlockForHistory(b: ScriptBlock): ScriptBlock {
+  return b.tableData ? { ...b, tableData: b.tableData.map((r) => [...r]) } : b;
+}
+
+function computeBlockSliceDiff(
+  prevBlocks: ScriptBlock[],
+  nextBlocks: ScriptBlock[]
+): { startIndex: number; removed: ScriptBlock[]; inserted: ScriptBlock[] } {
+  let prefix = 0;
+  const minLen = Math.min(prevBlocks.length, nextBlocks.length);
+  while (prefix < minLen && prevBlocks[prefix] === nextBlocks[prefix]) {
+    prefix += 1;
+  }
+
+  let prevEnd = prevBlocks.length;
+  let nextEnd = nextBlocks.length;
+  while (
+    prevEnd > prefix &&
+    nextEnd > prefix &&
+    prevBlocks[prevEnd - 1] === nextBlocks[nextEnd - 1]
+  ) {
+    prevEnd -= 1;
+    nextEnd -= 1;
+  }
+
   return {
-    title: snapshot.title,
-    blocks: snapshot.blocks.map((b) =>
-      b.tableData ? { ...b, tableData: b.tableData.map((r) => [...r]) } : b
-    ),
+    startIndex: prefix,
+    removed: prevBlocks.slice(prefix, prevEnd),
+    inserted: nextBlocks.slice(prefix, nextEnd),
   };
+}
+
+function applyHistoryPatch(
+  currentBlocks: ScriptBlock[],
+  patch: DocHistoryPatch,
+  direction: 'undo' | 'redo'
+): ScriptBlock[] {
+  const removeCount = direction === 'undo' ? patch.inserted.length : patch.removed.length;
+  const insertItems = (direction === 'undo' ? patch.removed : patch.inserted).map(
+    cloneBlockForHistory
+  );
+  const next = [...currentBlocks];
+  next.splice(patch.startIndex, removeCount, ...insertItems);
+  return next;
+}
+
+function estimateBlockHeight(block: ScriptBlock): number {
+  switch (block.type) {
+    case 'divider':
+      return 34;
+    case 'image':
+      return 320;
+    case 'audio':
+      return 136;
+    case 'video':
+      return 260;
+    case 'table':
+      return 84 + Math.max(1, block.tableData?.length ?? 2) * 44;
+    case 'heading1':
+      return 54;
+    case 'heading2':
+      return 46;
+    case 'heading3':
+    case 'heading4':
+    case 'heading5':
+    case 'heading6':
+      return 40;
+    case 'toggle': {
+      const lines =
+        Math.max(1, Math.ceil((block.content || '').length / 68)) +
+        ((block.content || '').match(/\n/g)?.length ?? 0);
+      return block.collapsed ? 56 : 56 + lines * 26;
+    }
+    default: {
+      const text = block.content || '';
+      const lines =
+        Math.max(1, Math.ceil(text.length / 72)) + (text.match(/\n/g)?.length ?? 0);
+      const extraPad = block.highlightColor ? 28 : 12;
+      return Math.max(36, lines * 28 + extraPad);
+    }
+  }
+}
+
+function findBlockIndexAtOffset(
+  layouts: { top: number; height: number }[],
+  offsetY: number
+): number {
+  if (layouts.length === 0) return 0;
+  let lo = 0;
+  let hi = layouts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const slot = layouts[mid];
+    if (slot.top + slot.height < offsetY) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
 }
 
 export const ScriptEditor: React.FC<ScriptEditorProps> = ({
@@ -352,6 +456,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, [doc]);
   const isDayWriter = writerMode === 'day';
   const isWriterAny = writerMode !== 'off';
+  const isAppDark = useIsDarkTheme();
+  const isPaperDark = !isWriterAny && isAppDark;
+  const isPanelDark = isNightWriter || isAppDark;
   const typewriterSliderEnabled =
     writerModePrefs.typewriterSliderEnabled ??
     (isDayWriter ? writerModePrefs.dayCarriageSlider : writerModePrefs.carriageRail) ??
@@ -402,28 +509,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [bubbleLinkTrigger, setBubbleLinkTrigger] = useState(0);
   const [copiedCodeBlockId, setCopiedCodeBlockId] = useState<string | null>(null);
 
-  // Undo / Redo 3-Part Authoritative Document History Stack (past, present, future)
+  // Undo / Redo 3-Part Authoritative Operation-Delta History Stack (past, present, future)
   const isApplyingHistoryRef = useRef(false);
   const historyRef = useRef<{
     docId: string;
-    past: DocHistorySnapshot[];
-    present: DocHistorySnapshot;
-    future: DocHistorySnapshot[];
+    past: DocHistoryPatch[];
+    future: DocHistoryPatch[];
     lastTypingAt: number;
     lastBurstStartAt: number;
-    lastStructureSig: string;
     lastEditKey: string;
   }>({
     docId: doc.metadata.id,
     past: [],
-    present: cloneStructuralSnapshot({
-      title: doc.metadata.title,
-      blocks: ensureTrailingParagraph(doc.blocks),
-    }),
     future: [],
     lastTypingAt: 0,
     lastBurstStartAt: 0,
-    lastStructureSig: doc.blocks.map((b) => `${b.id}:${b.type}`).join('|'),
     lastEditKey: '',
   });
   const [historyState, setHistoryState] = useState({
@@ -442,21 +542,84 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const menuRef = useRef<HTMLDivElement>(null);
   const rightPanelsRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const floatingPortalRef = useRef<HTMLDivElement>(null);
+  const slashMenuRef = useRef<HTMLDivElement>(null);
   const bubblePortalRef = useRef<HTMLDivElement>(null);
   const colorBarRef = useRef<HTMLDivElement>(null);
   const activeBlockRowRef = useRef<HTMLDivElement>(null);
   const blockRowMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const blockInputRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const richFieldRefs = useRef<Map<string, RichEditableHandle>>(new Map());
+  const blockHeightsRef = useRef<Map<string, number>>(new Map());
+  const blockRowObserverRef = useRef<ResizeObserver | null>(null);
+  const layoutRafRef = useRef<number | null>(null);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const [windowRange, setWindowRange] = useState<{ start: number; end: number }>({
+    start: 0,
+    end: 60,
+  });
+  const blockLayoutsRef = useRef<{ top: number; height: number }[]>([]);
+  const blockIndexMapRef = useRef<Map<string, number>>(new Map());
+
+  const scheduleLayoutRefresh = useCallback(() => {
+    if (layoutRafRef.current !== null) return;
+    layoutRafRef.current = requestAnimationFrame(() => {
+      layoutRafRef.current = null;
+      setLayoutVersion((v) => v + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      let changed = false;
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement;
+        const bid = el.getAttribute('data-block-id');
+        if (!bid) continue;
+        const h = Math.round(el.offsetHeight);
+        if (h > 0 && Math.abs((blockHeightsRef.current.get(bid) ?? 0) - h) >= 2) {
+          blockHeightsRef.current.set(bid, h);
+          changed = true;
+        }
+      }
+      if (changed) scheduleLayoutRefresh();
+    });
+    blockRowObserverRef.current = ro;
+    for (const el of blockRowMapRef.current.values()) {
+      ro.observe(el);
+    }
+    return () => {
+      ro.disconnect();
+      blockRowObserverRef.current = null;
+      if (layoutRafRef.current !== null) {
+        cancelAnimationFrame(layoutRafRef.current);
+        layoutRafRef.current = null;
+      }
+    };
+  }, [scheduleLayoutRefresh]);
 
   const registerBlockRow = useCallback(
     (blockId: string) => (el: HTMLDivElement | null) => {
-      if (el) blockRowMapRef.current.set(blockId, el);
-      else blockRowMapRef.current.delete(blockId);
+      const prev = blockRowMapRef.current.get(blockId);
+      if (prev && prev !== el) {
+        blockRowObserverRef.current?.unobserve(prev);
+      }
+      if (el) {
+        blockRowMapRef.current.set(blockId, el);
+        blockRowObserverRef.current?.observe(el);
+        const h = Math.round(el.offsetHeight);
+        if (h > 0 && Math.abs((blockHeightsRef.current.get(blockId) ?? 0) - h) >= 2) {
+          blockHeightsRef.current.set(blockId, h);
+          scheduleLayoutRefresh();
+        }
+      } else {
+        blockRowMapRef.current.delete(blockId);
+      }
     },
-    []
+    [scheduleLayoutRefresh]
   );
 
   const registerBlockInput = useCallback(
@@ -478,33 +641,76 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     []
   );
 
-  const focusBlockAtEnd = useCallback((blockId: string, caretOffset?: number) => {
-    setFocusedBlockId(blockId);
-    requestAnimationFrame(() => {
-      const rich = richFieldRefs.current.get(blockId);
-      if (rich) {
-        rich.focusAt(caretOffset);
+  const scrollBlockIntoViewIfNeeded = useCallback((blockId: string, center = false) => {
+    const scroller = scrollContainerRef.current;
+    const idx = blockIndexMapRef.current.get(blockId);
+    if (!scroller || idx === undefined) return;
+    const slot = blockLayoutsRef.current[idx];
+    if (!slot) return;
+    const viewTop = scroller.scrollTop;
+    const viewBottom = viewTop + scroller.clientHeight;
+    const headerOffset = blockListRef.current?.offsetTop ?? 180;
+    const targetTop = slot.top + headerOffset;
+    if (center) {
+      scroller.scrollTo({
+        top: Math.max(0, targetTop - scroller.clientHeight * 0.42),
+        behavior: 'smooth',
+      });
+    } else if (targetTop < viewTop + 40 || targetTop + slot.height > viewBottom - 40) {
+      scroller.scrollTop = Math.max(0, targetTop - scroller.clientHeight * 0.35);
+    }
+  }, []);
+
+  const focusBlockAtEnd = useCallback(
+    (blockId: string, caretOffset?: number) => {
+      setFocusedBlockId(blockId);
+      scrollBlockIntoViewIfNeeded(blockId, false);
+      requestAnimationFrame(() => {
+        const rich = richFieldRefs.current.get(blockId);
+        if (rich) {
+          rich.focusAt(caretOffset);
+          document.dispatchEvent(new Event('selectionchange'));
+          return;
+        }
+        const el = blockInputRefs.current.get(blockId);
+        if (!el) return;
+        el.focus();
+        const pos =
+          caretOffset !== undefined
+            ? Math.max(0, Math.min(caretOffset, el.value.length))
+            : el.value.length;
+        if (typeof el.setSelectionRange === 'function') {
+          el.setSelectionRange(pos, pos);
+        }
         document.dispatchEvent(new Event('selectionchange'));
-        return;
+      });
+    },
+    [scrollBlockIntoViewIfNeeded]
+  );
+
+  // Single delegated document selectionchange listener replacing O(N) per-block listeners
+  useEffect(() => {
+    const handleDelegatedSelectionChange = () => {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+      const node = sel.getRangeAt(0).commonAncestorContainer;
+      const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+      const richHost = el?.closest<HTMLElement>('[data-rich-block-id]');
+      if (!richHost || !paperRef.current?.contains(richHost)) return;
+      const bid = richHost.getAttribute('data-rich-block-id');
+      if (bid) {
+        richFieldRefs.current.get(bid)?.inspectSelection();
       }
-      const el = blockInputRefs.current.get(blockId);
-      if (!el) return;
-      el.focus();
-      const pos =
-        caretOffset !== undefined
-          ? Math.max(0, Math.min(caretOffset, el.value.length))
-          : el.value.length;
-      if (typeof el.setSelectionRange === 'function') {
-        el.setSelectionRange(pos, pos);
-      }
-      document.dispatchEvent(new Event('selectionchange'));
-    });
+    };
+    document.addEventListener('selectionchange', handleDelegatedSelectionChange);
+    return () => document.removeEventListener('selectionchange', handleDelegatedSelectionChange);
   }, []);
 
   const [slashState, setSlashState] = useState<{
     blockId: string;
     query: string;
     selectedIndex: number;
+    anchor: AnchorRect;
   } | null>(null);
 
   const [hashState, setHashState] = useState<{
@@ -651,69 +857,113 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       const normalizedBlocks = ensureTrailingParagraph(nextBlocks);
       const nextTitle = metaPatch?.title !== undefined ? metaPatch.title : curDoc.metadata.title;
 
+      const diff = computeBlockSliceDiff(curDoc.blocks, normalizedBlocks);
+      const blocksChanged =
+        diff.removed.length !== diff.inserted.length ||
+        !areBlocksEqual(diff.removed, diff.inserted);
+      const titleChanged = curDoc.metadata.title !== nextTitle;
+
       if (!options?.skipHistory && !isApplyingHistoryRef.current) {
         const h = historyRef.current;
         if (h.docId !== curDoc.metadata.id) {
           h.docId = curDoc.metadata.id;
           h.past = [];
-          h.present = cloneStructuralSnapshot({
-            title: curDoc.metadata.title,
-            blocks: curDoc.blocks,
-          });
           h.future = [];
           h.lastTypingAt = 0;
           h.lastBurstStartAt = 0;
-          h.lastStructureSig = '';
           h.lastEditKey = '';
         }
 
-        const nextSnapshot = cloneStructuralSnapshot({ title: nextTitle, blocks: normalizedBlocks });
-        const blocksChanged = !areBlocksEqual(h.present.blocks, nextSnapshot.blocks);
-        const titleChanged = h.present.title !== nextSnapshot.title;
-
         if (blocksChanged || titleChanged) {
           const now = Date.now();
-          const sig = nextSnapshot.blocks.map((b) => `${b.id}:${b.type}`).join('|');
-          const prevSig = h.present.blocks.map((b) => `${b.id}:${b.type}`).join('|');
+          const blockIdSig = diff.inserted[0]?.id || diff.removed[0]?.id || 'slice';
           const editKey =
-            options?.editKey || (titleChanged && !blocksChanged ? 'title' : sig);
-          const shouldCoalesce =
+            options?.editKey ||
+            (titleChanged && !blocksChanged
+              ? 'title'
+              : `${diff.startIndex}:${diff.removed.length}:${diff.inserted.length}:${blockIdSig}`);
+          const prevLast = h.past[h.past.length - 1];
+          const canCoalesceSingleBlock =
             !options?.immediateHistory &&
-            sig === prevSig &&
-            sig === h.lastStructureSig &&
+            prevLast &&
             editKey === h.lastEditKey &&
-            h.past.length > 0 &&
+            diff.removed.length === 1 &&
+            diff.inserted.length === 1 &&
+            prevLast.removed.length === 1 &&
+            prevLast.inserted.length === 1 &&
+            prevLast.startIndex === diff.startIndex &&
             now - h.lastTypingAt < 500 &&
             now - h.lastBurstStartAt < 1800;
 
-          if (!shouldCoalesce) {
-            h.past.push(cloneStructuralSnapshot(h.present));
+          if (canCoalesceSingleBlock) {
+            prevLast.inserted = diff.inserted.map(cloneBlockForHistory);
+            prevLast.titleAfter = nextTitle;
+            prevLast.focusAfterId = diff.inserted[0]?.id ?? prevLast.focusAfterId;
+          } else {
+            const patch: DocHistoryPatch = {
+              titleBefore: curDoc.metadata.title,
+              titleAfter: nextTitle,
+              startIndex: diff.startIndex,
+              removed: diff.removed.map(cloneBlockForHistory),
+              inserted: diff.inserted.map(cloneBlockForHistory),
+              focusBeforeId: diff.removed[0]?.id ?? diff.inserted[0]?.id ?? null,
+              focusAfterId: diff.inserted[0]?.id ?? diff.removed[0]?.id ?? null,
+            };
+            h.past.push(patch);
             if (h.past.length > MAX_HISTORY) h.past.shift();
             h.lastBurstStartAt = now;
           }
-          h.present = nextSnapshot;
           h.lastTypingAt = now;
-          h.lastStructureSig = sig;
           h.lastEditKey = editKey;
           h.future = [];
           syncHistoryState();
         }
       }
 
-      const metrics = computeScriptMetrics(normalizedBlocks);
-      const firstInlineImageId = extractFirstInlineImageId(normalizedBlocks);
+      const metrics =
+        typeof curDoc.metadata.wordCount === 'number' && curDoc.blocks.length > 0
+          ? computeIncrementalScriptMetrics(
+              curDoc.metadata.wordCount,
+              diff.removed,
+              diff.inserted
+            )
+          : metricsFromWordCount(countBlocksWords(normalizedBlocks));
+
+      const hasImageOrAudioInDelta =
+        diff.removed.some((b) => Boolean(b.imageId || b.audioId || b.type === 'image')) ||
+        diff.inserted.some((b) => Boolean(b.imageId || b.audioId || b.type === 'image'));
+
+      const firstInlineImageId =
+        !hasImageOrAudioInDelta && curDoc.metadata.firstInlineImageId !== undefined
+          ? curDoc.metadata.firstInlineImageId
+          : hasImageOrAudioInDelta
+            ? extractFirstInlineImageId(normalizedBlocks)
+            : curDoc.metadata.firstInlineImageId;
+
+      const hasInfoTableInDelta =
+        diff.removed.some((b) => b.type === 'infotable') ||
+        diff.inserted.some((b) => b.type === 'infotable');
+
       const mergedMeta: ScriptDocument['metadata'] = {
         ...curDoc.metadata,
         ...metaPatch,
         ...metrics,
         infoTable:
           metaPatch?.infoTable ??
-          extractInfoTable(normalizedBlocks) ??
+          (hasInfoTableInDelta ? extractInfoTable(normalizedBlocks) : undefined) ??
           curDoc.metadata.infoTable,
         firstInlineImageId,
         updatedAt: new Date().toISOString(),
       };
-      mergedMeta.mediaRefs = collectScriptMediaRefs(mergedMeta, normalizedBlocks);
+      if (
+        hasImageOrAudioInDelta ||
+        metaPatch?.thumbnailMediaId !== undefined ||
+        metaPatch?.posterMediaId !== undefined ||
+        !Array.isArray(curDoc.metadata.mediaRefs)
+      ) {
+        mergedMeta.mediaRefs = collectScriptMediaRefs(mergedMeta, normalizedBlocks);
+      }
+
       const nextDoc: ScriptDocument = {
         metadata: mergedMeta,
         blocks: normalizedBlocks,
@@ -724,92 +974,87 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     [onChange, readOnlyReason, syncHistoryState]
   );
 
-  const findChangedBlockId = (prevBlocks: ScriptBlock[], nextBlocks: ScriptBlock[]) => {
-    for (let i = 0; i < nextBlocks.length; i++) {
-      const nb = nextBlocks[i];
-      const pb = prevBlocks.find((x) => x.id === nb.id);
-      if (
-        !pb ||
-        pb.content !== nb.content ||
-        (pb.htmlContent || '') !== (nb.htmlContent || '') ||
-        pb.type !== nb.type ||
-        pb.textAlign !== nb.textAlign ||
-        pb.textColor !== nb.textColor ||
-        pb.highlightColor !== nb.highlightColor
-      ) {
-        return nb.id;
-      }
-    }
-    return null;
-  };
-
   const handleUndo = useCallback(() => {
+    const curDoc = docRef.current;
     const h = historyRef.current;
-    if (isApplyingHistoryRef.current || h.docId !== doc.metadata.id || h.past.length === 0) return;
+    if (isApplyingHistoryRef.current || h.docId !== curDoc.metadata.id || h.past.length === 0) {
+      return;
+    }
     isApplyingHistoryRef.current = true;
-    const prevSnapshot = cloneStructuralSnapshot(h.past.pop()!);
-    h.future.push(cloneStructuralSnapshot(h.present));
+    const patch = h.past.pop()!;
+    h.future.push(patch);
     if (h.future.length > MAX_HISTORY) h.future.shift();
-    h.present = cloneStructuralSnapshot(prevSnapshot);
     h.lastTypingAt = 0;
     h.lastBurstStartAt = 0;
     h.lastEditKey = '';
     syncHistoryState();
+
+    const nextBlocks = applyHistoryPatch(curDoc.blocks, patch, 'undo');
     updateDoc(
-      prevSnapshot.blocks,
-      prevSnapshot.title !== doc.metadata.title ? { title: prevSnapshot.title } : undefined,
+      nextBlocks,
+      patch.titleBefore !== curDoc.metadata.title ? { title: patch.titleBefore } : undefined,
       { skipHistory: true }
     );
     setSelectionInfo(null);
-    const changedId = findChangedBlockId(doc.blocks, prevSnapshot.blocks);
-    const titleOnly = !changedId && prevSnapshot.title !== doc.metadata.title;
+    const titleOnly =
+      patch.removed.length === 0 &&
+      patch.inserted.length === 0 &&
+      patch.titleBefore !== curDoc.metadata.title;
     if (titleOnly) {
       requestAnimationFrame(() => document.dispatchEvent(new Event('selectionchange')));
     } else {
-      const focusTarget =
-        (changedId ? prevSnapshot.blocks.find((b) => b.id === changedId) : null) ||
-        prevSnapshot.blocks.find((b) => b.id === focusedBlockId) ||
-        prevSnapshot.blocks[0];
-      if (focusTarget) focusBlockAtEnd(focusTarget.id);
+      const targetId =
+        patch.removed[0]?.id ||
+        patch.focusBeforeId ||
+        nextBlocks[Math.min(patch.startIndex, Math.max(0, nextBlocks.length - 1))]?.id ||
+        nextBlocks[0]?.id;
+      if (targetId) focusBlockAtEnd(targetId);
     }
     requestAnimationFrame(() => {
       isApplyingHistoryRef.current = false;
     });
-  }, [doc.blocks, doc.metadata.id, doc.metadata.title, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
+  }, [focusBlockAtEnd, syncHistoryState, updateDoc]);
 
   const handleRedo = useCallback(() => {
+    const curDoc = docRef.current;
     const h = historyRef.current;
-    if (isApplyingHistoryRef.current || h.docId !== doc.metadata.id || h.future.length === 0) return;
+    if (isApplyingHistoryRef.current || h.docId !== curDoc.metadata.id || h.future.length === 0) {
+      return;
+    }
     isApplyingHistoryRef.current = true;
-    const nextSnapshot = cloneStructuralSnapshot(h.future.pop()!);
-    h.past.push(cloneStructuralSnapshot(h.present));
+    const patch = h.future.pop()!;
+    h.past.push(patch);
     if (h.past.length > MAX_HISTORY) h.past.shift();
-    h.present = cloneStructuralSnapshot(nextSnapshot);
     h.lastTypingAt = 0;
     h.lastBurstStartAt = 0;
     h.lastEditKey = '';
     syncHistoryState();
+
+    const nextBlocks = applyHistoryPatch(curDoc.blocks, patch, 'redo');
     updateDoc(
-      nextSnapshot.blocks,
-      nextSnapshot.title !== doc.metadata.title ? { title: nextSnapshot.title } : undefined,
+      nextBlocks,
+      patch.titleAfter !== curDoc.metadata.title ? { title: patch.titleAfter } : undefined,
       { skipHistory: true }
     );
     setSelectionInfo(null);
-    const changedId = findChangedBlockId(doc.blocks, nextSnapshot.blocks);
-    const titleOnly = !changedId && nextSnapshot.title !== doc.metadata.title;
+    const titleOnly =
+      patch.removed.length === 0 &&
+      patch.inserted.length === 0 &&
+      patch.titleAfter !== curDoc.metadata.title;
     if (titleOnly) {
       requestAnimationFrame(() => document.dispatchEvent(new Event('selectionchange')));
     } else {
-      const focusTarget =
-        (changedId ? nextSnapshot.blocks.find((b) => b.id === changedId) : null) ||
-        nextSnapshot.blocks.find((b) => b.id === focusedBlockId) ||
-        nextSnapshot.blocks[0];
-      if (focusTarget) focusBlockAtEnd(focusTarget.id);
+      const targetId =
+        patch.inserted[0]?.id ||
+        patch.focusAfterId ||
+        nextBlocks[Math.min(patch.startIndex, Math.max(0, nextBlocks.length - 1))]?.id ||
+        nextBlocks[0]?.id;
+      if (targetId) focusBlockAtEnd(targetId);
     }
     requestAnimationFrame(() => {
       isApplyingHistoryRef.current = false;
     });
-  }, [doc.blocks, doc.metadata.id, doc.metadata.title, focusedBlockId, focusBlockAtEnd, syncHistoryState, updateDoc]);
+  }, [focusBlockAtEnd, syncHistoryState, updateDoc]);
 
   const updateMetadata = useCallback(
     (
@@ -897,7 +1142,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const stripTrigger = useCallback(
     (blockId: string, prefixChar: '/' | '#'): ScriptBlock[] => {
-      return doc.blocks.map((b) => {
+      return docRef.current.blocks.map((b) => {
         if (b.id !== blockId) return b;
         const stripped = stripTrailingTriggerFromBlock(b.content, b.htmlContent, prefixChar);
         return {
@@ -907,12 +1152,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         };
       });
     },
-    [doc.blocks]
+    []
   );
 
   const convertBlockType = useCallback(
     (blockId: string, newType: BlockType, extra?: Partial<ScriptBlock>) => {
-      const next = doc.blocks.map((b) => {
+      const next = docRef.current.blocks.map((b) => {
         if (b.id !== blockId) return b;
         const stripped = stripTrailingTriggerFromBlock(b.content, b.htmlContent, '/');
         return {
@@ -927,7 +1172,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       setSlashState(null);
       focusBlockAtEnd(blockId);
     },
-    [doc.blocks, focusBlockAtEnd, updateDoc]
+    [focusBlockAtEnd, updateDoc]
   );
 
   const slashItems: SlashItem[] = useMemo(() => {
@@ -950,7 +1195,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         action: (blockId) => {
           const cleaned = stripTrigger(blockId, '/');
           setSlashState(null);
-          if (!doc.metadata.infoTable) {
+          if (!docRef.current.metadata.infoTable) {
             updateDoc(cleaned, { infoTable: createDefaultInfoTable() }, { immediateHistory: true });
           } else {
             updateDoc(cleaned, undefined, { immediateHistory: true });
@@ -1091,7 +1336,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           convertBlockType(blockId, 'video', { videoUrl: '', videoCaption: '' }),
       },
     ];
-  }, [doc.metadata.infoTable, stripTrigger, updateDoc, convertBlockType]);
+  }, [stripTrigger, updateDoc, convertBlockType]);
 
   const filteredSlashItems = useMemo(() => {
     if (!slashState) return [];
@@ -1170,9 +1415,48 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       return;
     }
 
+    const getCaretAnchorRect = (targetId: string): AnchorRect => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        const range = sel.getRangeAt(0).cloneRange();
+        range.collapse(true);
+        let rect = range.getBoundingClientRect();
+        if (rect.height === 0 || (rect.left === 0 && rect.top === 0)) {
+          const rects = range.getClientRects();
+          if (rects.length > 0 && rects[0].height > 0) rect = rects[0];
+        }
+        if (rect.height > 0 && (rect.left !== 0 || rect.top !== 0)) {
+          return {
+            top: rect.top,
+            left: rect.left,
+            bottom: rect.bottom,
+            right: Math.max(rect.right, rect.left + 8),
+          };
+        }
+      }
+      const host =
+        richFieldRefs.current.get(targetId)?.getElement() ||
+        blockRowMapRef.current.get(targetId);
+      if (host) {
+        const r = host.getBoundingClientRect();
+        return {
+          top: r.top,
+          left: r.left + 8,
+          bottom: Math.min(r.bottom, r.top + 32),
+          right: r.left + 28,
+        };
+      }
+      return { top: 200, left: 200, bottom: 228, right: 220 };
+    };
+
     const slashMatch = value.match(/(?:^|\s)\/([^\s/]*)$/);
     if (slashMatch) {
-      setSlashState({ blockId, query: slashMatch[1], selectedIndex: 0 });
+      setSlashState({
+        blockId,
+        query: slashMatch[1],
+        selectedIndex: 0,
+        anchor: getCaretAnchorRect(blockId),
+      });
       setHashState(null);
       return;
     }
@@ -1468,12 +1752,32 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       let nextLabel = b.label;
 
       if (b.type === 'toggle' && nextType !== 'toggle') {
+        const hasLabel = Boolean(b.label && b.label.trim());
+        const hasBody = Boolean(b.content && b.content.trim());
         nextContent = [b.label, b.content].filter((x) => x && x.trim()).join('\n');
-        nextHtml = undefined;
+        if (nextType === 'code') {
+          nextHtml = undefined;
+        } else if (b.htmlContent || hasLabel) {
+          const bodyHtml = hasBody ? getBlockHtml(b.content, b.htmlContent) : '';
+          const labelHtml = hasLabel ? plainTextToHtml(b.label!.trim()) : '';
+          nextHtml =
+            labelHtml && bodyHtml
+              ? sanitizeInlineHtml(`${labelHtml}<br>${bodyHtml}`)
+              : sanitizeInlineHtml(labelHtml || bodyHtml);
+        } else {
+          nextHtml = undefined;
+        }
         nextLabel = undefined;
       } else if (b.type !== 'toggle' && nextType === 'toggle') {
-        nextLabel = b.label || 'Section Heading';
-        nextContent = b.content;
+        if (b.type.startsWith('heading') && b.content.trim()) {
+          nextLabel = b.label || b.content.trim();
+          nextContent = '';
+          nextHtml = undefined;
+        } else {
+          nextLabel = b.label || 'Section Heading';
+          nextContent = b.content;
+          nextHtml = b.type === 'code' ? undefined : b.htmlContent;
+        }
       }
 
       return {
@@ -1490,6 +1794,65 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     });
     updateDoc(next, undefined, { immediateHistory: true });
     focusBlockAtEnd(blockId);
+  };
+
+  const wrapBlockIntoToggleSection = (blockId: string) => {
+    const blocks = doc.blocks;
+    const idx = blocks.findIndex((b) => b.id === blockId);
+    if (idx === -1) return;
+    const target = blocks[idx];
+    if (target.type === 'toggle') return;
+
+    const sectionBreakTypes = new Set<BlockType>([
+      'heading1',
+      'heading2',
+      'heading3',
+      'heading4',
+      'heading5',
+      'heading6',
+      'toggle',
+      'divider',
+      'image',
+      'audio',
+      'video',
+      'table',
+      'infotable',
+    ]);
+
+    if (target.type.startsWith('heading')) {
+      const absorbed: ScriptBlock[] = [];
+      for (let i = idx + 1; i < blocks.length; i++) {
+        const candidate = blocks[i];
+        if (sectionBreakTypes.has(candidate.type)) break;
+        const isLastBlank =
+          i === blocks.length - 1 &&
+          candidate.type === 'paragraph' &&
+          candidate.content.trim() === '';
+        if (isLastBlank) break;
+        absorbed.push(candidate);
+      }
+
+      const bodyLines = absorbed.map((b) => b.content).filter((t) => t.length > 0);
+      const bodyHtmlParts = absorbed
+        .filter((b) => b.content.length > 0 || Boolean(b.htmlContent))
+        .map((b) => getBlockHtml(b.content, b.htmlContent));
+      const wrapped: ScriptBlock = {
+        ...target,
+        type: 'toggle',
+        label: target.content.trim() || 'Section Heading',
+        content: bodyLines.join('\n'),
+        htmlContent:
+          bodyHtmlParts.length > 0 ? sanitizeInlineHtml(bodyHtmlParts.join('<br>')) : undefined,
+        collapsed: false,
+      };
+      const next = [...blocks];
+      next.splice(idx, 1 + absorbed.length, wrapped);
+      updateDoc(next, undefined, { immediateHistory: true });
+      focusBlockAtEnd(wrapped.id);
+      return;
+    }
+
+    turnBlockIntoType(blockId, 'toggle');
   };
 
   const moveBlockByDelta = (blockId: string, delta: -1 | 1) => {
@@ -1849,10 +2212,24 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     searchMatches.length > 0 ? activeMatchIndex % searchMatches.length : 0;
   const activeMatch = searchMatches[safeMatchIndex] ?? null;
 
+  useEffect(() => {
+    if (!slashState) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (slashMenuRef.current && slashMenuRef.current.contains(target)) return;
+      setSlashState(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [slashState]);
+
   const jumpToSearchMatch = (match: { blockId: string; offset: number } | undefined) => {
     if (!match) return;
-    const rowEl = blockRowMapRef.current.get(match.blockId);
-    rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    scrollBlockIntoViewIfNeeded(match.blockId, true);
+    requestAnimationFrame(() => {
+      const rowEl = blockRowMapRef.current.get(match.blockId);
+      rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
     setFocusedBlockId(match.blockId);
   };
 
@@ -1922,16 +2299,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     historyRef.current = {
       docId: doc.metadata.id,
       past: [],
-      present: cloneStructuralSnapshot({
-        title: doc.metadata.title,
-        blocks: ensureTrailingParagraph(doc.blocks),
-      }),
       future: [],
       lastTypingAt: 0,
       lastBurstStartAt: 0,
-      lastStructureSig: doc.blocks.map((b) => `${b.id}:${b.type}`).join('|'),
       lastEditKey: '',
     };
+    blockHeightsRef.current.clear();
     syncHistoryState();
     return () => {
       setSlashState(null);
@@ -1978,9 +2351,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const dist = Math.abs(blockIndex - focusedBlockIndex);
     if (dist === 0) return 1;
 
-    // Combined with the 0.28 rail-below mask below active line bottom:
-    // dist=1 -> ~0.28, dist=2 -> ~0.24, dist=3+ -> ~0.22
-    const belowStepOpacity = dist === 1 ? 1 : dist === 2 ? 0.86 : 0.78;
+    // Explicit per-row fade for mounted blocks below the active line/rail (no full-document CSS mask)
+    const railDimFactor =
+      typewriterSliderActive && !selectionInfo && !slashState && !hashState ? 0.28 : 1;
+    const belowStepOpacity = (dist === 1 ? 1 : dist === 2 ? 0.86 : 0.78) * railDimFactor;
 
     if (!isWriterAny) {
       if (!typewriterSliderActive) return 1;
@@ -2007,16 +2381,101 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     return Math.max(0.36, 0.64 - (dist - 1) * 0.09);
   };
 
+  const blockListRef = useRef<HTMLDivElement>(null);
+
+  const blockLayoutSummary = useMemo(() => {
+    const slots: { top: number; height: number }[] = new Array(doc.blocks.length);
+    const idMap = new Map<string, number>();
+    let y = 0;
+    const len = doc.blocks.length;
+    for (let i = 0; i < len; i++) {
+      const b = doc.blocks[i];
+      idMap.set(b.id, i);
+      if (b.type === 'infotable') {
+        slots[i] = { top: y, height: 0 };
+        continue;
+      }
+      const measured = blockHeightsRef.current.get(b.id);
+      const rawH = measured ?? estimateBlockHeight(b);
+      const gap = i < len - 1 ? BLOCK_ROW_GAP : 0;
+      const totalSlotH = rawH + gap;
+      slots[i] = { top: y, height: totalSlotH };
+      y += totalSlotH;
+    }
+    return { slots, idMap, totalHeight: y };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.blocks, layoutVersion]);
+
+  useLayoutEffect(() => {
+    blockLayoutsRef.current = blockLayoutSummary.slots;
+    blockIndexMapRef.current = blockLayoutSummary.idMap;
+  }, [blockLayoutSummary]);
+
+  const recomputeWindowRange = useCallback(() => {
+    const scroller = scrollContainerRef.current;
+    const slots = blockLayoutsRef.current;
+    if (!scroller || slots.length === 0) return;
+
+    const listOffsetTop = blockListRef.current?.offsetTop ?? 180;
+    const relScrollTop = scroller.scrollTop - listOffsetTop;
+    const viewH = scroller.clientHeight || 800;
+    const startOffset = Math.max(0, relScrollTop - VIRTUAL_OVERSCAN_PX);
+    const endOffset = Math.max(viewH, relScrollTop + viewH + VIRTUAL_OVERSCAN_PX);
+
+    const start = Math.max(0, findBlockIndexAtOffset(slots, startOffset));
+    const end = Math.min(slots.length - 1, findBlockIndexAtOffset(slots, endOffset));
+
+    setWindowRange((prev) =>
+      prev.start === start && prev.end === end ? prev : { start, end }
+    );
+  }, []);
+
+  useEffect(() => {
+    recomputeWindowRange();
+  }, [blockLayoutSummary, recomputeWindowRange]);
+
+  useEffect(() => {
+    const scroller = scrollContainerRef.current;
+    if (!scroller) return;
+    let scrollRaf: number | null = null;
+    const onScrollOrResize = () => {
+      if (scrollRaf !== null) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = null;
+        recomputeWindowRange();
+      });
+    };
+    scroller.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize);
+    return () => {
+      scroller.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+      if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
+    };
+  }, [recomputeWindowRange]);
+
   const resolveBlockTextColor = (
     textColor: string | undefined,
-    _highlightColor: string | undefined,
+    highlightColor: string | undefined,
     quoteMode = false
   ): string => {
-    if (textColor) return textColor;
+    if (textColor) {
+      if (
+        isPaperDark &&
+        textColor.trim().toUpperCase() === '#1D1D1F' &&
+        !isLightHexColor(highlightColor)
+      ) {
+        return quoteMode ? 'var(--sc-text-secondary)' : 'var(--sc-text)';
+      }
+      return textColor;
+    }
     if (isWriterAny) {
       return quoteMode ? '#3A2D25' : '#241B16';
     }
-    return quoteMode ? '#3A3A3C' : '#1D1D1F';
+    if (isPaperDark && isLightHexColor(highlightColor)) {
+      return quoteMode ? '#3A3A3C' : '#1D1D1F';
+    }
+    return quoteMode ? 'var(--sc-text-secondary)' : 'var(--sc-text)';
   };
 
   return (
@@ -2024,7 +2483,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       className={`h-full flex flex-col transition-colors duration-300 ${
         isNightWriter
           ? 'bg-[#0E0C0C] text-[#F5EFE6]'
-          : `bg-[#FFF9F2] ${writingEffectsEnabled ? 'writing-effects-on' : ''}`
+          : `bg-[var(--sc-bg)] text-[var(--sc-text)] ${writingEffectsEnabled ? 'writing-effects-on' : ''}`
       }`}
     >
       <input
@@ -2077,7 +2536,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         className={`border-b px-6 py-3 flex items-center justify-between gap-3 z-30 transition-all duration-300 ${
           isNightWriter
             ? 'bg-[#0E0C0C]/95 border-white/[0.06] text-[#A8A29A] opacity-35 hover:opacity-100 focus-within:opacity-100'
-            : 'apple-glass border-black/[0.07]'
+            : 'apple-glass border-[var(--sc-border-neutral)]'
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -2093,7 +2552,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               className={`inline-flex items-center gap-2 px-3.5 py-2 sq-sm text-[14px] font-medium transition-colors shrink-0 ${
                 isNightWriter
                   ? 'bg-white/[0.06] hover:bg-white/[0.1] text-[#E6DDD0]'
-                  : 'bg-[#F3E6D5]/75 hover:bg-[#F3E6D5] text-[#1D1D1F]'
+                  : 'bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] text-[var(--sc-text)]'
               }`}
             >
               <ArrowLeft className="w-4 h-4" />
@@ -2102,7 +2561,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           </Tooltip>
 
           {templateEditMode ? (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 sq-sm bg-[#F3E6D5] border border-[#800020]/20 text-[14px] font-semibold text-[#800020] min-w-0">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 sq-sm bg-[var(--sc-inset)] border border-[var(--sc-border-strong)] text-[14px] font-semibold text-[var(--sc-accent)] min-w-0">
               <Sparkles className="w-4 h-4 shrink-0" />
               <span className="truncate">
                 Template Mode · {templateEditMode.template.name}
@@ -2110,8 +2569,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <span
                 className={`px-2 py-0.5 sq-xs text-[13px] font-medium shrink-0 ${
                   templateEditMode.hasUnsavedChanges
-                    ? 'bg-[#800020] text-white'
-                    : 'bg-white text-[#5A4D41]'
+                    ? 'bg-[var(--sc-accent-cta)] text-white'
+                    : 'bg-[var(--sc-surface)] text-[var(--sc-text-secondary)]'
                 }`}
               >
                 {templateEditMode.hasUnsavedChanges ? 'Unsaved edits' : 'Saved'}
@@ -2134,20 +2593,20 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 aria-live="polite"
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[14px] font-medium transition-colors ${
                   saveStatus === 'error'
-                    ? 'text-[#800020] bg-[#D45060]/15 hover:bg-[#D45060]/25'
+                    ? 'text-[var(--sc-accent)] bg-[var(--sc-accent-tint)] hover:opacity-90'
                     : saveStatus === 'saving'
-                      ? 'text-[#D45060] bg-[#D45060]/10'
+                      ? 'text-[var(--sc-accent-soft)] bg-[var(--sc-accent-tint)]'
                       : isNightWriter
                         ? 'text-[#A8A29A]'
-                        : 'text-[#86868B]'
+                        : 'text-[var(--sc-muted-soft)]'
                 }`}
               >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   saveStatus === 'error'
-                    ? 'bg-[#800020]'
+                    ? 'bg-[var(--sc-accent)]'
                     : saveStatus === 'saving'
-                      ? 'bg-[#D45060] animate-pulse'
+                      ? 'bg-[var(--sc-accent-soft)] animate-pulse'
                       : 'bg-[#248A3D]/70'
                 }`}
               />
@@ -2169,7 +2628,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               className={`hidden sm:inline-flex items-center px-3 py-1 sq-xs text-[14px] font-medium tabular-nums mr-1 ${
                 isNightWriter
                   ? 'bg-[#800020]/30 text-[#F3E6D5]'
-                  : 'bg-[#F3E6D5]/75 text-[#800020]'
+                  : 'bg-[var(--sc-inset)]/75 text-[var(--sc-accent)]'
               }`}
             >
               Selected: {selectionInfo.words} {selectionInfo.words === 1 ? 'word' : 'words'} ·{' '}
@@ -2187,7 +2646,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               className={`p-2 sq-sm disabled:opacity-30 transition-colors ${
                 isNightWriter
                   ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                  : 'text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
               }`}
             >
               <Undo2 className="w-[18px] h-[18px]" />
@@ -2204,7 +2663,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               className={`p-2 sq-sm disabled:opacity-30 transition-colors ${
                 isNightWriter
                   ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                  : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                  : 'text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
               }`}
             >
               <Redo2 className="w-[18px] h-[18px]" />
@@ -2224,10 +2683,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 aria-expanded={findOpen}
                 className={`p-2 sq-sm transition-colors ${
                   findOpen
-                    ? 'bg-[#800020] text-white'
+                    ? 'bg-[var(--sc-accent-cta)] text-white'
                     : isNightWriter
                       ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                      : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                      : 'text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
                 }`}
               >
                 <Search className="w-[18px] h-[18px]" />
@@ -2246,10 +2705,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 aria-expanded={inspectorOpen}
                 className={`p-2 sq-sm transition-colors ${
                   inspectorOpen
-                    ? 'bg-[#800020] text-white'
+                    ? 'bg-[var(--sc-accent-cta)] text-white'
                     : isNightWriter
                       ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                      : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                      : 'text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
                 }`}
               >
                 <Info className="w-[18px] h-[18px]" />
@@ -2269,7 +2728,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   className={`p-2 sq-sm transition-colors ${
                     isNightWriter
                       ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
-                      : 'text-[#1D1D1F] hover:bg-black/[0.06]'
+                      : 'text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
                   }`}
                 >
                   <MoreVertical className="w-5 h-5" />
@@ -2280,13 +2739,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 <div
                   role="dialog"
                   aria-label="Script actions and reading settings"
-                  className="app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover !bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)] p-5 z-50 animate-apple-popover space-y-4"
+                  data-panel-dark={isNightWriter ? 'true' : undefined}
+                  className="app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover space-y-4"
                 >
               {/* Reading & Typewriter */}
               {(onChangeWriterMode || onUpdateWriterModePrefs) && (
                 <>
                   <div className="space-y-3">
-                    <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
+                    <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                       Reading & Typewriter
                     </div>
 
@@ -2294,7 +2754,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <div
                         role="radiogroup"
                         aria-label="Writing Mode"
-                        className="grid grid-cols-3 gap-1 p-1 sq-md bg-[#F4EEE4]/75"
+                        className="grid grid-cols-3 gap-1 p-1 sq-md bg-[var(--sc-inset)]/75"
                       >
                         {(
                           [
@@ -2333,14 +2793,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 }
                                 className={`flex flex-col items-center justify-center gap-1 py-2 px-2 sq-sm transition-all ${
                                   active
-                                    ? 'bg-white text-[#241B16] shadow-[0_1px_4px_rgba(36,27,22,0.08)] ring-1 ring-[#E8DFD3]'
-                                    : 'text-[#6B6257] hover:bg-white/60 hover:text-[#241B16]'
+                                    ? 'bg-[var(--sc-surface)] text-[var(--sc-text)] shadow-xs ring-1 ring-[var(--sc-border-neutral)]'
+                                    : 'text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)] hover:text-[var(--sc-text)]'
                                 }`}
                               >
                                 <span className="h-[24px] flex items-center justify-center">
                                   <Icon
                                     className={`${iconSizeClass} shrink-0 ${
-                                      active ? 'text-[#800020]' : 'text-current'
+                                      active ? 'text-[var(--sc-accent)]' : 'text-current'
                                     }`}
                                     strokeWidth={1.85}
                                   />
@@ -2362,13 +2822,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           role="switch"
                           aria-checked={typewriterSliderEnabled}
                           onClick={toggleTypewriterSlider}
-                          className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[#F4EEE4]/65 transition-colors"
+                          className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[var(--sc-hover-neutral)] transition-colors"
                         >
                           <span className="flex items-center gap-3 min-w-0">
                             <span
                               aria-hidden="true"
                               className={`w-[21px] h-[21px] shrink-0 bg-current inline-block transition-colors ${
-                                typewriterSliderEnabled ? 'text-[#800020]' : 'text-[#5A4D41]'
+                                typewriterSliderEnabled ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-text-secondary)]'
                               }`}
                               style={{
                                 WebkitMaskImage: `url(${typewriterIconUrl})`,
@@ -2381,7 +2841,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                 maskSize: 'contain',
                               }}
                             />
-                            <span className="text-[13.5px] font-medium text-[#241B16] truncate">
+                            <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
                               Typewriter Mode
                             </span>
                           </span>
@@ -2389,7 +2849,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         </button>
 
                         {isNightWriter && (
-                          <div className="px-2.5 py-2.5 sq-md bg-[#F6EFE4]/55 space-y-2.5">
+                          <div className="px-2.5 py-2.5 sq-md bg-[var(--sc-inset)]/55 space-y-2.5">
                             <button
                               type="button"
                               role="switch"
@@ -2400,11 +2860,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               <span className="flex items-center gap-2.5 min-w-0">
                                 <MoonStar
                                   className={`w-[19px] h-[19px] shrink-0 ${
-                                    lampEnabled ? 'text-[#800020]' : 'text-[#6B6257]'
+                                    lampEnabled ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
                                   }`}
                                   strokeWidth={1.85}
                                 />
-                                <span className="text-[13.5px] font-medium text-[#241B16] truncate">
+                                <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
                                   Carriage Lamp
                                 </span>
                               </span>
@@ -2414,7 +2874,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             <div
                               role="radiogroup"
                               aria-label="Lamp beam spread"
-                              className={`grid grid-cols-3 gap-1 p-1 sq-sm bg-[#EFE6D9]/75 transition-opacity ${
+                              className={`grid grid-cols-3 gap-1 p-1 sq-sm bg-[var(--sc-inset-deep)]/75 transition-opacity ${
                                 lampEnabled ? 'opacity-100' : 'opacity-45 pointer-events-none'
                               }`}
                             >
@@ -2441,8 +2901,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     }
                                     className={`py-1.5 sq-xs text-[13px] font-medium transition-all ${
                                       active
-                                        ? 'bg-white text-[#800020] shadow-[0_1px_3px_rgba(36,27,22,0.08)] ring-1 ring-[#E8DFD3]'
-                                        : 'text-[#6B6257] hover:text-[#241B16]'
+                                        ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs ring-1 ring-[var(--sc-border-neutral)]'
+                                        : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
                                     }`}
                                   >
                                     {opt.label}
@@ -2463,7 +2923,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               }
                               className="w-full flex items-center justify-between gap-4 px-0.5 pt-0.5 sq-xs transition-colors"
                             >
-                              <span className="text-[13px] font-medium text-[#5A4D41] truncate">
+                              <span className="text-[13px] font-medium text-[var(--sc-text-secondary)] truncate">
                                 Line Focus Dimming
                               </span>
                               <TactileSwitch checked={writerModePrefs.lineFocusDimming} />
@@ -2474,13 +2934,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     )}
                   </div>
 
-                  <hr className="border-[#E8DFD3]/80" />
+                  <hr className="border-[var(--sc-border-neutral)]" />
                 </>
               )}
 
               {/* Visuals */}
               <div className="space-y-2.5">
-                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
+                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                   Visuals
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -2489,10 +2949,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       thumbInputRef.current?.click();
                     }}
-                    className="h-9 px-3 sq-sm bg-[#F6EFE4]/75 hover:bg-[#EFE6D8] flex items-center justify-center gap-2 transition-colors"
+                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <ImageIcon className="w-[18px] h-[18px] text-[#4A4138] shrink-0" strokeWidth={1.8} />
-                    <span className="text-[13px] font-medium text-[#3A322C] whitespace-nowrap">
+                    <ImageIcon className="w-[18px] h-[18px] text-[var(--sc-text-secondary)] shrink-0" strokeWidth={1.8} />
+                    <span className="text-[13px] font-medium text-[var(--sc-text)] whitespace-nowrap">
                       {doc.metadata.thumbnailMediaId ? 'Change Thumb' : 'Add Thumbnail'}
                     </span>
                   </button>
@@ -2501,16 +2961,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       posterInputRef.current?.click();
                     }}
-                    className="h-9 px-3 sq-sm bg-[#F6EFE4]/75 hover:bg-[#EFE6D8] flex items-center justify-center gap-2 transition-colors"
+                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] flex items-center justify-center gap-2 transition-colors"
                   >
-                    <Film className="w-[18px] h-[18px] text-[#4A4138] shrink-0" strokeWidth={1.8} />
-                    <span className="text-[13px] font-medium text-[#3A322C] whitespace-nowrap">
+                    <Film className="w-[18px] h-[18px] text-[var(--sc-text-secondary)] shrink-0" strokeWidth={1.8} />
+                    <span className="text-[13px] font-medium text-[var(--sc-text)] whitespace-nowrap">
                       {doc.metadata.posterMediaId ? 'Change Poster' : 'Add Poster'}
                     </span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1 p-1 sq-md bg-[#F4EEE4]/75">
+                <div className="grid grid-cols-4 gap-1 p-1 sq-md bg-[var(--sc-inset)]/75">
                   {(
                     [
                       { id: 'thumbnail', label: 'Thumb', Icon: ImageIcon },
@@ -2526,13 +2986,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onClick={() => updateMetadata({ displayModeOverride: id })}
                         className={`flex flex-col items-center gap-1 py-2 sq-sm transition-all ${
                           active
-                            ? 'bg-white text-[#241B16] shadow-[0_1px_4px_rgba(36,27,22,0.08)] ring-1 ring-[#E8DFD3]'
-                            : 'text-[#6B6257] hover:bg-white/60 hover:text-[#241B16]'
+                            ? 'bg-[var(--sc-surface)] text-[var(--sc-text)] shadow-xs ring-1 ring-[var(--sc-border-neutral)]'
+                            : 'text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)] hover:text-[var(--sc-text)]'
                         }`}
                       >
                         <Icon
                           className={`w-[19px] h-[19px] ${
-                            active ? 'text-[#800020]' : 'text-current'
+                            active ? 'text-[var(--sc-accent)]' : 'text-current'
                           }`}
                           strokeWidth={1.8}
                         />
@@ -2543,13 +3003,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               </div>
 
-              <hr className="border-[#E8DFD3]/80" />
+              <hr className="border-[var(--sc-border-neutral)]" />
 
               {/* Script Typography (Per-Document Primary & Secondary Overrides) */}
               <div className="space-y-2.5">
                 <div className="px-1 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
-                    <Type className="w-3.5 h-3.5 text-[#800020]/75" />
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+                    <Type className="w-3.5 h-3.5 text-[var(--sc-accent)]/80" />
                     <span>Script Typography</span>
                   </span>
                   {(doc.metadata.typography?.primaryFont ||
@@ -2561,7 +3021,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           setScriptFontNotice(null);
                           updateMetadata({ typography: undefined });
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[#6B6257] hover:text-[#800020] hover:bg-[#F4EEE4]/70 transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-hover-neutral)] transition-colors"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Use Default</span>
@@ -2571,13 +3031,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
 
                 {scriptFontNotice && (
-                  <div className="px-3 py-2 sq-sm bg-[#FFF9F2] border border-[#D45060]/30 flex items-center justify-between gap-2 text-[13px] text-[#800020]">
+                  <div className="px-3 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-accent-soft)]/30 flex items-center justify-between gap-2 text-[13px] text-[var(--sc-accent)]">
                     <span>{scriptFontNotice}</span>
                     <button
                       type="button"
                       onClick={() => setScriptFontNotice(null)}
                       aria-label="Dismiss notice"
-                      className="p-0.5 text-[#800020]/70 hover:text-[#800020] shrink-0"
+                      className="p-0.5 opacity-75 hover:opacity-100 shrink-0"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -2585,14 +3045,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 )}
 
                 {(effectiveFonts.primaryMissing || effectiveFonts.secondaryMissing) && (
-                  <div className="px-3 py-1.5 sq-sm bg-[#F4EEE4]/80 text-[12.5px] text-[#6B6257]">
+                  <div className="px-3 py-1.5 sq-sm bg-[var(--sc-inset)]/80 text-[12.5px] text-[var(--sc-muted)]">
                     Saved font unavailable locally — falling back cleanly.
                   </div>
                 )}
 
                 <div className="space-y-2">
                   <div className="space-y-1">
-                    <div className="px-1 text-[12.5px] font-medium text-[#5A4D41]">
+                    <div className="px-1 text-[12.5px] font-medium text-[var(--sc-text-secondary)]">
                       Primary Font
                     </div>
                     <FontPickerDropdown
@@ -2660,7 +3120,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <div className="px-1 text-[12.5px] font-medium text-[#5A4D41]">
+                    <div className="px-1 text-[12.5px] font-medium text-[var(--sc-text-secondary)]">
                       Secondary Font
                     </div>
                     <FontPickerDropdown
@@ -2729,12 +3189,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               </div>
 
-              <hr className="border-[#E8DFD3]/80" />
+              <hr className="border-[var(--sc-border-neutral)]" />
 
               {/* Scoped Paragraph Font Size Presets */}
               <div className="space-y-2.5">
                 <div className="px-1 flex items-center justify-between gap-2">
-                  <span className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
+                  <span className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                     Paragraph Font Size
                   </span>
                   <Tooltip
@@ -2751,7 +3211,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             templateBasePreset !== 'default' ? 'default' : undefined,
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[#6B6257] hover:text-[#800020] hover:bg-[#F4EEE4]/70 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12.5px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-hover-neutral)] disabled:opacity-35 disabled:pointer-events-none transition-colors"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reset</span>
@@ -2761,7 +3221,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 <div
                   role="radiogroup"
                   aria-label="Paragraph Font Size"
-                  className="grid grid-cols-2 gap-1 p-1 sq-md bg-[#F4EEE4]/75"
+                  className="grid grid-cols-2 gap-1 p-1 sq-md bg-[var(--sc-inset)]/75"
                 >
                   {BODY_TYPOGRAPHY_PRESETS.map((preset) => {
                     const isActive = activeBodyPreset === preset.id;
@@ -2774,8 +3234,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onClick={() => updateMetadata({ bodyFontSizePreset: preset.id })}
                         className={`px-3 py-2 sq-sm text-center text-[13px] font-medium transition-all ${
                           isActive
-                            ? 'bg-white text-[#800020] shadow-[0_1px_4px_rgba(36,27,22,0.08)] ring-1 ring-[#E8DFD3]'
-                            : 'text-[#5A4D41] hover:bg-white/60 hover:text-[#241B16]'
+                            ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-xs ring-1 ring-[var(--sc-border-neutral)]'
+                            : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-hover-neutral)] hover:text-[var(--sc-text)]'
                         }`}
                       >
                         {preset.label}
@@ -2785,7 +3245,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               </div>
 
-              <hr className="border-[#E8DFD3]/80" />
+              <hr className="border-[var(--sc-border-neutral)]" />
 
               {/* Tactile Focus Mode Toggle */}
               <button
@@ -2793,27 +3253,27 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 role="switch"
                 aria-checked={writingEffectsEnabled}
                 onClick={onToggleWritingEffects}
-                className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[#F4EEE4]/65 transition-colors"
+                className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[var(--sc-hover-neutral)] transition-colors"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Crosshair
                     className={`w-[20px] h-[20px] shrink-0 transition-colors ${
-                      writingEffectsEnabled ? 'text-[#800020]' : 'text-[#5A4D41]'
+                      writingEffectsEnabled ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-text-secondary)]'
                     }`}
                     strokeWidth={1.85}
                   />
-                  <span className="text-[13.5px] font-medium text-[#241B16] truncate">
+                  <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
                     Focus Mode
                   </span>
                 </span>
                 <TactileSwitch checked={writingEffectsEnabled} />
               </button>
 
-              <hr className="border-[#E8DFD3]/80" />
+              <hr className="border-[var(--sc-border-neutral)]" />
 
               {/* Make it a Template + Saved Templates */}
               <div className="space-y-2">
-                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
+                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                   Templates
                 </div>
                 <button
@@ -2825,9 +3285,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     );
                     setTplModalOpen(true);
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 sq-sm hover:bg-[#F4EEE4]/75 text-[13.5px] font-medium text-[#3A322C] hover:text-[#241B16] whitespace-nowrap transition-colors"
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 sq-sm hover:bg-[var(--sc-hover-neutral)] text-[13.5px] font-medium text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] whitespace-nowrap transition-colors"
                 >
-                  <BookmarkPlus className="w-[19px] h-[19px] text-[#800020]/85 shrink-0" strokeWidth={1.85} />
+                  <BookmarkPlus className="w-[19px] h-[19px] text-[var(--sc-accent)]/85 shrink-0" strokeWidth={1.85} />
                   <span>Make it a Template</span>
                 </button>
 
@@ -2840,7 +3300,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <div
                           key={tpl.id}
                           className={`group/tpl flex items-center justify-between gap-2 px-2.5 py-1.5 sq-sm transition-colors ${
-                            isCurrentTpl ? 'bg-[#F4EEE4]/85' : 'hover:bg-[#F4EEE4]/60'
+                            isCurrentTpl ? 'bg-[var(--sc-inset)]/85' : 'hover:bg-[var(--sc-hover-neutral)]'
                           }`}
                         >
                           <button
@@ -2850,10 +3310,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             }}
                             className="flex-1 flex items-center justify-between gap-2 text-left min-w-0"
                           >
-                            <span className="text-[13.5px] font-medium text-[#241B16] truncate">
+                            <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
                               {tpl.name}
                             </span>
-                            <span className="px-2 py-0.5 sq-xs bg-[#EFE7DB] text-[#5A4D41] text-[12px] font-medium shrink-0">
+                            <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[12px] font-medium shrink-0">
                               {tplPresetInfo.label}
                             </span>
                           </button>
@@ -2861,7 +3321,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             <button
                               onClick={() => onDeleteTemplate(tpl.id)}
                               aria-label={`Delete template ${tpl.name}`}
-                              className="p-1.5 sq-xs text-[#8C8278] opacity-65 group-hover/tpl:opacity-100 hover:text-[#800020] transition-all shrink-0"
+                              className="p-1.5 sq-xs text-[var(--sc-muted)] opacity-65 group-hover/tpl:opacity-100 hover:text-[var(--sc-accent)] transition-all shrink-0"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -2873,11 +3333,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 )}
               </div>
 
-              <hr className="border-[#E8DFD3]/80" />
+              <hr className="border-[var(--sc-border-neutral)]" />
 
               {/* Compact Lightweight Export Bar */}
               <div className="space-y-1.5">
-                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#8C8278]">
+                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                   Export
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -2886,9 +3346,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       void handleExportDocx();
                     }}
-                    className="h-9 px-3 sq-sm hover:bg-[#F4EEE4]/80 flex items-center justify-center gap-2 text-[#3A322C] hover:text-[#241B16] transition-colors"
+                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileText className="w-[18px] h-[18px] text-[#5A4D41] shrink-0" strokeWidth={1.8} />
+                    <FileText className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
                     <span className="text-[13.5px] font-medium">DOCX</span>
                   </button>
                   <button
@@ -2897,9 +3357,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       void handleExportPdf();
                     }}
                     disabled={exportingPdf}
-                    className="h-9 px-3 sq-sm hover:bg-[#F4EEE4]/80 flex items-center justify-center gap-2 text-[#3A322C] hover:text-[#241B16] disabled:opacity-50 transition-colors"
+                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] disabled:opacity-50 transition-colors"
                   >
-                    <FileDown className="w-[18px] h-[18px] text-[#5A4D41] shrink-0" strokeWidth={1.8} />
+                    <FileDown className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
                     <span className="text-[13.5px] font-medium">
                       {exportingPdf ? 'Exporting...' : 'PDF'}
                     </span>
@@ -2914,8 +3374,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             {inspectorOpen && (
               <div
                 className={`app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
-                  isNightWriter
-                    ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
+                  isPanelDark
+                    ? '!bg-[#1E1816]/96 !border-[rgba(243,230,213,0.12)] shadow-[0_18px_46px_rgba(0,0,0,0.48)]'
                     : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)]'
                 }`}
               >
@@ -2924,7 +3384,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   updatedAt={doc.metadata.updatedAt}
                   fallbackDate={doc.metadata.date}
                   infoTable={doc.metadata.infoTable}
-                  darkMode={isNightWriter}
+                  darkMode={isPanelDark}
                   onClose={() => setInspectorOpen(false)}
                   onChangeInfoTable={(nextInfo) => {
                     updateMetadata({ infoTable: nextInfo });
@@ -2948,8 +3408,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             {findOpen && (
               <div
                 className={`app-ui-font absolute right-0 top-full mt-2.5 w-[356px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-84px)] overflow-y-auto apple-popover p-5 z-50 animate-apple-popover ${
-                  isNightWriter
-                    ? '!bg-[#121010]/96 !border-white/[0.1] shadow-[0_18px_46px_rgba(0,0,0,0.45)]'
+                  isPanelDark
+                    ? '!bg-[#1E1816]/96 !border-[rgba(243,230,213,0.12)] shadow-[0_18px_46px_rgba(0,0,0,0.48)]'
                     : '!bg-[#FFF9F2]/96 !border-[#E8DFD3] shadow-[0_18px_46px_rgba(36,27,22,0.12),0_4px_12px_rgba(36,27,22,0.05)]'
                 }`}
               >
@@ -2958,7 +3418,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   replaceText={replaceText}
                   matchCount={searchMatches.length}
                   activeMatchIndex={safeMatchIndex}
-                  darkMode={isNightWriter}
+                  darkMode={isPanelDark}
                   onChangeQuery={(val) => {
                     setFindQuery(val);
                     setActiveMatchIndex(0);
@@ -2988,7 +3448,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       </header>
 
       {readOnlyReason && (
-        <div className="px-6 py-2.5 bg-[#F5EEDB] border-b border-[#800020]/15 text-[14px] text-[#800020] font-medium text-center">
+        <div className="px-6 py-2.5 bg-[var(--sc-card)] border-b border-[var(--sc-border-strong)] text-[14px] text-[var(--sc-accent)] font-medium text-center">
           {readOnlyReason}
         </div>
       )}
@@ -2999,13 +3459,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           className={`px-6 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 ${
             isNightWriter
               ? 'bg-[#1D1716] border-white/[0.08] text-[#E6DDD0]'
-              : 'bg-[#F3E6D5]/70 border-[#800020]/15 text-[#1D1D1F]'
+              : 'bg-[var(--sc-inset)]/70 border-[var(--sc-border-strong)] text-[var(--sc-text)]'
           }`}
         >
           <div className="text-[14px] min-w-0">
-            <span className="font-semibold text-[#800020]">Editing Template:</span>{' '}
+            <span className="font-semibold text-[var(--sc-accent)]">Editing Template:</span>{' '}
             <span className="font-medium">{templateEditMode.template.name}</span>{' '}
-            <span className={isNightWriter ? 'text-[#A8A29A]' : 'text-[#6E6E73]'}>
+            <span className={isNightWriter ? 'text-[#A8A29A]' : 'text-[var(--sc-muted)]'}>
               (#{templateEditMode.template.keyword}) — Existing scripts stay unchanged.
             </span>
           </div>
@@ -3019,9 +3479,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   keyword: templateEditMode.template.keyword,
                 })
               }
-              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/45 text-[#1D1D1F] text-[14px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/45 text-[var(--sc-text)] text-[14px] font-medium transition-colors"
             >
-              <Pencil className="w-3.5 h-3.5 text-[#800020]" />
+              <Pencil className="w-3.5 h-3.5 text-[var(--sc-accent)]" />
               <span>Rename</span>
             </button>
 
@@ -3035,16 +3495,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   ),
                 })
               }
-              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-white border border-black/[0.08] hover:border-[#D45060]/45 text-[#1D1D1F] text-[14px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/45 text-[var(--sc-text)] text-[14px] font-medium transition-colors"
             >
-              <Copy className="w-3.5 h-3.5 text-[#800020]" />
+              <Copy className="w-3.5 h-3.5 text-[var(--sc-accent)]" />
               <span>Save as Copy</span>
             </button>
 
             <button
               type="button"
               onClick={() => setDeleteTplConfirmOpen(true)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-white border border-[#D45060]/35 hover:bg-[#D45060]/10 text-[#800020] text-[14px] font-medium transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-accent-soft)]/35 hover:bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] text-[14px] font-medium transition-colors"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
@@ -3053,7 +3513,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <button
               type="button"
               onClick={() => setOverwriteConfirmOpen(true)}
-              className="inline-flex items-center gap-1.5 h-9 px-4 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-2xs transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-4 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold shadow-2xs transition-colors"
             >
               <Save className="w-4 h-4" />
               <span>Overwrite Template</span>
@@ -3064,9 +3524,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       {/* Confirm Replace/Insert Prompt for #keyword */}
       {pendingTemplatePrompt && (
-        <div className="bg-[#F3E6D5]/80 border-b border-[#800020]/15 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[14px] text-[#1D1D1F]">
-            Apply template <strong className="text-[#800020]">#{pendingTemplatePrompt.template.keyword}</strong> ({pendingTemplatePrompt.template.name})?
+        <div className="bg-[var(--sc-inset)]/80 border-b border-[var(--sc-border-strong)] px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-[14px] text-[var(--sc-text)]">
+            Apply template <strong className="text-[var(--sc-accent)]">#{pendingTemplatePrompt.template.keyword}</strong> ({pendingTemplatePrompt.template.name})?
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -3078,7 +3538,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 );
                 setPendingTemplatePrompt(null);
               }}
-              className="px-3.5 py-1.5 sq-sm bg-white text-[14px] font-medium text-[#1D1D1F] shadow-xs"
+              className="px-3.5 py-1.5 sq-sm bg-[var(--sc-surface)] text-[14px] font-medium text-[var(--sc-text)] shadow-xs"
             >
               Insert Below
             </button>
@@ -3087,13 +3547,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 applyTemplateBlocks(pendingTemplatePrompt.template, 'replace');
                 setPendingTemplatePrompt(null);
               }}
-              className="px-3.5 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-[14px] font-medium text-white transition-colors"
+              className="px-3.5 py-1.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-[14px] font-medium text-white transition-colors"
             >
               Replace Content
             </button>
             <button
               onClick={() => setPendingTemplatePrompt(null)}
-              className="px-3 py-1.5 text-[14px] text-[#6E6E73]"
+              className="px-3 py-1.5 text-[14px] text-[var(--sc-muted)]"
             >
               Cancel
             </button>
@@ -3103,7 +3563,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       {/* Undo Banner */}
       {undoBlocksSnapshot && !pendingTemplatePrompt && (
-        <div className="bg-white/90 border-b border-black/[0.06] px-6 py-2 flex items-center justify-between text-[14px] text-[#6E6E73]">
+        <div className="bg-[var(--sc-surface)]/90 border-b border-[var(--sc-border-neutral)] px-6 py-2 flex items-center justify-between text-[14px] text-[var(--sc-muted)]">
           <span>Template inserted. You can undo this change.</span>
           <div className="flex items-center gap-3">
             <button
@@ -3112,14 +3572,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 setUndoBlocksSnapshot(null);
                 showToast('Restored previous content');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black/[0.06] hover:bg-black/[0.1] text-[#1D1D1F] font-medium"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[var(--sc-hover-neutral)] hover:bg-[var(--sc-inset)] text-[var(--sc-text)] font-medium"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Undo
             </button>
             <button
               onClick={() => setUndoBlocksSnapshot(null)}
-              className="text-[#86868B] hover:text-[#1D1D1F]"
+              className="text-[var(--sc-muted-soft)] hover:text-[var(--sc-text)]"
             >
               Dismiss
             </button>
@@ -3129,7 +3589,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       {/* Main Workspace Row: Editor Canvas (shifts left on desktop) + Right Inspector Drawer */}
       <div className="flex-1 flex overflow-hidden relative">
-        <div className="flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-8 py-8 transition-all duration-300 ease-out">
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-8 py-8 transition-all duration-300 ease-out"
+        >
           <div
             className={`mx-auto flex flex-col lg:flex-row items-start justify-center gap-7 ${
               effectiveDisplayMode === 'poster' ? 'max-w-7xl' : 'max-w-4xl'
@@ -3137,7 +3600,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           >
           {/* Left Docked 2:3 Poster Column (Outside White Paper, explicit non-collapsing size) */}
           {effectiveDisplayMode === 'poster' && (
-            <div className="relative group shrink-0 w-[260px] md:w-[290px] aspect-[2/3] lg:sticky lg:top-0 sq-lg overflow-hidden shadow-md border border-black/[0.08] bg-black/[0.02] flex items-center justify-center mx-auto lg:mx-0">
+            <div className="relative group shrink-0 w-[260px] md:w-[290px] aspect-[2/3] lg:sticky lg:top-0 sq-lg overflow-hidden shadow-md border border-[var(--sc-border-neutral)] bg-[var(--sc-inset-soft)] flex items-center justify-center mx-auto lg:mx-0">
               <MediaImage
                 mediaId={doc.metadata.posterMediaId}
                 alt="Script poster"
@@ -3181,7 +3644,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   ? `writer-mode-paper writer-mode-day writer-typewriter-paper ${
                       typewriterSliderActive ? 'writer-line-dimming' : ''
                     } border border-black/[0.08] shadow-[0_12px_36px_rgba(62,52,34,0.08)]`
-                  : `bg-white border border-black/[0.08] shadow-[0_2px_8px_rgba(29,29,31,0.03),0_12px_32px_rgba(29,29,31,0.055)] ${
+                  : `standard-dark-paper bg-[var(--sc-paper)] border border-[var(--sc-border-neutral)] shadow-[0_2px_8px_rgba(0,0,0,0.06),0_12px_32px_rgba(0,0,0,0.1)] ${
                       typewriterSliderActive ? 'writer-mode-paper writer-line-dimming' : ''
                     }`
             }`}
@@ -3191,6 +3654,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <WriterSpotlightOverlay
               mode={writerMode}
               paperRef={paperRef}
+              scrollContainerRef={scrollContainerRef}
               focusedBlockId={focusedBlockId}
               intensity={writerModePrefs.spotlightIntensity}
               carriageRail={typewriterSliderActive}
@@ -3201,16 +3665,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
             <div
               data-writer-content="true"
-              className={`relative z-10 ${
-                typewriterSliderActive && !selectionInfo && !slashState && !hashState
-                  ? 'writer-rail-content-mask'
-                  : ''
-              }`}
+              className="relative z-10"
             >
             {/* Top Visuals for Thumbnail-Only & Both Modes */}
             {effectiveDisplayMode === 'thumbnail' && hasAssignedVisuals && doc.metadata.thumbnailMediaId && (
               <div className="mb-7 w-full">
-                <div className="w-full sq-md overflow-hidden border border-black/[0.08]">
+                <div className="w-full sq-md overflow-hidden border border-[var(--sc-border-neutral)]">
                   <MediaImage
                     mediaId={doc.metadata.thumbnailMediaId}
                     alt="Script thumbnail"
@@ -3225,7 +3685,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             {effectiveDisplayMode === 'both' && hasAssignedVisuals && (
               <div className="mb-7 w-full flex items-stretch gap-3.5">
                 <div
-                  className="min-w-0 aspect-video sq-md overflow-hidden border border-black/[0.08] bg-black/[0.02] flex items-center justify-center"
+                  className="min-w-0 aspect-video sq-md overflow-hidden border border-[var(--sc-border-neutral)] bg-[var(--sc-inset-soft)] flex items-center justify-center"
                   style={{ flex: '1.7778 1 0%' }}
                 >
                   <MediaImage
@@ -3238,7 +3698,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   />
                 </div>
                 <div
-                  className="min-w-0 aspect-[9/16] sq-md overflow-hidden border border-black/[0.08] bg-black/[0.02] flex items-center justify-center"
+                  className="min-w-0 aspect-[9/16] sq-md overflow-hidden border border-[var(--sc-border-neutral)] bg-[var(--sc-inset-soft)] flex items-center justify-center"
                   style={{ flex: '0.5625 1 0%' }}
                 >
                   <MediaImage
@@ -3275,7 +3735,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 className={`text-[32px] sm:text-[34px] font-bold leading-tight tracking-tight ${
                   isWriterAny
                     ? 'text-[#241B16] placeholder:text-[#8C7862]'
-                    : 'text-[#1D1D1F] placeholder:text-[#B5AEA4]'
+                    : 'text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)]'
                 }`}
               />
             </div>
@@ -3284,115 +3744,169 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               className={`app-ui-font mt-2 mb-6 pb-4 border-b flex flex-wrap items-center gap-4 text-[14px] tabular-nums ${
                 isWriterAny
                   ? 'border-[#8C7853]/25 text-[#5D4C3E]'
-                  : 'border-black/[0.07] text-[#7D756D]'
+                  : 'border-[var(--sc-border-neutral)] text-[var(--sc-muted)]'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
-                <FileText className="w-4 h-4 shrink-0 text-[#800020]/80" />
+                <FileText className="w-4 h-4 shrink-0 text-[var(--sc-accent)]/80" />
                 <span>{doc.metadata.wordCount} words</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 shrink-0 text-[#800020]/80" />
+                <BookOpen className="w-4 h-4 shrink-0 text-[var(--sc-accent)]/80" />
                 <span>
                   {doc.metadata.pageCount} {doc.metadata.pageCount === 1 ? 'page' : 'pages'}
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-4 h-4 shrink-0 text-[#800020]/80" />
+                <Clock className="w-4 h-4 shrink-0 text-[var(--sc-accent)]/80" />
                 <span>{formatDuration(doc.metadata.durationMinutes)}</span>
               </span>
             </div>
 
-            {/* Blocks List (scoped body typography CSS variables) */}
-            <div className="mt-8 space-y-4" style={bodyTypographyStyle}>
-              {doc.blocks.map((block, index) => {
-                if (block.type === 'infotable') return null;
-                const isFocused = focusedBlockId === block.id;
-                const isDimmed = writingEffectsEnabled && focusedBlockId !== null && !isFocused;
-                const writerRowOpacity = computeWriterRowOpacity(index);
-                const showFloatingColorBar =
-                  colorPaletteBlockId === block.id &&
-                  !(slashState?.blockId === block.id) &&
-                  !(hashState?.blockId === block.id);
+            {/* Virtualized Blocks List (scoped body typography CSS variables) */}
+            <div ref={blockListRef} className="mt-8" style={bodyTypographyStyle}>
+              {(() => {
+                const totalBlocks = doc.blocks.length;
+                if (totalBlocks === 0) return null;
 
-                // Compute sequential number for numbered-list blocks
-                let numberedOrder = 1;
-                if (block.type === 'numbered-list') {
-                  for (let p = index - 1; p >= 0; p--) {
-                    if (doc.blocks[p].type === 'numbered-list') numberedOrder++;
-                    else break;
-                  }
+                const vStart = Math.max(0, Math.min(windowRange.start, totalBlocks - 1));
+                const vEnd = Math.max(vStart, Math.min(windowRange.end, totalBlocks - 1));
+                const slots = blockLayoutSummary.slots;
+
+                const pinnedSet = new Set<number>();
+                const addPinById = (bid?: string | null) => {
+                  if (!bid) return;
+                  const idx = blockLayoutSummary.idMap.get(bid);
+                  if (idx !== undefined) pinnedSet.add(idx);
+                };
+                if (focusedBlockIndex >= 0) {
+                  pinnedSet.add(focusedBlockIndex);
+                  if (focusedBlockIndex > 0) pinnedSet.add(focusedBlockIndex - 1);
+                  if (focusedBlockIndex < totalBlocks - 1) pinnedSet.add(focusedBlockIndex + 1);
+                }
+                addPinById(dragBlockId);
+                addPinById(activeMatch?.blockId);
+                addPinById(slashState?.blockId);
+                addPinById(hashState?.blockId);
+                addPinById(turnIntoMenu?.blockId);
+                addPinById(colorPaletteBlockId);
+                addPinById(calloutIconMenu?.blockId);
+                addPinById(customColorPopover?.blockId);
+
+                const pinnedAbove: number[] = [];
+                const pinnedBelow: number[] = [];
+                for (const idx of pinnedSet) {
+                  if (idx < vStart) pinnedAbove.push(idx);
+                  else if (idx > vEnd) pinnedBelow.push(idx);
                 }
 
-                const hasHighlight = Boolean(block.highlightColor);
-                const isSearchHighlighted =
-                  findOpen && findQuery.trim() !== '' && activeMatch?.blockId === block.id;
-                const dropPos =
-                  dragOverTarget?.blockId === block.id ? dragOverTarget.position : null;
+                const topSpacerHeight = slots[vStart]?.top ?? 0;
+                const bottomStartOffset =
+                  (slots[vEnd]?.top ?? 0) + (slots[vEnd]?.height ?? 0);
+                const bottomSpacerHeight = Math.max(
+                  0,
+                  blockLayoutSummary.totalHeight - bottomStartOffset
+                );
 
-                return (
-                  <div
-                    key={block.id}
-                    data-block-id={block.id}
-                    ref={(el) => {
-                      registerBlockRow(block.id)(el);
-                      if (colorPaletteBlockId === block.id) {
-                        activeBlockRowRef.current = el;
-                      }
-                    }}
-                    onDragOver={(e) => {
-                      if (!dragBlockId || dragBlockId === block.id) return;
-                      e.preventDefault();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const position: 'above' | 'below' =
-                        e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
-                      setDragOverTarget({ blockId: block.id, position });
-                    }}
-                    onDragLeave={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                        if (dragOverTarget?.blockId === block.id) setDragOverTarget(null);
-                      }
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (dragBlockId && dragOverTarget) {
-                        reorderBlockOnDrop(
-                          dragBlockId,
-                          dragOverTarget.blockId,
-                          dragOverTarget.position
-                        );
-                      }
-                      setDragBlockId(null);
-                      setDragOverTarget(null);
-                    }}
-                    className={`script-block-row relative group/block transition-shadow ${
-                      hasHighlight
-                        ? '-mx-2.5 rounded-[14px] pl-5 pr-12 py-3.5'
-                        : 'sq-md pl-2.5 pr-11 py-1.5'
-                    } ${
-                      block.type === 'paragraph' &&
-                      block.content === '' &&
-                      index === doc.blocks.length - 1 &&
-                      index > 0 &&
-                      !hasHighlight
-                        ? 'mt-2'
-                        : ''
-                    } ${isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''} ${
-                      isSearchHighlighted
-                        ? isWriterAny
-                          ? 'ring-2 ring-[#800020]/45 bg-[#FFF9F2]/65'
-                          : 'ring-2 ring-[#D45060]/45 bg-[#F3E6D5]/40'
-                        : ''
-                    }`}
-                    style={
-                      {
-                        backgroundColor: block.highlightColor || undefined,
-                        '--writer-row-opacity': writerRowOpacity,
-                      } as React.CSSProperties
+                const renderBlockRow = (
+                  block: ScriptBlock,
+                  index: number,
+                  pinnedStyle?: React.CSSProperties
+                ) => {
+                  if (block.type === 'infotable') return null;
+                  const isFocused = focusedBlockId === block.id;
+                  const isDimmed =
+                    writingEffectsEnabled && focusedBlockId !== null && !isFocused;
+                  const writerRowOpacity = computeWriterRowOpacity(index);
+                  const showFloatingColorBar =
+                    colorPaletteBlockId === block.id &&
+                    !(slashState?.blockId === block.id) &&
+                    !(hashState?.blockId === block.id);
+                  const applyBlockMask =
+                    isFocused &&
+                    typewriterSliderActive &&
+                    !selectionInfo &&
+                    !slashState &&
+                    !hashState;
+
+                  // Compute sequential number for numbered-list blocks
+                  let numberedOrder = 1;
+                  if (block.type === 'numbered-list') {
+                    for (let p = index - 1; p >= 0; p--) {
+                      if (doc.blocks[p].type === 'numbered-list') numberedOrder++;
+                      else break;
                     }
-                    onFocus={() => setFocusedBlockId(block.id)}
-                    onBlurCapture={breakHistoryBurst}
-                  >
+                  }
+
+                  const hasHighlight = Boolean(block.highlightColor);
+                  const isSearchHighlighted =
+                    findOpen && findQuery.trim() !== '' && activeMatch?.blockId === block.id;
+                  const dropPos =
+                    dragOverTarget?.blockId === block.id ? dragOverTarget.position : null;
+
+                  return (
+                    <div
+                      key={block.id}
+                      data-block-id={block.id}
+                      ref={(el) => {
+                        registerBlockRow(block.id)(el);
+                        if (colorPaletteBlockId === block.id) {
+                          activeBlockRowRef.current = el;
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragBlockId || dragBlockId === block.id) return;
+                        e.preventDefault();
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const position: 'above' | 'below' =
+                          e.clientY < rect.top + rect.height / 2 ? 'above' : 'below';
+                        setDragOverTarget({ blockId: block.id, position });
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          if (dragOverTarget?.blockId === block.id) setDragOverTarget(null);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (dragBlockId && dragOverTarget) {
+                          reorderBlockOnDrop(
+                            dragBlockId,
+                            dragOverTarget.blockId,
+                            dragOverTarget.position
+                          );
+                        }
+                        setDragBlockId(null);
+                        setDragOverTarget(null);
+                      }}
+                      className={`script-block-row relative group/block transition-shadow ${
+                        hasHighlight
+                          ? '-mx-2.5 rounded-[14px] pl-5 pr-12 py-3.5'
+                          : 'sq-md pl-2.5 pr-11 py-1.5'
+                      } ${
+                        block.type === 'paragraph' &&
+                        block.content === '' &&
+                        index === doc.blocks.length - 1 &&
+                        index > 0 &&
+                        !hasHighlight
+                          ? 'mt-2'
+                          : ''
+                      } ${isFocused ? 'is-focused' : isDimmed ? 'is-dimmed' : ''} ${
+                        isSearchHighlighted
+                          ? isWriterAny
+                            ? 'ring-2 ring-[#800020]/45 bg-[#FFF9F2]/65'
+                            : 'ring-2 ring-[var(--sc-accent-soft)]/55 bg-[var(--sc-accent-tint)]'
+                          : ''
+                      }`}
+                      style={{
+                        backgroundColor: block.highlightColor || undefined,
+                        marginBottom:
+                          pinnedStyle || index === totalBlocks - 1 ? 0 : BLOCK_ROW_GAP,
+                        ...pinnedStyle,
+                      }}
+                      onFocus={() => setFocusedBlockId(block.id)}
+                      onBlurCapture={breakHistoryBurst}
+                    >
                     {/* Drag & Drop Target Line Indicator */}
                     {dropPos === 'above' && (
                       <div className="pointer-events-none absolute -top-2 inset-x-0 flex items-center z-30">
@@ -3425,8 +3939,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
                         } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                           showFloatingColorBar
-                            ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                            : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/60'
+                            ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
+                            : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
                         }`}
                       >
                         <Palette className="w-[18px] h-[18px]" />
@@ -3439,15 +3953,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         ref={colorBarRef}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={(e) => e.stopPropagation()}
-                        className="app-ui-font absolute right-0 bottom-full mb-2.5 z-30 rounded-[18px] bg-[#FFF9F2] backdrop-blur-xl border border-[#F3E6D5] shadow-[0_14px_38px_rgba(128,0,32,0.16)] px-4 py-3 flex items-center gap-3.5 animate-apple-popover"
+                        className="app-ui-font absolute right-0 bottom-full mb-2.5 z-30 rounded-[18px] bg-[var(--sc-surface)]/96 backdrop-blur-xl border border-[var(--sc-border-neutral)] shadow-[0_14px_38px_rgba(0,0,0,0.22)] px-4 py-3 flex items-center gap-3.5 animate-apple-popover"
                       >
                         {/* Text Color Swatches + Frameless Pipette Custom Picker */}
                         <div className="flex items-center gap-2">
-                          <span className="text-[14px] font-medium text-[#6E6E73] select-none mr-0.5">
+                          <span className="text-[14px] font-medium text-[var(--sc-muted)] select-none mr-0.5">
                             Text
                           </span>
                           {TEXT_COLORS.map((c) => {
-                            const active = (block.textColor || '#1D1D1F').toUpperCase() === c;
+                            const active =
+                              (block.textColor || (isPaperDark ? '#F2EAE0' : '#1D1D1F')).toUpperCase() === c;
                             return (
                               <Tooltip key={c} content={`Text color ${c}`} side="top">
                                 <button
@@ -3455,7 +3970,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                   aria-label={`Text color ${c}`}
                                   onClick={() => updateBlockColors(block.id, { textColor: c })}
                                   className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                                    active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
+                                    active ? 'scale-110 ring-2 ring-[var(--sc-accent)]' : 'hover:scale-105'
                                   }`}
                                   style={{ backgroundColor: c }}
                                 />
@@ -3484,18 +3999,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                       }
                                 );
                               }}
-                              className="w-7 h-7 sq-xs flex items-center justify-center text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
+                              className="w-7 h-7 sq-xs flex items-center justify-center text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
                             >
                               <Pipette className="w-[18px] h-[18px]" />
                             </button>
                           </Tooltip>
                         </div>
 
-                        <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
+                        <span className="w-px h-6 bg-[var(--sc-border-strong)] shrink-0" />
 
                         {/* Highlight Swatches + Frameless Pipette Custom Picker + Clear */}
                         <div className="flex items-center gap-2">
-                          <span className="text-[14px] font-medium text-[#6E6E73] select-none mr-0.5">
+                          <span className="text-[14px] font-medium text-[var(--sc-muted)] select-none mr-0.5">
                             Fill
                           </span>
                           {HIGHLIGHT_COLORS.map((c, idx) => {
@@ -3513,7 +4028,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     updateBlockColors(block.id, { highlightColor: c || undefined })
                                   }
                                   className={`w-6 h-6 rounded-[8px] border border-black/15 flex items-center justify-center text-[15px] leading-none transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                                    active ? 'scale-110 ring-2 ring-[#800020]' : 'hover:scale-105'
+                                    active ? 'scale-110 ring-2 ring-[var(--sc-accent)]' : 'hover:scale-105'
                                   }`}
                                   style={{ backgroundColor: c || '#FFFFFF' }}
                                 >
@@ -3544,7 +4059,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                       }
                                 );
                               }}
-                              className="w-7 h-7 sq-xs flex items-center justify-center text-[#D45060] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
+                              className="w-7 h-7 sq-xs flex items-center justify-center text-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
                             >
                               <Pipette className="w-[18px] h-[18px]" />
                             </button>
@@ -3558,7 +4073,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           block.type !== 'table' &&
                           block.type !== 'code' && (
                             <>
-                              <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
+                              <span className="w-px h-6 bg-[var(--sc-border-strong)] shrink-0" />
                               <div className="flex items-center gap-1" role="group" aria-label="Text alignment">
                                 {(
                                   [
@@ -3578,8 +4093,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                         onClick={() => updateBlockAlign(block.id, id)}
                                         className={`w-7 h-7 sq-xs flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                                           active
-                                            ? 'bg-[#800020] text-white shadow-xs'
-                                            : 'text-[#5A4D41] hover:text-[#800020] hover:bg-[#F3E6D5]/80'
+                                            ? 'bg-[var(--sc-accent-cta)] text-white shadow-xs'
+                                            : 'text-[var(--sc-text-secondary)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/80'
                                         }`}
                                       >
                                         <Icon className="w-4 h-4" />
@@ -3591,7 +4106,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             </>
                           )}
 
-                        <span className="w-px h-6 bg-[#800020]/[0.12] shrink-0" />
+                        <span className="w-px h-6 bg-[var(--sc-border-strong)] shrink-0" />
 
                         <Tooltip content="Close color palette" side="top">
                           <button
@@ -3601,7 +4116,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               setCustomColorPopover(null);
                             }}
                             aria-label="Close color palette"
-                            className="w-7 h-7 sq-xs flex items-center justify-center text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
+                            className="w-7 h-7 sq-xs flex items-center justify-center text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] transition-colors"
                           >
                             <X className="w-[18px] h-[18px]" />
                           </button>
@@ -3609,10 +4124,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       </div>
                     )}
 
-                    {/* Left Gutter: Subtle Grip Handle (⋮⋮) Only on Hover/Focus (No + button) */}
+                    {/* Left Gutter: Grip Handle (⋮⋮) visible on focus as well as hover, outside dimming */}
                     <div
-                      className={`absolute -left-8 sm:-left-9 select-none ${
-                        hasHighlight ? 'top-3.5' : 'top-2'
+                      className={`absolute select-none z-20 ${
+                        hasHighlight ? '-left-6 sm:-left-7 top-3.5' : '-left-8 sm:-left-9 top-2'
                       }`}
                     >
                       <Tooltip content="Turn Into or drag to reorder" side="left">
@@ -3647,10 +4162,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             );
                           }}
                           aria-label="Block Turn Into and actions"
-                          className={`w-7 h-7 sq-xs flex items-center justify-center text-[#86868B] cursor-grab active:cursor-grabbing hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-all ${
+                          className={`w-7 h-7 sq-xs flex items-center justify-center text-[var(--sc-muted-soft)] cursor-grab active:cursor-grabbing hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/80 transition-all ${
                             turnIntoMenu?.blockId === block.id
-                              ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
-                              : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
+                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
+                              : isFocused
+                                ? 'opacity-55 pointer-events-auto hover:opacity-100 group-hover/block:opacity-100 focus-visible:opacity-100'
+                                : 'opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
                           }`}
                         >
                           <GripVertical className="w-[18px] h-[18px]" />
@@ -3658,11 +4175,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       </Tooltip>
                     </div>
 
+                  <div
+                    data-writer-block-mask={applyBlockMask ? 'true' : undefined}
+                    className={`script-block-content ${applyBlockMask ? 'writer-block-rail-mask' : ''}`}
+                    style={{ '--writer-row-opacity': writerRowOpacity } as React.CSSProperties}
+                  >
+
                   {block.type === 'divider' && (
                     <div className="py-3 flex items-center gap-2">
                       <hr
                         className={`flex-1 ${
-                          isWriterAny ? 'border-[#9C8465]/40' : 'border-[#800020]/15'
+                          isWriterAny ? 'border-[#9C8465]/40' : 'border-[var(--sc-border-strong)]'
                         }`}
                       />
                     </div>
@@ -3687,7 +4210,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onUndo={handleUndo}
                       onRedo={handleRedo}
                       placeholder={`Heading ${block.type.replace('heading', '')}...`}
-                      placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
+                      placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
                       style={{
                         color: resolveBlockTextColor(block.textColor, block.highlightColor),
                       }}
@@ -3715,7 +4238,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }}
                         aria-hidden="true"
                       >
-                        <span className="w-2 h-2 rounded-full bg-[#800020]" />
+                        <span className="w-2 h-2 rounded-full bg-[var(--sc-accent)]" />
                       </span>
                       <RichInlineField
                         ref={registerRichField(block.id)}
@@ -3732,7 +4255,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -3749,7 +4272,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           fontSize: 'var(--script-body-font-size, 17px)',
                           lineHeight: 'var(--script-body-line-height, 1.65)',
                         }}
-                        className="font-semibold text-[#800020] tabular-nums shrink-0 select-none"
+                        className="font-semibold text-[var(--sc-accent)] tabular-nums shrink-0 select-none"
                       >
                         {numberedOrder}.
                       </span>
@@ -3768,7 +4291,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -3798,10 +4321,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }}
                         className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-all ${
                           block.checked
-                            ? 'bg-[#800020] border-[#800020] text-white'
+                            ? 'bg-[var(--sc-accent-cta)] border-[var(--sc-accent-cta)] text-white'
                             : isWriterAny
                               ? 'bg-[#EFE4D2]/85 border-[#8C7862] hover:border-[#800020]'
-                              : 'bg-white border-[#8E8A84] hover:border-[#800020]'
+                              : 'bg-[var(--sc-surface)] border-[var(--sc-border-strong)] hover:border-[var(--sc-accent)]'
                         }`}
                       >
                         {block.checked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
@@ -3821,7 +4344,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="To-do / Script beat..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
                         style={{
                           color: resolveBlockTextColor(block.textColor, block.highlightColor),
                           fontSize: 'var(--script-body-font-size, 17px)',
@@ -3840,7 +4363,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       className={`writer-toggle-card sq-md border p-4 ${
                         isWriterAny
                           ? 'border-[#8C7853]/25 bg-[#EDE4CC]/70'
-                          : 'border-black/[0.08] bg-[#F3E6D5]/55'
+                          : 'border-[var(--sc-border-neutral)] bg-[var(--sc-inset)]/55'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-2.5">
@@ -3856,7 +4379,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           className={
                             isWriterAny
                               ? 'text-[#5D4C3E] hover:text-[#800020]'
-                              : 'text-[#6E6E73] hover:text-[#800020]'
+                              : 'text-[var(--sc-muted)] hover:text-[var(--sc-accent)]'
                           }
                         >
                           {block.collapsed ? (
@@ -3882,8 +4405,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           placeholder="Section heading..."
                           style={{ fontFamily: 'inherit' }}
-                          className={`writer-toggle-heading flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] text-[#800020] ${
-                            isWriterAny ? 'placeholder:text-[#8C7862]' : ''
+                          className={`writer-toggle-heading flex-1 text-[16px] font-semibold bg-transparent outline-none placeholder:font-[inherit] text-[var(--sc-accent)] ${
+                            isWriterAny ? 'placeholder:text-[#8C7862]' : 'placeholder:text-[var(--sc-muted-soft)]'
                           }`}
                         />
                       </div>
@@ -3923,13 +4446,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <div
                       data-scoped-rail-box="true"
                       className={`rounded-[14px] border px-5 py-3.5 flex items-start gap-3 ${
-                        isWriterAny ? 'border-[#800020]/[0.15]' : 'border-[#800020]/[0.12]'
+                        isWriterAny ? 'border-[#800020]/[0.15]' : 'border-[var(--sc-border-strong)]'
                       } ${
                         block.highlightColor
                           ? ''
                           : isWriterAny
                             ? 'bg-[#EDE4CC]/75'
-                            : 'bg-[#F3E6D5]/70'
+                            : 'bg-[var(--sc-inset)]/70'
                       }`}
                     >
                       <Tooltip content="Customize callout icon / cue" side="top">
@@ -3953,10 +4476,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             );
                           }}
                           aria-label="Customize callout icon or cue"
-                          className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[#800020] flex items-center justify-center text-[16px] font-semibold transition-colors ${
+                          className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[var(--sc-accent)] flex items-center justify-center text-[16px] font-semibold transition-colors ${
                             isWriterAny
                               ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45'
-                              : 'bg-white/90 border-black/[0.08] hover:border-[#D45060]/50'
+                              : 'bg-[var(--sc-surface)]/90 border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/50'
                           }`}
                         >
                           {block.calloutIcon || '💡'}
@@ -3981,7 +4504,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           onRedo={handleRedo}
                           placeholder="Director cue, [SFX], [B-Roll], or voiceover note..."
                           placeholderClassName={
-                            isWriterAny ? 'text-[#7A6855]' : 'text-[#8E8A84]'
+                            isWriterAny ? 'text-[#7A6855]' : 'text-[var(--sc-muted-soft)]'
                           }
                           style={{
                             color: resolveBlockTextColor(block.textColor, block.highlightColor),
@@ -4000,7 +4523,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       className={`rounded-[14px] border px-5 py-3.5 space-y-2 ${
                         isWriterAny
                           ? 'border-[#8C7853]/25 bg-[#EAE0C5]/75'
-                          : 'border-black/[0.08] bg-[#F3E6D5]/65'
+                          : 'border-[var(--sc-border-neutral)] bg-[var(--sc-inset)]/65'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -4014,8 +4537,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             )
                           }
                           placeholder="Code / Prompt"
-                          className={`bg-transparent text-[14px] font-semibold outline-none w-36 text-[#800020] ${
-                            isWriterAny ? 'placeholder:text-[#8C7862]' : ''
+                          className={`bg-transparent text-[14px] font-semibold outline-none w-36 text-[var(--sc-accent)] ${
+                            isWriterAny ? 'placeholder:text-[#8C7862]' : 'placeholder:text-[var(--sc-muted-soft)]'
                           }`}
                         />
                         <button
@@ -4028,17 +4551,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs border text-[14px] font-medium transition-colors ${
                             isWriterAny
                               ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45 text-[#241B16]'
-                              : 'bg-white border-black/[0.08] hover:border-[#D45060]/50 text-[#1D1D1F]'
+                              : 'bg-[var(--sc-surface)] border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/50 text-[var(--sc-text)]'
                           }`}
                         >
                           {copiedCodeBlockId === block.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-[#248A3D]" />
+                              <Check className="w-3.5 h-3.5 text-[var(--sc-success-text)]" />
                               <span>Copied</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5 text-[#800020]" />
+                              <Copy className="w-3.5 h-3.5 text-[var(--sc-accent)]" />
                               <span>Copy</span>
                             </>
                           )}
@@ -4065,7 +4588,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'quote' && (
-                    <div className="border-l-4 border-[#800020] pl-4 py-1.5 flex items-start gap-2.5">
+                    <div className="border-l-4 border-[var(--sc-accent)] pl-4 py-1.5 flex items-start gap-2.5">
                       <span
                         className="inline-flex items-center shrink-0"
                         style={{
@@ -4074,7 +4597,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         }}
                         aria-hidden="true"
                       >
-                        <Quote className="w-5 h-5 text-[#800020] opacity-75" />
+                        <Quote className="w-5 h-5 text-[var(--sc-accent)] opacity-75" />
                       </span>
                       <RichInlineField
                         ref={registerRichField(block.id)}
@@ -4091,7 +4614,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="Quotation or memorable line..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[#B5AEA4]'}
+                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
                         style={{
                           color: resolveBlockTextColor(
                             block.textColor,
@@ -4112,22 +4635,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       className={`sq-md border overflow-hidden ${
                         isWriterAny
                           ? 'border-[#8C7853]/30 bg-[#FAF5E8]/90'
-                          : 'border-black/[0.08] bg-white'
+                          : 'border-[var(--sc-border-neutral)] bg-[var(--sc-surface)]'
                       }`}
                     >
                       <div
                         className={`px-4 py-2.5 border-b flex items-center justify-between ${
                           isWriterAny
                             ? 'bg-[#EDE4CC]/85 border-[#8C7853]/25'
-                            : 'bg-[#F3E6D5]/75 border-black/[0.06]'
+                            : 'bg-[var(--sc-inset)]/75 border-[var(--sc-border-neutral)]'
                         }`}
                       >
                         <div
                           className={`flex items-center gap-2 text-[14px] font-semibold ${
-                            isWriterAny ? 'text-[#241B16]' : 'text-[#3A3A3C]'
+                            isWriterAny ? 'text-[#241B16]' : 'text-[var(--sc-text-secondary)]'
                           }`}
                         >
-                          <TableIcon className="w-4 h-4 text-[#800020]" />
+                          <TableIcon className="w-4 h-4 text-[var(--sc-accent)]" />
                           <input
                             value={block.label || 'Table'}
                             onChange={(e) =>
@@ -4155,7 +4678,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             className={`px-2.5 py-1 sq-xs border ${
                               isWriterAny
                                 ? 'bg-[#FFF9F2] border-[#B8A182]/55 text-[#241B16] hover:border-[#800020]/45'
-                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
+                                : 'bg-[var(--sc-surface)] border-[var(--sc-border-neutral)] text-[var(--sc-text)] hover:border-[var(--sc-accent-soft)]/50'
                             }`}
                           >
                             + Row
@@ -4176,7 +4699,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             className={`px-2.5 py-1 sq-xs border ${
                               isWriterAny
                                 ? 'bg-[#FFF9F2] border-[#B8A182]/55 text-[#241B16] hover:border-[#800020]/45'
-                                : 'bg-white border-black/[0.08] hover:border-[#D45060]/50'
+                                : 'bg-[var(--sc-surface)] border-[var(--sc-border-neutral)] text-[var(--sc-text)] hover:border-[var(--sc-accent-soft)]/50'
                             }`}
                           >
                             + Col
@@ -4193,7 +4716,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                   rIdx === 0
                                     ? isWriterAny
                                       ? 'bg-[#EFE4D2]/75 font-semibold'
-                                      : 'bg-[#FFF9F2] font-semibold'
+                                      : 'bg-[var(--sc-bg)] font-semibold'
                                     : ''
                                 }
                               >
@@ -4203,7 +4726,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                     className={`border-t border-r last:border-r-0 p-2.5 ${
                                       isWriterAny
                                         ? 'border-[#B8A182]/40'
-                                        : 'border-black/[0.06]'
+                                        : 'border-[var(--sc-border-neutral)]'
                                     }`}
                                   >
                                     <input
@@ -4226,7 +4749,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                       }}
                                       style={{ fontFamily: 'inherit' }}
                                       className={`w-full bg-transparent text-[14px] leading-normal outline-none ${
-                                        isWriterAny ? 'text-[#241B16]' : 'text-[#1D1D1F]'
+                                        isWriterAny ? 'text-[#241B16]' : 'text-[var(--sc-text)]'
                                       }`}
                                     />
                                   </td>
@@ -4244,14 +4767,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       className={`sq-md border p-3.5 ${
                         isWriterAny
                           ? 'border-[#B8A182]/50 bg-[#EFE4D2]/60'
-                          : 'border-black/[0.08] bg-[#F3E6D5]/45'
+                          : 'border-[var(--sc-border-neutral)] bg-[var(--sc-inset)]/45'
                       }`}
                     >
                       <div className="w-full sq-sm overflow-hidden flex items-center justify-center">
                         <MediaImage
                           mediaId={block.imageId}
                           alt={block.imageCaption || 'Script image'}
-                          variant="thumbnail"
+                          variant="inline"
                           fit="contain"
                           className="w-full h-auto block"
                         />
@@ -4269,7 +4792,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         className={`mt-2.5 w-full text-center text-[14px] bg-transparent outline-none ${
                           isWriterAny
                             ? 'text-[#5D4C3E] placeholder:text-[#8C7862]'
-                            : 'text-[#6E6E73]'
+                            : 'text-[var(--sc-muted)]'
                         }`}
                       />
                     </div>
@@ -4337,7 +4860,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       placeholderClassName={
                         isWriterAny
                           ? 'italic text-[#7A6855] opacity-65 tracking-[0.015em] [word-spacing:0.06em]'
-                          : 'italic text-[#8E8A84] opacity-50 tracking-[0.015em] [word-spacing:0.06em]'
+                          : 'italic text-[var(--sc-muted-soft)] opacity-60 tracking-[0.015em] [word-spacing:0.06em]'
                       }
                       style={{
                         color: resolveBlockTextColor(block.textColor, block.highlightColor),
@@ -4347,65 +4870,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     />
                   )}
 
-                  {/* Clean Slash (/) Command Palette */}
-                  {slashState && slashState.blockId === block.id && (
-                    <div className="mt-2 w-72 max-h-84 overflow-y-auto apple-popover p-2 z-40 animate-apple-popover">
-                      {groupedSlashItems.length === 0 ? (
-                        <div className="px-3 py-4 text-[14px] text-[#86868B] text-center">
-                          No matching blocks
-                        </div>
-                      ) : (
-                        groupedSlashItems.map((group) => (
-                          <div key={group.category} className="mb-2 last:mb-0">
-                            <div className="px-2.5 py-1 text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
-                              {group.category}
-                            </div>
-                            <div className="space-y-0.5">
-                              {group.items.map(({ item, flatIndex }) => {
-                                const active = flatIndex === slashState.selectedIndex;
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onMouseDown={(e) => {
-                                      e.preventDefault();
-                                      item.action(block.id);
-                                    }}
-                                    className={`w-full text-left px-3 py-2 sq-sm flex items-center gap-3 transition-colors ${
-                                      active
-                                        ? 'bg-[#800020] text-white'
-                                        : 'hover:bg-[#F3E6D5]/60 text-[#1D1D1F]'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`shrink-0 ${
-                                        active ? 'text-white' : 'text-[#6E6E73]'
-                                      }`}
-                                    >
-                                      {item.icon}
-                                    </span>
-                                    <span className="text-[14.5px] font-medium truncate">
-                                      {item.label}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  )}
-
                   {/* Hash (#) Quick-Template Autocomplete */}
                   {hashState && hashState.blockId === block.id && (
-                    <div className="mt-2 w-80 max-h-64 overflow-y-auto apple-popover border-[#800020]/20 p-2 z-40 animate-apple-popover">
-                      <div className="px-2.5 py-1 flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-wider text-[#800020]">
+                    <div className="mt-2 w-80 max-h-64 overflow-y-auto apple-popover border-[var(--sc-border-strong)] p-2 z-40 animate-apple-popover">
+                      <div className="px-2.5 py-1 flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-wider text-[var(--sc-accent)]">
                         <Hash className="w-3.5 h-3.5" />
                         <span>Templates</span>
                       </div>
                       {filteredHashTemplates.length === 0 ? (
-                        <div className="px-3 py-3 text-[14px] text-[#86868B] text-center">
+                        <div className="px-3 py-3 text-[14px] text-[var(--sc-muted-soft)] text-center">
                           No matching template
                         </div>
                       ) : (
@@ -4419,8 +4892,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             }}
                             className={`w-full text-left px-3 py-2 sq-sm transition-colors flex items-center justify-between ${
                               idx === hashState.selectedIndex
-                                ? 'bg-[#800020] text-white'
-                                : 'hover:bg-[#F3E6D5]/60 text-[#1D1D1F]'
+                                ? 'bg-[var(--sc-accent-cta)] text-white'
+                                : 'hover:bg-[var(--sc-inset)]/60 text-[var(--sc-text)]'
                             }`}
                           >
                             <span className="text-[15px] font-medium truncate">{tpl.name}</span>
@@ -4428,7 +4901,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               className={`text-[13px] font-mono ${
                                 idx === hashState.selectedIndex
                                   ? 'text-white/85'
-                                  : 'text-[#86868B]'
+                                  : 'text-[var(--sc-muted-soft)]'
                               }`}
                             >
                               #{tpl.keyword}
@@ -4438,9 +4911,52 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
-              );
-            })}
+                  );
+                };
+
+                const visibleNodes: React.ReactNode[] = [];
+                for (let idx = vStart; idx <= vEnd; idx++) {
+                  visibleNodes.push(renderBlockRow(doc.blocks[idx], idx));
+                }
+
+                return (
+                  <>
+                    {topSpacerHeight > 0 && (
+                      <div
+                        className="relative"
+                        style={{ height: `${topSpacerHeight}px` }}
+                      >
+                        {pinnedAbove.map((idx) =>
+                          renderBlockRow(doc.blocks[idx], idx, {
+                            position: 'absolute',
+                            top: `${slots[idx].top}px`,
+                            left: 0,
+                            right: 0,
+                          })
+                        )}
+                      </div>
+                    )}
+                    {visibleNodes}
+                    {bottomSpacerHeight > 0 && (
+                      <div
+                        className="relative"
+                        style={{ height: `${bottomSpacerHeight}px` }}
+                      >
+                        {pinnedBelow.map((idx) =>
+                          renderBlockRow(doc.blocks[idx], idx, {
+                            position: 'absolute',
+                            top: `${slots[idx].top - bottomStartOffset}px`,
+                            left: 0,
+                            right: 0,
+                          })
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
             </div>
           </div>
@@ -4450,43 +4966,43 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       {/* Make it a Template Modal */}
       {tplModalOpen && (
-        <div className="fixed inset-0 bg-black/25 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-fade-up">
-            <h3 className="text-[20px] font-bold text-[#1D1D1F]">Make it a Template</h3>
-            <p className="text-[14px] text-[#6E6E73] mt-1">
+        <div className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-fade-up">
+            <h3 className="text-[20px] font-bold text-[var(--sc-text)]">Make it a Template</h3>
+            <p className="text-[14px] text-[var(--sc-muted)] mt-1">
               Set a quick keyword to trigger this script layout via{' '}
-              <code className="px-1.5 py-0.5 sq-xs bg-[#F3E6D5] text-[#800020]">#keyword</code>.
+              <code className="px-1.5 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-accent)]">#keyword</code>.
             </p>
             <div className="mt-4 space-y-3.5">
               <div>
-                <label className="block text-[13px] font-semibold uppercase text-[#86868B] mb-1">
+                <label className="block text-[13px] font-semibold uppercase text-[var(--sc-muted-soft)] mb-1">
                   Template Title
                 </label>
                 <input
                   value={tplName}
                   onChange={(e) => setTplName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                  className="w-full px-3.5 py-2.5 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
                 />
               </div>
               <div>
-                <label className="block text-[13px] font-semibold uppercase text-[#86868B] mb-1">
+                <label className="block text-[13px] font-semibold uppercase text-[var(--sc-muted-soft)] mb-1">
                   Shortcut Keyword
                 </label>
-                <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
-                  <span className="text-[16px] font-bold text-[#800020] mr-1">#</span>
+                <div className="flex items-center sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] px-3.5 py-2.5 focus-within:bg-[var(--sc-surface)] focus-within:ring-2 focus-within:ring-[var(--sc-accent-soft)]/30">
+                  <span className="text-[16px] font-bold text-[var(--sc-accent)] mr-1">#</span>
                   <input
                     autoFocus
                     value={tplKeyword}
                     onChange={(e) => setTplKeyword(normalizeTemplateKeyword(e.target.value))}
                     placeholder="movie-recap"
-                    className="flex-1 bg-transparent font-mono text-[14.5px] outline-none"
+                    className="flex-1 bg-transparent font-mono text-[14.5px] text-[var(--sc-text)] outline-none"
                   />
                 </div>
               </div>
-              <div className="px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-[#800020]/10 text-[14px] text-[#3A3A3C] space-y-1">
+              <div className="px-3.5 py-2.5 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border)] text-[14px] text-[var(--sc-text-secondary)] space-y-1">
                 <div>
                   Saves active Paragraph Font Size:{' '}
-                  <strong className="text-[#800020]">
+                  <strong className="text-[var(--sc-accent)]">
                     {activeBodyPresetCfg.label} ({activeBodyPresetCfg.sizeLabel})
                   </strong>
                 </div>
@@ -4494,7 +5010,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   doc.metadata.typography?.secondaryFont) && (
                   <div>
                     Saves Script Fonts:{' '}
-                    <strong className="text-[#800020]">
+                    <strong className="text-[var(--sc-accent)]">
                       {effectiveFonts.primaryFont} / {effectiveFonts.secondaryFont}
                     </strong>
                   </div>
@@ -4505,7 +5021,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setTplModalOpen(false)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Cancel
               </button>
@@ -4535,7 +5051,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   setTplModalOpen(false);
                   showToast(`Saved template #${kw}`);
                 }}
-                className="px-5 py-2 sq-sm bg-[#800020] text-white text-[14px] font-semibold hover:bg-[#D45060] transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] text-white text-[14px] font-semibold hover:bg-[var(--sc-accent-cta-hover)] transition-colors"
               >
                 Save Template
               </button>
@@ -4547,15 +5063,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       {/* Overwrite Template Confirmation Modal */}
       {templateEditMode && overwriteConfirmOpen && (
         <div
-          className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setOverwriteConfirmOpen(false);
           }}
         >
-          <div className="w-full max-w-[480px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4">
-            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Overwrite Saved Template?</h3>
-            <p className="text-[14px] text-[#6E6E73]">
-              Update <strong className="text-[#1D1D1F]">{templateEditMode.template.name}</strong>{' '}
+          <div className="w-full max-w-[480px] sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-4">
+            <h3 className="text-[19px] font-bold text-[var(--sc-text)]">Overwrite Saved Template?</h3>
+            <p className="text-[14px] text-[var(--sc-muted)]">
+              Update <strong className="text-[var(--sc-text)]">{templateEditMode.template.name}</strong>{' '}
               (#{templateEditMode.template.keyword}) with your current edits. Future scripts using
               this template will use the updated structure.
             </p>
@@ -4563,7 +5079,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setOverwriteConfirmOpen(false)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Cancel
               </button>
@@ -4578,7 +5094,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     ),
                   });
                 }}
-                className="px-4 py-2 sq-sm bg-[#F3E6D5] text-[#800020] text-[14px] font-semibold hover:bg-[#E8D5BC] transition-colors"
+                className="px-4 py-2 sq-sm bg-[var(--sc-inset)] text-[var(--sc-accent)] text-[14px] font-semibold hover:bg-[var(--sc-inset-deep)] transition-colors"
               >
                 Save as New Copy
               </button>
@@ -4589,7 +5105,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   setOverwriteConfirmOpen(false);
                   showToast('Saved changes to template');
                 }}
-                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 Overwrite Template
               </button>
@@ -4618,26 +5134,26 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               setSaveCopyModal(null);
               showToast(`Saved copy #${cleanKw}`);
             }}
-            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4"
+            className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-4"
           >
-            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Save as New Template Copy</h3>
+            <h3 className="text-[19px] font-bold text-[var(--sc-text)]">Save as New Template Copy</h3>
             <div>
-              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+              <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                 Template Name
               </label>
               <input
                 autoFocus
                 value={saveCopyModal.name}
                 onChange={(e) => setSaveCopyModal({ ...saveCopyModal, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                className="w-full px-3.5 py-2.5 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
               />
             </div>
             <div>
-              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+              <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                 Shortcut Keyword
               </label>
-              <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
-                <span className="text-[15px] font-bold text-[#800020] mr-1">#</span>
+              <div className="flex items-center sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] px-3.5 py-2.5 focus-within:bg-[var(--sc-surface)] focus-within:ring-2 focus-within:ring-[var(--sc-accent-soft)]/30">
+                <span className="text-[15px] font-bold text-[var(--sc-accent)] mr-1">#</span>
                 <input
                   value={saveCopyModal.keyword}
                   onChange={(e) =>
@@ -4646,7 +5162,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       keyword: normalizeTemplateKeyword(e.target.value),
                     })
                   }
-                  className="flex-1 bg-transparent text-[14px] outline-none"
+                  className="flex-1 bg-transparent text-[14px] text-[var(--sc-text)] outline-none"
                 />
               </div>
             </div>
@@ -4654,13 +5170,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setSaveCopyModal(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 Save Copy
               </button>
@@ -4672,7 +5188,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       {/* Rename Template Modal (Template Edit Mode) */}
       {templateEditMode && renameTplModal && (
         <div
-          className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setRenameTplModal(null);
           }}
@@ -4689,26 +5205,26 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               setRenameTplModal(null);
               showToast(`Renamed template to ${cleanName}`);
             }}
-            className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4"
+            className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-4"
           >
-            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Rename Template</h3>
+            <h3 className="text-[19px] font-bold text-[var(--sc-text)]">Rename Template</h3>
             <div>
-              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+              <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                 Template Name
               </label>
               <input
                 autoFocus
                 value={renameTplModal.name}
                 onChange={(e) => setRenameTplModal({ ...renameTplModal, name: e.target.value })}
-                className="w-full px-3.5 py-2.5 sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                className="w-full px-3.5 py-2.5 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
               />
             </div>
             <div>
-              <label className="block text-[14px] font-semibold text-[#5A4D41] mb-1">
+              <label className="block text-[14px] font-semibold text-[var(--sc-text-secondary)] mb-1">
                 Shortcut Keyword
               </label>
-              <div className="flex items-center sq-sm bg-[#F3E6D5]/55 border border-black/[0.06] px-3.5 py-2.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
-                <span className="text-[15px] font-bold text-[#800020] mr-1">#</span>
+              <div className="flex items-center sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] px-3.5 py-2.5 focus-within:bg-[var(--sc-surface)] focus-within:ring-2 focus-within:ring-[var(--sc-accent-soft)]/30">
+                <span className="text-[15px] font-bold text-[var(--sc-accent)] mr-1">#</span>
                 <input
                   value={renameTplModal.keyword}
                   onChange={(e) =>
@@ -4717,7 +5233,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       keyword: normalizeTemplateKeyword(e.target.value),
                     })
                   }
-                  className="flex-1 bg-transparent text-[14px] outline-none"
+                  className="flex-1 bg-transparent text-[14px] text-[var(--sc-text)] outline-none"
                 />
               </div>
             </div>
@@ -4725,13 +5241,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setRenameTplModal(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 Save Name
               </button>
@@ -4743,22 +5259,22 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       {/* Delete Template Confirmation Modal (Template Edit Mode) */}
       {templateEditMode && deleteTplConfirmOpen && (
         <div
-          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setDeleteTplConfirmOpen(false);
           }}
         >
-          <div className="w-full max-w-[460px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4">
-            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Delete Saved Template?</h3>
-            <p className="text-[14px] text-[#6E6E73]">
-              Delete <strong className="text-[#1D1D1F]">{templateEditMode.template.name}</strong>?
+          <div className="w-full max-w-[460px] sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-4">
+            <h3 className="text-[19px] font-bold text-[var(--sc-text)]">Delete Saved Template?</h3>
+            <p className="text-[14px] text-[var(--sc-muted)]">
+              Delete <strong className="text-[var(--sc-text)]">{templateEditMode.template.name}</strong>?
               Existing scripts remain safe.
             </p>
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteTplConfirmOpen(false)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Cancel
               </button>
@@ -4768,7 +5284,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   setDeleteTplConfirmOpen(false);
                   templateEditMode.onDeleteTemplate();
                 }}
-                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 Delete Template
               </button>
@@ -4780,23 +5296,23 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       {/* Unsaved Template Edits Prompt on Back */}
       {templateEditMode && discardLeaveConfirmOpen && (
         <div
-          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setDiscardLeaveConfirmOpen(false);
           }}
         >
-          <div className="w-full max-w-[480px] sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-4">
-            <h3 className="text-[19px] font-bold text-[#1D1D1F]">Unsaved Template Changes</h3>
-            <p className="text-[14px] text-[#6E6E73]">
+          <div className="w-full max-w-[480px] sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-4">
+            <h3 className="text-[19px] font-bold text-[var(--sc-text)]">Unsaved Template Changes</h3>
+            <p className="text-[14px] text-[var(--sc-muted)]">
               Save your changes to{' '}
-              <strong className="text-[#1D1D1F]">{templateEditMode.template.name}</strong> before
+              <strong className="text-[var(--sc-text)]">{templateEditMode.template.name}</strong> before
               leaving, or discard them?
             </p>
             <div className="flex flex-wrap justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDiscardLeaveConfirmOpen(false)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]/70"
               >
                 Keep Editing
               </button>
@@ -4806,7 +5322,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   setDiscardLeaveConfirmOpen(false);
                   onBack();
                 }}
-                className="px-4 py-2 sq-sm bg-white border border-[#D45060]/35 text-[#800020] text-[14px] font-semibold hover:bg-[#D45060]/10 transition-colors"
+                className="px-4 py-2 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-accent-soft)]/35 text-[var(--sc-accent)] text-[14px] font-semibold hover:bg-[var(--sc-accent-tint)] transition-colors"
               >
                 Discard & Leave
               </button>
@@ -4817,7 +5333,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   setDiscardLeaveConfirmOpen(false);
                   onBack();
                 }}
-                className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
               >
                 Save & Leave
               </button>
@@ -4827,11 +5343,102 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       )}
 
       {toastMsg && (
-        <div className="fixed bottom-6 right-6 px-4 py-3 sq-sm bg-[#1D1D1F] text-white text-[14px] font-medium shadow-xl flex items-center gap-2 z-50 animate-fade-up">
-          <Check className="w-4 h-4 text-[#D45060]" />
+        <div className="fixed bottom-6 right-6 px-4 py-3 sq-sm bg-[var(--sc-tooltip-bg)] text-[var(--sc-tooltip-text)] text-[14px] font-medium shadow-xl border border-[var(--sc-border-neutral)] flex items-center gap-2 z-50 animate-fade-up">
+          <Check className="w-4 h-4 text-[var(--sc-accent-soft)]" />
           <span>{toastMsg}</span>
         </div>
       )}
+
+      {/* PORTAL: Caret-Anchored Compact Slash (/) Command Palette */}
+      {slashState &&
+        (() => {
+          const pos = computeApplePopoverPosition(slashState.anchor, 260, 276);
+          const isUnfiltered = slashState.query.trim() === '';
+          return createPortal(
+            <div
+              ref={slashMenuRef}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                maxHeight: Math.min(284, pos.maxHeight),
+                zIndex: 9999,
+              }}
+              className="w-[260px] overflow-y-auto apple-popover p-2 animate-apple-popover"
+            >
+              {groupedSlashItems.length === 0 ? (
+                <div className="px-3 py-3 text-[14px] text-[var(--sc-muted-soft)] text-center">
+                  No matching blocks
+                </div>
+              ) : (
+                groupedSlashItems.map((group) => (
+                  <div key={group.category} className="mb-1.5 last:mb-0">
+                    <div className="px-2 py-0.5 text-[13px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
+                      {group.category}
+                    </div>
+                    {group.category === 'Headings' && isUnfiltered ? (
+                      <div className="grid grid-cols-6 gap-1 px-1 py-0.5">
+                        {group.items.map(({ item, flatIndex }, i) => {
+                          const active = flatIndex === slashState.selectedIndex;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                item.action(slashState.blockId);
+                              }}
+                              className={`h-8 sq-xs flex items-center justify-center text-[14px] font-semibold transition-colors ${
+                                active
+                                  ? 'bg-[var(--sc-accent-cta)] text-white'
+                                  : 'bg-[var(--sc-inset)]/45 hover:bg-[var(--sc-inset)] text-[var(--sc-text)]'
+                              }`}
+                            >
+                              H{i + 1}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="space-y-0.5">
+                        {group.items.map(({ item, flatIndex }) => {
+                          const active = flatIndex === slashState.selectedIndex;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                item.action(slashState.blockId);
+                              }}
+                              className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 transition-colors ${
+                                active
+                                  ? 'bg-[var(--sc-accent-cta)] text-white'
+                                  : 'hover:bg-[var(--sc-inset)]/60 text-[var(--sc-text)]'
+                              }`}
+                            >
+                              <span
+                                className={`shrink-0 ${
+                                  active ? 'text-white' : 'text-[var(--sc-muted)]'
+                                }`}
+                              >
+                                {item.icon}
+                              </span>
+                              <span className="text-[14px] font-medium truncate">
+                                {item.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>,
+            document.body
+          );
+        })()}
 
       {/* PORTAL: Notion-Style Grip "Turn Into" & Block Actions Menu */}
       {turnIntoMenu &&
@@ -4888,7 +5495,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             >
               {convertibleTypes.has(targetBlock.type) && (
                 <div className="mb-2">
-                  <div className="px-2.5 py-1 text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
+                  <div className="px-2.5 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
                     Turn Into
                   </div>
                   <div className="space-y-0.5">
@@ -4904,8 +5511,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center justify-between gap-2 text-[14px] transition-colors ${
                             active
-                              ? 'bg-[#800020] text-white font-medium'
-                              : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/65'
+                              ? 'bg-[var(--sc-accent-cta)] text-white font-medium'
+                              : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                           }`}
                         >
                           <span className="flex items-center gap-2.5">
@@ -4917,11 +5524,25 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       );
                     })}
                   </div>
-                  <hr className="my-2 border-black/[0.07]" />
+                  <hr className="my-2 border-[var(--sc-border-neutral)]" />
                 </div>
               )}
 
               <div className="space-y-0.5">
+                {targetBlock.type !== 'toggle' &&
+                  convertibleTypes.has(targetBlock.type) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        wrapBlockIntoToggleSection(targetBlock.id);
+                        setTurnIntoMenu(null);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] font-medium text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/70"
+                    >
+                      <ListCollapse className="w-4 h-4 shrink-0" />
+                      <span>Wrap into Section (Toggle)</span>
+                    </button>
+                  )}
                 <button
                   type="button"
                   disabled={targetIndex <= 0}
@@ -4929,9 +5550,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     moveBlockByDelta(targetBlock.id, -1);
                     setTurnIntoMenu(null);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[#1D1D1F] hover:bg-[#F3E6D5]/65 disabled:opacity-35"
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65 disabled:opacity-35"
                 >
-                  <ArrowUp className="w-4 h-4 text-[#6E6E73]" />
+                  <ArrowUp className="w-4 h-4 text-[var(--sc-muted)]" />
                   <span>Move Up</span>
                 </button>
                 <button
@@ -4941,9 +5562,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     moveBlockByDelta(targetBlock.id, 1);
                     setTurnIntoMenu(null);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[#1D1D1F] hover:bg-[#F3E6D5]/65 disabled:opacity-35"
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65 disabled:opacity-35"
                 >
-                  <ArrowDown className="w-4 h-4 text-[#6E6E73]" />
+                  <ArrowDown className="w-4 h-4 text-[var(--sc-muted)]" />
                   <span>Move Down</span>
                 </button>
                 <button
@@ -4952,9 +5573,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     duplicateBlock(targetBlock.id);
                     setTurnIntoMenu(null);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[#1D1D1F] hover:bg-[#F3E6D5]/65"
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65"
                 >
-                  <Copy className="w-4 h-4 text-[#6E6E73]" />
+                  <Copy className="w-4 h-4 text-[var(--sc-muted)]" />
                   <span>Duplicate</span>
                 </button>
                 <button
@@ -4963,7 +5584,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     removeBlock(targetBlock.id);
                     setTurnIntoMenu(null);
                   }}
-                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] font-medium text-[#D45060] hover:text-[#800020] hover:bg-[#D45060]/12"
+                  className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] font-medium text-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)]"
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Delete Block</span>
@@ -5071,7 +5692,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               }}
               className="w-[250px] apple-popover p-2.5 animate-apple-popover space-y-2"
             >
-              <div className="px-2 py-0.5 text-[14px] font-semibold text-[#800020]">
+              <div className="px-2 py-0.5 text-[14px] font-semibold text-[var(--sc-accent)]">
                 Director Cue / Icon
               </div>
               <div className="space-y-0.5">
@@ -5093,8 +5714,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     }}
                     className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] transition-colors ${
                       (targetBlock.calloutIcon || '💡') === preset.icon
-                        ? 'bg-[#800020] text-white font-medium'
-                        : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/70'
+                        ? 'bg-[var(--sc-accent-cta)] text-white font-medium'
+                        : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/70'
                     }`}
                   >
                     <span className="text-[16px]">{preset.icon}</span>

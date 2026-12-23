@@ -5,7 +5,7 @@ import { storageService } from '../services/storage/StorageService';
 interface MediaImageProps {
   mediaId?: string;
   alt: string;
-  variant: 'thumbnail' | 'poster' | 'cover';
+  variant: 'thumbnail' | 'poster' | 'cover' | 'inline';
   className?: string;
   fit?: 'contain' | 'cover';
   fadedPlaceholder?: boolean;
@@ -50,7 +50,10 @@ export const MediaImage: React.FC<MediaImageProps> = ({
     }
 
     storageService
-      .getMediaUrl(mediaId, { thumbnail: variant === 'poster' || variant === 'thumbnail' })
+      .getMediaUrl(mediaId, {
+        thumbnail: variant === 'poster' || variant === 'thumbnail',
+        display: variant === 'inline' || variant === 'cover',
+      })
       .then((url) => {
         if (mounted) {
           setResolved({ forId: mediaId, url, failed: !url });
@@ -103,7 +106,7 @@ export const MediaImage: React.FC<MediaImageProps> = ({
           : 'No Cover';
     return (
       <div
-        className={`w-full h-full bg-gradient-to-b from-black/[0.025] to-black/[0.055] flex flex-col items-center justify-center p-3 text-[#AEAEB2] select-none ${className}`}
+        className={`w-full h-full bg-[var(--sc-inset-soft)] flex flex-col items-center justify-center p-3 text-[var(--sc-muted-soft)] select-none ${className}`}
       >
         {variant === 'poster' ? (
           <Film className="w-7 h-7 opacity-50" />

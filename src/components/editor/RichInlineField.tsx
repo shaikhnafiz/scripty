@@ -32,6 +32,7 @@ export interface RichEditableHandle {
   getCaretOffset: () => number;
   getElement: () => HTMLDivElement | null;
   syncNow: (immediate?: boolean) => void;
+  inspectSelection: () => void;
 }
 
 interface RichInlineFieldProps {
@@ -183,6 +184,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
     const elRef = useRef<HTMLDivElement>(null);
     const composingRef = useRef(false);
     const lastHtmlRef = useRef<string>(getBlockHtml(content, htmlContent));
+    const inspectSelectionRef = useRef<() => void>(() => {});
 
     const emitNormalizedChange = useCallback(
       (immediateHistory = false) => {
@@ -225,6 +227,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         },
         getElement: () => elRef.current,
         syncNow: (immediate = false) => emitNormalizedChange(immediate),
+        inspectSelection: () => inspectSelectionRef.current(),
       }),
       [emitNormalizedChange]
     );
@@ -310,18 +313,8 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
     }, [blockId, onSelectionActive]);
 
     useEffect(() => {
-      if (!onSelectionActive) return;
-      const handleSelectionChange = () => {
-        const el = elRef.current;
-        const sel = window.getSelection();
-        if (!el || !sel || sel.rangeCount === 0) return;
-        const range = sel.getRangeAt(0);
-        if (!el.contains(range.commonAncestorContainer)) return;
-        inspectSelection();
-      };
-      document.addEventListener('selectionchange', handleSelectionChange);
-      return () => document.removeEventListener('selectionchange', handleSelectionChange);
-    }, [inspectSelection, onSelectionActive]);
+      inspectSelectionRef.current = inspectSelection;
+    }, [inspectSelection]);
 
     const handleKeyDownInternal = (e: React.KeyboardEvent<HTMLDivElement>) => {
       const mod = e.metaKey || e.ctrlKey;

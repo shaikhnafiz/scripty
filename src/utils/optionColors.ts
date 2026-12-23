@@ -116,16 +116,47 @@ function buildCustomHexOptionColor(hex: string): OptionColorPreset {
   };
 }
 
+import { getDocumentDarkTheme } from './theme';
+
+function adaptHexForDarkPill(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return '#F2EAE0';
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  // Lift chroma toward warm ivory (#F2EAE0) for crisp legibility on espresso surfaces
+  const lr = Math.round(r + (242 - r) * 0.56);
+  const lg = Math.round(g + (234 - g) * 0.56);
+  const lb = Math.round(b + (224 - b) * 0.56);
+  return `#${lr.toString(16).padStart(2, '0')}${lg.toString(16).padStart(2, '0')}${lb.toString(16).padStart(2, '0')}`.toUpperCase();
+}
+
+function toDarkPillPreset(preset: OptionColorPreset): OptionColorPreset {
+  const m = /^#?([0-9a-f]{6})$/i.exec(preset.dot || preset.id);
+  const bg = m
+    ? `rgba(${Number.parseInt(m[1].slice(0, 2), 16)}, ${Number.parseInt(m[1].slice(2, 4), 16)}, ${Number.parseInt(m[1].slice(4, 6), 16)}, 0.22)`
+    : preset.bg;
+  return {
+    ...preset,
+    bg,
+    text: adaptHexForDarkPill(preset.dot || preset.text),
+  };
+}
+
 export function resolveOptionColor(
   colorId: string | undefined,
-  fallbackId = 'blue'
+  fallbackId = 'blue',
+  darkMode?: boolean
 ): OptionColorPreset {
+  const isDark = darkMode ?? getDocumentDarkTheme();
+  let resolved: OptionColorPreset;
   if (colorId && /^#[0-9a-fA-F]{6}$/.test(colorId.trim())) {
-    return buildCustomHexOptionColor(colorId.trim());
+    resolved = buildCustomHexOptionColor(colorId.trim());
+  } else {
+    resolved =
+      OPTION_COLOR_PRESETS.find((c) => c.id === colorId) ||
+      OPTION_COLOR_PRESETS.find((c) => c.id === fallbackId) ||
+      OPTION_COLOR_PRESETS[0];
   }
-  return (
-    OPTION_COLOR_PRESETS.find((c) => c.id === colorId) ||
-    OPTION_COLOR_PRESETS.find((c) => c.id === fallbackId) ||
-    OPTION_COLOR_PRESETS[0]
-  );
+  return isDark ? toDarkPillPreset(resolved) : resolved;
 }

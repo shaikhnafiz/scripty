@@ -175,15 +175,23 @@ const ColorSwatchStrip: React.FC<ColorSwatchStripProps> = ({
       >
         {label}
       </div>
-      <div className="px-2 py-1.5 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-1.5">
+      <div
+        className={`px-2 py-1.5 sq-sm flex items-center justify-between gap-1.5 ${
+          darkMode ? 'bg-[#2B221F]' : 'bg-[#F3E6D5]/60'
+        }`}
+      >
         <div className="flex items-center gap-1.5">
           <Tooltip content={defaultTooltip} side="top">
             <button
               type="button"
               aria-label={`Reset ${label}`}
               onClick={() => onChange(undefined)}
-              className={`w-5 h-5 sq-xs border border-black/15 transition-transform ${
-                !value ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+              className={`w-5 h-5 sq-xs border transition-transform ${
+                darkMode ? 'border-[rgba(243,230,213,0.18)]' : 'border-black/15'
+              } ${
+                !value
+                  ? `scale-115 ring-2 ${darkMode ? 'ring-[#E87A88]' : 'ring-[#800020]'}`
+                  : 'hover:scale-110'
               }`}
               style={{ backgroundColor: defaultSwatchColor }}
             />
@@ -194,9 +202,11 @@ const ColorSwatchStrip: React.FC<ColorSwatchStripProps> = ({
                 type="button"
                 aria-label={`${label}: ${c.label}`}
                 onClick={() => onChange(c.dot)}
-                className={`w-5 h-5 sq-xs border border-black/10 transition-transform ${
+                className={`w-5 h-5 sq-xs border transition-transform ${
+                  darkMode ? 'border-[rgba(243,230,213,0.14)]' : 'border-black/10'
+                } ${
                   value?.toLowerCase() === c.dot.toLowerCase()
-                    ? 'scale-115 ring-2 ring-[#800020]'
+                    ? `scale-115 ring-2 ${darkMode ? 'ring-[#E87A88]' : 'ring-[#800020]'}`
                     : 'hover:scale-110'
                 }`}
                 style={{ backgroundColor: c.dot }}
@@ -221,7 +231,11 @@ const ColorSwatchStrip: React.FC<ColorSwatchStripProps> = ({
                 value || defaultSwatchColor
               );
             }}
-            className="w-6 h-6 sq-xs bg-white border border-black/15 flex items-center justify-center text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40 transition-colors shrink-0"
+            className={`w-6 h-6 sq-xs border flex items-center justify-center transition-colors shrink-0 ${
+              darkMode
+                ? 'bg-[#211B19] border-[rgba(243,230,213,0.16)] text-[#C4B9AC] hover:text-[#E87A88] hover:border-[#E87A88]/45'
+                : 'bg-white border-black/15 text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40'
+            }`}
           >
             <Pipette className="w-3.5 h-3.5" />
           </button>
@@ -598,24 +612,24 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
   }, [iconSearch]);
 
   const sectionLabelClass = `px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] ${
-    darkMode ? 'text-[#A8A29A]' : 'text-[#8C8278]'
+    darkMode ? 'text-[#968B7F]' : 'text-[#8C8278]'
   }`;
-  const hrClass = darkMode ? 'border-white/[0.08]' : 'border-[#E8DFD3]/80';
-  const labelTextClass = darkMode ? 'text-[#B8B0A6]' : 'text-[#5A4D41]';
-  const rowHoverClass = darkMode ? 'hover:bg-white/[0.05]' : 'hover:bg-[#F4EEE4]/75';
-  const iconColorClass = darkMode ? 'text-[#D45060]' : 'text-[#800020]/80';
+  const hrClass = darkMode ? 'border-[rgba(243,230,213,0.1)]' : 'border-[#E8DFD3]/80';
+  const labelTextClass = darkMode ? 'text-[#C4B9AC]' : 'text-[#5A4D41]';
+  const rowHoverClass = darkMode ? 'hover:bg-[rgba(243,230,213,0.06)]' : 'hover:bg-[#F4EEE4]/75';
+  const iconColorClass = darkMode ? 'text-[#E87A88]' : 'text-[#800020]/80';
 
   return (
     <div
       role="dialog"
       aria-label="Script Properties"
       className={`app-ui-font w-full space-y-4 ${
-        darkMode ? 'text-[#F5EFE6]' : 'text-[#241B16]'
+        darkMode ? 'text-[#F2EAE0]' : 'text-[#241B16]'
       }`}
     >
       {/* Unified Header Matching 3-Dot Drawer */}
       <div className="flex items-center justify-between gap-2 px-1">
-        <span className={`text-[11.5px] font-semibold uppercase tracking-[0.07em] ${darkMode ? 'text-[#A8A29A]' : 'text-[#8C8278]'}`}>
+        <span className={`text-[11.5px] font-semibold uppercase tracking-[0.07em] ${darkMode ? 'text-[#968B7F]' : 'text-[#8C8278]'}`}>
           Script Properties
         </span>
         <Tooltip content="Close Script Properties" side="bottom">
@@ -625,7 +639,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
             aria-label="Close Script Properties"
             className={`p-1 sq-xs transition-colors shrink-0 ${
               darkMode
-                ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
+                ? 'text-[#968B7F] hover:text-[#F2EAE0] hover:bg-[rgba(243,230,213,0.08)]'
                 : 'text-[#8C8278] hover:text-[#241B16] hover:bg-[#F4EEE4]/80'
             }`}
           >
@@ -741,7 +755,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
       <div className="space-y-1.5">
         <div className={sectionLabelClass}>Fields</div>
 
-        <div className={`divide-y ${darkMode ? 'divide-white/[0.06]' : 'divide-[#E8DFD3]/70'}`}>
+        <div className={`divide-y ${darkMode ? 'divide-[rgba(243,230,213,0.08)]' : 'divide-[#E8DFD3]/70'}`}>
           {columns.length === 0 ? (
             <div className="px-2 py-3 text-center space-y-2.5">
               <p className={`text-[14px] ${labelTextClass}`}>
@@ -752,7 +766,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 onClick={onInitializeDefaults}
                 className={`w-full px-3 py-2 sq-sm text-[14px] font-semibold transition-colors ${
                   darkMode
-                    ? 'bg-[#800020] hover:bg-[#D45060] text-white'
+                    ? 'bg-[#9E1B3B] hover:bg-[#C43D56] text-white'
                     : 'bg-[#F4EEE4] hover:bg-[#EAE0D2] text-[#800020]'
                 }`}
               >
@@ -845,7 +859,9 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                         <button
                           type="button"
                           onClick={() => setEditingLabel({ colId: col.id, draft: col.name })}
-                          className={`text-left text-[14px] font-medium truncate hover:underline decoration-black/20 underline-offset-2 ${labelTextClass}`}
+                          className={`text-left text-[14px] font-medium truncate hover:underline underline-offset-2 ${
+                            darkMode ? 'decoration-white/25' : 'decoration-black/20'
+                          } ${labelTextClass}`}
                         >
                           {col.name}
                         </button>
@@ -909,7 +925,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                                     : 'bg-[#F4EEE4]/75 text-[#1D1D1F] focus:bg-white focus:ring-1 focus:ring-[#D45060]/40'
                                 }`}
                               />
-                              <span className="text-[13px] text-[#86868B] shrink-0">/</span>
+                              <span className={`text-[13px] shrink-0 ${darkMode ? 'text-[#857A6F]' : 'text-[#86868B]'}`}>/</span>
                               <DraftDecimalInput
                                 ariaLabel={`${col.name} max`}
                                 value={prog.max}
@@ -1031,7 +1047,8 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                             (() => {
                               const preset = resolveOptionColor(
                                 col.optionColors?.[String(val)],
-                                'blue'
+                                'blue',
+                                darkMode
                               );
                               return (
                                 <span
@@ -1043,9 +1060,9 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               );
                             })()
                           ) : (
-                            <span className="text-[14px] text-[#AEAEB2]">Select...</span>
+                            <span className={`text-[14px] ${darkMode ? 'text-[#857A6F]' : 'text-[#AEAEB2]'}`}>Select...</span>
                           )}
-                          <ChevronDown className="w-4 h-4 text-[#86868B] shrink-0 opacity-60" />
+                          <ChevronDown className={`w-4 h-4 shrink-0 opacity-60 ${darkMode ? 'text-[#857A6F]' : 'text-[#86868B]'}`} />
                         </button>
                       )}
 
@@ -1081,7 +1098,8 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               val.map((tag) => {
                                 const preset = resolveOptionColor(
                                   col.optionColors?.[tag],
-                                  'indigo'
+                                  'indigo',
+                                  darkMode
                                 );
                                 return (
                                   <span
@@ -1094,10 +1112,10 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                                 );
                               })
                             ) : (
-                              <span className="text-[14px] text-[#AEAEB2]">Empty</span>
+                              <span className={`text-[14px] ${darkMode ? 'text-[#857A6F]' : 'text-[#AEAEB2]'}`}>Empty</span>
                             )}
                           </span>
-                          <ChevronDown className="w-4 h-4 text-[#86868B] shrink-0 opacity-60" />
+                          <ChevronDown className={`w-4 h-4 shrink-0 opacity-60 ${darkMode ? 'text-[#857A6F]' : 'text-[#86868B]'}`} />
                         </button>
                       )}
                     </div>
@@ -1129,10 +1147,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                         aria-label={`Edit ${col.name}`}
                         className={`p-1 sq-xs shrink-0 transition-all ${
                           isRowMenuOpen
-                            ? 'opacity-100 pointer-events-auto bg-[#F3E6D5]/80 text-[#800020]'
+                            ? darkMode
+                              ? 'opacity-100 pointer-events-auto bg-[#2B221F] text-[#E87A88]'
+                              : 'opacity-100 pointer-events-auto bg-[#F3E6D5]/80 text-[#800020]'
                             : `opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto ${
                                 darkMode
-                                  ? 'text-[#A8A29A] hover:text-white hover:bg-white/[0.08]'
+                                  ? 'text-[#968B7F] hover:text-[#F2EAE0] hover:bg-[rgba(243,230,213,0.08)]'
                                   : 'text-[#86868B] hover:text-[#800020] hover:bg-[#F3E6D5]/70'
                               }`
                         }`}
@@ -1384,21 +1404,31 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 maxHeight: pos.maxHeight,
                 zIndex: 9999,
               }}
-              className="w-[278px] apple-popover p-3 animate-apple-popover space-y-2.5 overflow-y-auto"
+              className={`w-[278px] apple-popover p-3 animate-apple-popover space-y-2.5 overflow-y-auto ${
+                darkMode ? 'bg-[#211B19] text-[#F2EAE0] border-[rgba(243,230,213,0.12)]' : ''
+              }`}
             >
-              <div className="flex items-center gap-2 px-2.5 py-1.5 sq-sm bg-[#F3E6D5]/60 border border-black/[0.06] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#D45060]/30">
-                <Search className="w-4 h-4 text-[#800020] shrink-0" />
+              <div
+                className={`flex items-center gap-2 px-2.5 py-1.5 sq-sm border focus-within:ring-2 focus-within:ring-[#D45060]/30 ${
+                  darkMode
+                    ? 'bg-[#2B221F] border-[rgba(243,230,213,0.12)] focus-within:bg-[#2E2522]'
+                    : 'bg-[#F3E6D5]/60 border-black/[0.06] focus-within:bg-white'
+                }`}
+              >
+                <Search className={`w-4 h-4 shrink-0 ${darkMode ? 'text-[#E87A88]' : 'text-[#800020]'}`} />
                 <input
                   autoFocus
                   value={iconSearch}
                   onChange={(e) => setIconSearch(e.target.value)}
                   placeholder="Search icons..."
-                  className="w-full bg-transparent text-[14px] text-[#1D1D1F] outline-none"
+                  className={`w-full bg-transparent text-[14px] outline-none ${
+                    darkMode ? 'text-[#F2EAE0] placeholder:text-[#857A6F]' : 'text-[#1D1D1F]'
+                  }`}
                 />
               </div>
 
               {filteredIcons.length === 0 ? (
-                <div className="py-4 text-center text-[14px] text-[#6E6E73]">
+                <div className={`py-4 text-center text-[14px] ${darkMode ? 'text-[#968B7F]' : 'text-[#6E6E73]'}`}>
                   No matching icons
                 </div>
               ) : (
@@ -1413,8 +1443,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                           onClick={() => applyPickedIcon(name)}
                           className={`h-9 sq-xs flex items-center justify-center transition-colors ${
                             active
-                              ? 'bg-[#800020] text-white'
-                              : 'text-[#3A3A3C] hover:bg-[#F3E6D5]/80 hover:text-[#800020]'
+                              ? darkMode
+                                ? 'bg-[#9E1B3B] text-white'
+                                : 'bg-[#800020] text-white'
+                              : darkMode
+                                ? 'text-[#C4B9AC] hover:bg-[#2B221F] hover:text-[#E87A88]'
+                                : 'text-[#3A3A3C] hover:bg-[#F3E6D5]/80 hover:text-[#800020]'
                           }`}
                         >
                           <Icon className="w-[18px] h-[18px]" />
@@ -1425,11 +1459,13 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 </div>
               )}
 
-              <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between">
+              <div className={`pt-2 border-t flex items-center justify-between ${darkMode ? 'border-[rgba(243,230,213,0.1)]' : 'border-black/[0.06]'}`}>
                 <button
                   type="button"
                   onClick={() => applyPickedIcon(undefined)}
-                  className="inline-flex items-center gap-1.5 text-[14px] font-medium text-[#6E6E73] hover:text-[#800020]"
+                  className={`inline-flex items-center gap-1.5 text-[14px] font-medium ${
+                    darkMode ? 'text-[#968B7F] hover:text-[#E87A88]' : 'text-[#6E6E73] hover:text-[#800020]'
+                  }`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset to default</span>
@@ -1437,7 +1473,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 <button
                   type="button"
                   onClick={() => setIconPicker(null)}
-                  className="text-[14px] font-semibold text-[#800020]"
+                  className={`text-[14px] font-semibold ${darkMode ? 'text-[#E87A88]' : 'text-[#800020]'}`}
                 >
                   Close
                 </button>
@@ -1465,10 +1501,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 maxHeight: pos.maxHeight,
                 zIndex: 9999,
               }}
-              className="w-[255px] apple-popover p-3 animate-apple-popover space-y-3 overflow-y-auto"
+              className={`w-[255px] apple-popover p-3 animate-apple-popover space-y-3 overflow-y-auto ${
+                darkMode ? 'bg-[#211B19] text-[#F2EAE0] border-[rgba(243,230,213,0.12)]' : ''
+              }`}
             >
               <div>
-                <label className="block text-[14px] font-semibold text-[#6E6E73] mb-1">
+                <label className={`block text-[14px] font-semibold mb-1 ${darkMode ? 'text-[#968B7F]' : 'text-[#6E6E73]'}`}>
                   Property Name
                 </label>
                 <input
@@ -1476,12 +1514,16 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   onChange={(e) =>
                     updateColumn(activeColForProp.id, { name: e.target.value })
                   }
-                  className="w-full px-3 py-1.5 sq-sm bg-[#F3E6D5]/60 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                  className={`w-full px-3 py-1.5 sq-sm border text-[14px] outline-none focus:ring-2 focus:ring-[#D45060]/30 ${
+                    darkMode
+                      ? 'bg-[#2B221F] border-[rgba(243,230,213,0.12)] text-[#F2EAE0] focus:bg-[#2E2522]'
+                      : 'bg-[#F3E6D5]/60 border-black/[0.06] text-[#1D1D1F] focus:bg-white'
+                  }`}
                 />
               </div>
 
               <div>
-                <div className="text-[14px] font-semibold text-[#6E6E73] mb-1">
+                <div className={`text-[14px] font-semibold mb-1 ${darkMode ? 'text-[#968B7F]' : 'text-[#6E6E73]'}`}>
                   Property Type
                 </div>
                 <div className="space-y-0.5">
@@ -1494,8 +1536,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                         onClick={() => updateColumn(activeColForProp.id, { type: opt.id })}
                         className={`w-full text-left px-2.5 py-1.5 sq-xs text-[14px] flex items-center justify-between transition-colors ${
                           isSelected
-                            ? 'bg-[#800020] text-white font-medium'
-                            : 'hover:bg-[#F3E6D5]/60 text-[#1D1D1F]'
+                            ? darkMode
+                              ? 'bg-[#9E1B3B] text-white font-medium'
+                              : 'bg-[#800020] text-white font-medium'
+                            : darkMode
+                              ? 'hover:bg-[#2B221F] text-[#F2EAE0]'
+                              : 'hover:bg-[#F3E6D5]/60 text-[#1D1D1F]'
                         }`}
                       >
                         <span>{opt.label}</span>
@@ -1512,6 +1558,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   value={activeColForProp.ringColor || activeColForProp.accentColor}
                   defaultSwatchColor="#800020"
                   defaultTooltip="Default burgundy"
+                  darkMode={darkMode}
                   onChange={(nextColor) =>
                     updateColumn(activeColForProp.id, {
                       ringColor: nextColor,
@@ -1536,6 +1583,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     value={activeColForProp.chipColor}
                     defaultSwatchColor="#EFECE6"
                     defaultTooltip="Neutral chip"
+                    darkMode={darkMode}
                     onChange={(nextColor) =>
                       updateColumn(activeColForProp.id, { chipColor: nextColor })
                     }
@@ -1554,6 +1602,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     value={activeColForProp.starColor || activeColForProp.accentColor}
                     defaultSwatchColor="#FACC15"
                     defaultTooltip="Default yellow"
+                    darkMode={darkMode}
                     onChange={(nextColor) =>
                       updateColumn(activeColForProp.id, {
                         starColor: nextColor,
@@ -1572,11 +1621,13 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 </div>
               )}
 
-              <div className="pt-2 border-t border-black/[0.06] flex items-center justify-between">
+              <div className={`pt-2 border-t flex items-center justify-between ${darkMode ? 'border-[rgba(243,230,213,0.1)]' : 'border-black/[0.06]'}`}>
                 <button
                   type="button"
                   onClick={() => deleteColumn(activeColForProp.id)}
-                  className="inline-flex items-center gap-1.5 text-[14px] text-[#D45060] hover:text-[#800020] font-medium"
+                  className={`inline-flex items-center gap-1.5 text-[14px] font-medium ${
+                    darkMode ? 'text-[#E06575] hover:text-[#E87A88]' : 'text-[#D45060] hover:text-[#800020]'
+                  }`}
                 >
                   <Trash2 className="w-4 h-4" />
                   <span>Delete</span>
@@ -1584,7 +1635,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 <button
                   type="button"
                   onClick={() => setOpenPropMenu(null)}
-                  className="text-[14px] font-semibold text-[#800020]"
+                  className={`text-[14px] font-semibold ${darkMode ? 'text-[#E87A88]' : 'text-[#800020]'}`}
                 >
                   Done
                 </button>
@@ -1612,7 +1663,9 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                 maxHeight: pos.maxHeight,
                 zIndex: 9999,
               }}
-              className="w-[300px] apple-popover p-3 animate-apple-popover overflow-y-auto"
+              className={`w-[300px] apple-popover p-3 animate-apple-popover overflow-y-auto ${
+                darkMode ? 'bg-[#211B19] text-[#F2EAE0] border-[rgba(243,230,213,0.12)]' : ''
+              }`}
             >
               <div
                 ref={optionSortable.containerRef}
@@ -1627,7 +1680,8 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     : currentVal === opt;
                   const preset = resolveOptionColor(
                     activeColForCell.optionColors?.[opt],
-                    isMulti ? 'indigo' : 'blue'
+                    isMulti ? 'indigo' : 'blue',
+                    darkMode
                   );
                   const isDraggingOpt = optionSortable.draggingId === opt;
                   const isOptMenuOpen = openOptionMenu === opt;
@@ -1639,7 +1693,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                       key={opt}
                       ref={optionSortable.registerItem(opt)}
                       className={`space-y-1.5 transition-shadow ${
-                        isDraggingOpt ? 'opacity-80 bg-white sq-xs shadow-md z-20 relative' : ''
+                        isDraggingOpt
+                          ? darkMode
+                            ? 'opacity-80 bg-[#2B221F] sq-xs shadow-md z-20 relative'
+                            : 'opacity-80 bg-white sq-xs shadow-md z-20 relative'
+                          : ''
                       }`}
                     >
                       {isRenamingThis ? (
@@ -1663,11 +1721,17 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                                 setRenamingOption(null);
                               }
                             }}
-                            className="flex-1 min-w-0 px-2.5 py-1 sq-xs bg-[#F3E6D5]/60 border border-black/[0.08] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/25"
+                            className={`flex-1 min-w-0 px-2.5 py-1 sq-xs border text-[14px] outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                              darkMode
+                                ? 'bg-[#2B221F] border-[rgba(243,230,213,0.14)] text-[#F2EAE0] focus:bg-[#2E2522]'
+                                : 'bg-[#F3E6D5]/60 border-black/[0.08] text-[#1D1D1F] focus:bg-white'
+                            }`}
                           />
                           <button
                             type="submit"
-                            className="px-2.5 py-1 sq-xs bg-[#800020] text-white text-[13.5px] font-semibold"
+                            className={`px-2.5 py-1 sq-xs text-white text-[13.5px] font-semibold ${
+                              darkMode ? 'bg-[#9E1B3B]' : 'bg-[#800020]'
+                            }`}
                           >
                             Save
                           </button>
@@ -1680,7 +1744,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               type="button"
                               aria-label={`Reorder ${opt}`}
                               onPointerDown={(e) => optionSortable.startDrag(opt, e)}
-                              className="p-1 sq-xs text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04] cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                              className={`p-1 sq-xs cursor-grab active:cursor-grabbing shrink-0 transition-colors ${
+                                darkMode
+                                  ? 'text-[#857A6F] hover:text-[#F2EAE0] hover:bg-[rgba(243,230,213,0.06)]'
+                                  : 'text-[#A8A29E] hover:text-[#1C1917] hover:bg-black/[0.04]'
+                              }`}
                             >
                               <GripVertical className="w-4 h-4" />
                             </button>
@@ -1701,7 +1769,13 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               }
                             }}
                             className={`flex-1 min-w-0 text-left px-2 py-1.5 sq-xs text-[14px] flex items-center justify-between transition-colors ${
-                              isSelected ? 'bg-[#F3E6D5]/70' : 'hover:bg-[#F3E6D5]/45'
+                              isSelected
+                                ? darkMode
+                                  ? 'bg-[#2B221F]'
+                                  : 'bg-[#F3E6D5]/70'
+                                : darkMode
+                                  ? 'hover:bg-[#2B221F]/70'
+                                  : 'hover:bg-[#F3E6D5]/45'
                             }`}
                           >
                             <span
@@ -1710,7 +1784,7 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                             >
                               {opt}
                             </span>
-                            {isSelected && <Check className="w-4 h-4 text-[#800020] shrink-0" />}
+                            {isSelected && <Check className={`w-4 h-4 shrink-0 ${darkMode ? 'text-[#E87A88]' : 'text-[#800020]'}`} />}
                           </button>
 
                           {/* Right ⋮ Action Trigger (Replaces Colored Square) */}
@@ -1725,8 +1799,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               }}
                               className={`p-1.5 sq-xs shrink-0 transition-colors ${
                                 isOptMenuOpen || isRecoloringThis
-                                  ? 'bg-[#F3E6D5] text-[#800020]'
-                                  : 'text-[#86868B] hover:text-[#1C1917] hover:bg-black/[0.05]'
+                                  ? darkMode
+                                    ? 'bg-[#2B221F] text-[#E87A88]'
+                                    : 'bg-[#F3E6D5] text-[#800020]'
+                                  : darkMode
+                                    ? 'text-[#968B7F] hover:text-[#F2EAE0] hover:bg-[rgba(243,230,213,0.08)]'
+                                    : 'text-[#86868B] hover:text-[#1C1917] hover:bg-black/[0.05]'
                               }`}
                             >
                               <MoreVertical className="w-4 h-4" />
@@ -1737,7 +1815,13 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
 
                       {/* Compact ⋮ Action Choices: Rename & Recolor */}
                       {isOptMenuOpen && !isRenamingThis && (
-                        <div className="ml-6 px-1.5 py-1 sq-sm bg-[#FFF9F2] border border-[#E8DFD3] flex items-center gap-1.5">
+                        <div
+                          className={`ml-6 px-1.5 py-1 sq-sm border flex items-center gap-1.5 ${
+                            darkMode
+                              ? 'bg-[#27201D] border-[rgba(243,230,213,0.12)]'
+                              : 'bg-[#FFF9F2] border-[#E8DFD3]'
+                          }`}
+                        >
                           <button
                             type="button"
                             onClick={() => {
@@ -1745,21 +1829,29 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                               setColorEditingOption(null);
                               setRenamingOption({ original: opt, draft: opt });
                             }}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1 sq-xs text-[13.5px] font-medium text-[#1C1917] hover:bg-black/[0.04] transition-colors"
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1 sq-xs text-[13.5px] font-medium transition-colors ${
+                              darkMode
+                                ? 'text-[#F2EAE0] hover:bg-[rgba(243,230,213,0.08)]'
+                                : 'text-[#1C1917] hover:bg-black/[0.04]'
+                            }`}
                           >
-                            <Pencil className="w-3.5 h-3.5 text-[#78716C]" />
+                            <Pencil className={`w-3.5 h-3.5 ${darkMode ? 'text-[#968B7F]' : 'text-[#78716C]'}`} />
                             <span>Rename</span>
                           </button>
-                          <span className="w-px h-4 bg-black/[0.08]" />
+                          <span className={`w-px h-4 ${darkMode ? 'bg-[rgba(243,230,213,0.14)]' : 'bg-black/[0.08]'}`} />
                           <button
                             type="button"
                             onClick={() => {
                               setOpenOptionMenu(null);
                               setColorEditingOption((cur) => (cur === opt ? null : opt));
                             }}
-                            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1 sq-xs text-[13.5px] font-medium text-[#1C1917] hover:bg-black/[0.04] transition-colors"
+                            className={`flex-1 inline-flex items-center justify-center gap-1.5 py-1 sq-xs text-[13.5px] font-medium transition-colors ${
+                              darkMode
+                                ? 'text-[#F2EAE0] hover:bg-[rgba(243,230,213,0.08)]'
+                                : 'text-[#1C1917] hover:bg-black/[0.04]'
+                            }`}
                           >
-                            <Palette className="w-3.5 h-3.5 text-[#78716C]" />
+                            <Palette className={`w-3.5 h-3.5 ${darkMode ? 'text-[#968B7F]' : 'text-[#78716C]'}`} />
                             <span>Recolor</span>
                           </button>
                         </div>
@@ -1767,7 +1859,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
 
                       {/* Compact 5-Swatch Strip + Custom Color Picker Trigger */}
                       {isRecoloringThis && (
-                        <div className="ml-6 px-2.5 py-2 sq-sm bg-[#F3E6D5]/60 flex items-center justify-between gap-2">
+                        <div
+                          className={`ml-6 px-2.5 py-2 sq-sm flex items-center justify-between gap-2 ${
+                            darkMode ? 'bg-[#2B221F]' : 'bg-[#F3E6D5]/60'
+                          }`}
+                        >
                           <div className="flex items-center gap-2">
                             {CURATED_TAG_COLOR_PRESETS.map((c) => (
                               <Tooltip key={c.id} content={c.label} side="top">
@@ -1778,8 +1874,12 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                                     setOptionColor(activeColForCell.id, opt, c.id);
                                     setColorEditingOption(null);
                                   }}
-                                  className={`w-5 h-5 sq-xs transition-transform border border-black/10 ${
-                                    preset.id === c.id ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                                  className={`w-5 h-5 sq-xs transition-transform border ${
+                                    darkMode ? 'border-[rgba(243,230,213,0.16)]' : 'border-black/10'
+                                  } ${
+                                    preset.id === c.id
+                                      ? `scale-115 ring-2 ${darkMode ? 'ring-[#E87A88]' : 'ring-[#800020]'}`
+                                      : 'hover:scale-110'
                                   }`}
                                   style={{ backgroundColor: c.dot }}
                                 />
@@ -1806,7 +1906,11 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                                 },
                               });
                             }}
-                            className="w-6 h-6 sq-xs bg-white border border-black/15 flex items-center justify-center text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40 transition-colors shrink-0"
+                            className={`w-6 h-6 sq-xs border flex items-center justify-center transition-colors shrink-0 ${
+                              darkMode
+                                ? 'bg-[#211B19] border-[rgba(243,230,213,0.16)] text-[#C4B9AC] hover:text-[#E87A88] hover:border-[#E87A88]/45'
+                                : 'bg-white border-black/15 text-[#57534E] hover:text-[#800020] hover:border-[#800020]/40'
+                            }`}
                           >
                             <Pipette className="w-3.5 h-3.5" />
                           </button>
@@ -1826,7 +1930,9 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                     setOpenCellMenu(null);
                   }
                 }}
-                className="mt-2.5 pt-2 border-t border-black/[0.06] flex gap-1.5"
+                className={`mt-2.5 pt-2 border-t flex gap-1.5 ${
+                  darkMode ? 'border-[rgba(243,230,213,0.1)]' : 'border-black/[0.06]'
+                }`}
               >
                 <input
                   value={newOptionText}
@@ -1834,11 +1940,17 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   placeholder={
                     activeColForCell.type === 'multi-select' ? 'Add tag...' : 'New option...'
                   }
-                  className="flex-1 px-2.5 py-1.5 sq-sm bg-[#F3E6D5]/60 border border-black/[0.06] text-[14px] outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/25"
+                  className={`flex-1 px-2.5 py-1.5 sq-sm border text-[14px] outline-none focus:ring-2 focus:ring-[#D45060]/25 ${
+                    darkMode
+                      ? 'bg-[#2B221F] border-[rgba(243,230,213,0.12)] text-[#F2EAE0] placeholder:text-[#857A6F] focus:bg-[#2E2522]'
+                      : 'bg-[#F3E6D5]/60 border-black/[0.06] text-[#1D1D1F] focus:bg-white'
+                  }`}
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-medium transition-colors"
+                  className={`px-3 py-1.5 sq-sm text-white text-[14px] font-medium transition-colors ${
+                    darkMode ? 'bg-[#9E1B3B] hover:bg-[#C43D56]' : 'bg-[#800020] hover:bg-[#D45060]'
+                  }`}
                 >
                   Add
                 </button>
@@ -1849,7 +1961,9 @@ export const ScriptPropertiesInspector: React.FC<ScriptPropertiesInspectorProps>
                   <button
                     type="button"
                     onClick={() => setOpenCellMenu(null)}
-                    className="inline-flex items-center gap-1 text-[14px] text-[#6E6E73]"
+                    className={`inline-flex items-center gap-1 text-[14px] ${
+                      darkMode ? 'text-[#968B7F] hover:text-[#F2EAE0]' : 'text-[#6E6E73]'
+                    }`}
                   >
                     <X className="w-3.5 h-3.5" /> Close
                   </button>

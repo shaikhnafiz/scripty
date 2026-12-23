@@ -239,7 +239,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
               pointerEvents: 'none',
               opacity: position.ready ? undefined : 0,
             }}
-            className={`max-w-[260px] rounded-[9px] bg-[#231F1D] text-[#FFF9F2] px-2.5 py-1.5 text-[13px] font-medium leading-[1.35] tracking-[0.005em] border border-[#FFF9F2]/10 shadow-[0_10px_24px_-6px_rgba(24,18,14,0.34),0_2px_6px_rgba(24,18,14,0.18)] ${
+            className={`max-w-[260px] rounded-[9px] bg-[var(--sc-tooltip-bg)] text-[var(--sc-tooltip-text)] px-2.5 py-1.5 text-[13px] font-medium leading-[1.35] tracking-[0.005em] border border-[#FFF9F2]/14 shadow-[0_10px_24px_-6px_rgba(24,18,14,0.38),0_2px_6px_rgba(24,18,14,0.22)] ${
               isLongText ? 'whitespace-normal text-center' : 'whitespace-nowrap'
             } ${position.ready ? 'animate-scripty-tooltip' : ''}`}
           >

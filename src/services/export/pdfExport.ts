@@ -189,29 +189,10 @@ function paginateFlowElements(flowRoot: HTMLElement, usablePageHeightCss: number
  * True-fidelity programmatic PDF generator using html2canvas-pro + jsPDF.
  * Enforces safe page breaks across headings, tables (with repeated <thead>), and cards.
  */
-export async function generateAndDownloadPdf(
+async function buildPrintableBodyParts(
   doc: ScriptDocument,
-  fontStack: string,
-  defaultDisplayMode: CardDisplayMode = 'both'
+  defaultDisplayMode: CardDisplayMode
 ): Promise<string> {
-  const containerWidthCss = 794;
-  const pageHeightCss = Math.floor((841.89 / 595.28) * containerWidthCss);
-  const topMarginCss = 48;
-  const bottomMarginCss = 48;
-  const usablePageHeightCss = pageHeightCss - topMarginCss - bottomMarginCss;
-
-  const container = document.createElement('div');
-  container.style.position = 'fixed';
-  container.style.left = '-10000px';
-  container.style.top = '0';
-  container.style.width = `${containerWidthCss}px`;
-  container.style.padding = '0 56px';
-  container.style.backgroundColor = '#ffffff';
-  container.style.color = '#1d1d1f';
-  container.style.fontFamily = fontStack;
-  container.style.boxSizing = 'border-box';
-  container.style.lineHeight = '1.65';
-
   const parts: string[] = [];
   parts.push(
     `<style>
@@ -532,7 +513,77 @@ export async function generateAndDownloadPdf(
   }
 
   parts.push(`</div>`);
-  container.innerHTML = parts.join('');
+  return parts.join('');
+}
+
+/**
+ * Vector PDF export in Electron (webContents.printToPDF for flat RAM & selectable text
+ * at 500-1,000+ pages), with batched html2canvas + jsPDF fallback in plain browser mode.
+ */
+export async function generateAndDownloadPdf(
+  doc: ScriptDocument,
+  fontStack: string,
+  defaultDisplayMode: CardDisplayMode = 'both'
+): Promise<string> {
+  const fileName = `${
+    (doc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g, '-') ||
+    'script'
+  }.pdf`;
+  const bodyHtml = await buildPrintableBodyParts(doc, defaultDisplayMode);
+
+  if (typeof window !== 'undefined' && window.scriptyDesktop?.exportPdfFromHtml) {
+    const fullHtml = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @page { size: A4; margin: 12mm 13mm; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+        color: #1d1d1f;
+        font-family: ${fontStack};
+        line-height: 1.65;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      img { max-width: 100%; }
+    </style>
+  </head>
+  <body>${bodyHtml}</body>
+</html>`;
+    const pdfBytes = await window.scriptyDesktop.exportPdfFromHtml(fullHtml);
+    const blob = new Blob([Uint8Array.from(pdfBytes)], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    return fileName;
+  }
+
+  const containerWidthCss = 794;
+  const pageHeightCss = Math.floor((841.89 / 595.28) * containerWidthCss);
+  const topMarginCss = 48;
+  const bottomMarginCss = 48;
+  const usablePageHeightCss = pageHeightCss - topMarginCss - bottomMarginCss;
+
+  const container = document.createElement('div');
+  container.style.position = 'fixed';
+  container.style.left = '-10000px';
+  container.style.top = '0';
+  container.style.width = `${containerWidthCss}px`;
+  container.style.padding = '0 56px';
+  container.style.backgroundColor = '#ffffff';
+  container.style.color = '#1d1d1f';
+  container.style.fontFamily = fontStack;
+  container.style.boxSizing = 'border-box';
+  container.style.lineHeight = '1.65';
+  container.innerHTML = bodyHtml;
   document.body.appendChild(container);
 
   try {
@@ -622,10 +673,6 @@ export async function generateAndDownloadPdf(
       batchStartCss += captureCssHeight;
     }
 
-    const fileName = `${
-      (doc.metadata.title || 'script').toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g, '-') ||
-      'script'
-    }.pdf`;
     pdf.save(fileName);
     return fileName;
   } finally {

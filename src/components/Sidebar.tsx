@@ -265,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside
       className={`group/sidebar relative z-30 ${
         collapsed ? 'w-[84px]' : 'w-68'
-      } shrink-0 h-full apple-sidebar-glass border-r border-[#800020]/[0.1] flex flex-col select-none transition-all duration-300 ${
+      } shrink-0 h-full apple-sidebar-glass border-r border-[var(--sc-border)] flex flex-col select-none transition-all duration-300 ${
         writerDimmed
           ? 'writer-mode-sidebar opacity-20 hover:opacity-75 focus-within:opacity-85'
           : ''
@@ -277,7 +277,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => setCollapsed((c) => !c)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`absolute top-6 -right-3.5 z-40 w-7 h-7 sq-sm bg-[#FFF9F2] hover:bg-white border border-black/[0.1] hover:border-[#800020]/30 shadow-sm text-[#78716C] hover:text-[#800020] flex items-center justify-center transition-all duration-200 ${
+          className={`absolute top-6 -right-3.5 z-40 w-7 h-7 sq-sm bg-[var(--sc-bg)] hover:bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)] shadow-sm text-[var(--sc-muted)] hover:text-[var(--sc-accent)] flex items-center justify-center transition-all duration-200 ${
             collapsed
               ? 'opacity-100 pointer-events-auto'
               : 'opacity-0 pointer-events-none group-hover/sidebar:opacity-100 group-hover/sidebar:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
@@ -303,10 +303,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <ScriptyLogo className={collapsed ? 'w-10 h-10' : 'w-11 h-11'} />
               {!collapsed && (
                 <div className="truncate">
-                  <div className="text-[16px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+                  <div className="text-[16px] font-bold tracking-tight text-[var(--sc-text)] leading-tight">
                     Scripty
                   </div>
-                  <div className="text-[13px] text-[#86868B] leading-tight">Local Studio</div>
+                  <div className="text-[13px] text-[var(--sc-muted-soft)] leading-tight">Local Studio</div>
                 </div>
               )}
             </div>
@@ -323,8 +323,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
             } sq-sm text-[15px] font-medium transition-all ${
               activeView === 'dashboard'
-                ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-                : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+                ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-sm ring-1 ring-[var(--sc-border)]'
+                : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-accent-tint)]'
             }`}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -332,7 +332,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <LayoutDashboard
                   strokeWidth={1.75}
                   className={`w-[34px] h-[34px] shrink-0 ${
-                    activeView === 'dashboard' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                    activeView === 'dashboard' ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
                   }`}
                 />
               </span>
@@ -350,7 +350,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }`}
         >
           {!collapsed && (
-            <span className="text-[13px] font-semibold uppercase tracking-wider text-[#86868B]">
+            <span className="text-[13px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
               Spaces
             </span>
           )}
@@ -363,8 +363,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-expanded={editorModal?.mode === 'create'}
               className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
                 editorModal?.mode === 'create'
-                  ? 'text-[#800020] bg-[#800020]/[0.1]'
-                  : 'text-[#6E6E73] hover:text-[#800020] hover:bg-[#800020]/[0.07]'
+                  ? 'text-[var(--sc-accent)] bg-[var(--sc-accent-tint)]'
+                  : 'text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)]'
               }`}
             >
               <Plus className="w-[19px] h-[19px]" strokeWidth={2.1} />
@@ -387,8 +387,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
                     } sq-sm text-[15px] font-medium transition-all ${
                       isSelected
-                        ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-                        : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+                        ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-sm ring-1 ring-[var(--sc-border)]'
+                        : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-accent-tint)]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -397,7 +397,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </div>
                     {!collapsed && (
                       <span
-                        className={`text-[14px] text-[#86868B] font-normal tabular-nums ml-2 w-6 text-center transition-opacity ${
+                        className={`text-[14px] text-[var(--sc-muted-soft)] font-normal tabular-nums ml-2 w-6 text-center transition-opacity ${
                           isMenuOpenForThis ? 'opacity-0' : 'group-hover/space:opacity-0 group-focus-within/space:opacity-0'
                         }`}
                       >
@@ -430,9 +430,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             }
                       );
                     }}
-                    className={`absolute right-1.5 w-7 h-7 sq-xs flex items-center justify-center text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/80 transition-opacity ${
+                    className={`absolute right-1.5 w-7 h-7 sq-xs flex items-center justify-center text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)] transition-opacity ${
                       isMenuOpenForThis
-                        ? 'opacity-100 pointer-events-auto text-[#800020] bg-[#F3E6D5]/80'
+                        ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]'
                         : 'opacity-0 pointer-events-none group-hover/space:opacity-100 group-hover/space:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto'
                     }`}
                     >
@@ -447,7 +447,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Bottom: Archive + Settings + Dynamic App Version */}
-      <div className="p-3 border-t border-[#800020]/[0.09] space-y-1">
+      <div className="p-3 border-t border-[var(--sc-border)] space-y-1">
         <Tooltip
           content={archivedCount > 0 ? `Archive (${archivedCount})` : 'Archive'}
           side="right"
@@ -459,8 +459,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
             } sq-sm text-[15px] font-medium transition-all ${
               activeView === 'archive'
-                ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-                : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+                ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-sm ring-1 ring-[var(--sc-border)]'
+                : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-accent-tint)]'
             }`}
           >
             <span className="flex items-center gap-3 min-w-0">
@@ -468,19 +468,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <Archive
                   strokeWidth={1.85}
                   className={`w-[22px] h-[22px] shrink-0 ${
-                    activeView === 'archive' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                    activeView === 'archive' ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
                   }`}
                 />
               </span>
               {!collapsed && <span className="truncate">Archive</span>}
             </span>
             {!collapsed && archivedCount > 0 && (
-              <span className="px-2 py-0.5 sq-xs bg-[#D45060]/15 text-[14px] text-[#800020] font-semibold tabular-nums">
+              <span className="px-2 py-0.5 sq-xs bg-[var(--sc-accent-tint)] text-[14px] text-[var(--sc-accent)] font-semibold tabular-nums">
                 {archivedCount}
               </span>
             )}
             {collapsed && archivedCount > 0 && (
-              <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[#D45060]" />
+              <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[var(--sc-accent-soft)]" />
             )}
           </button>
         </Tooltip>
@@ -492,8 +492,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
           } sq-sm text-[15px] font-medium transition-all ${
             activeView === 'settings'
-              ? 'bg-white text-[#800020] shadow-sm ring-1 ring-[#800020]/[0.12]'
-              : 'text-[#3A3A3C] hover:bg-[#800020]/[0.055]'
+              ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-sm ring-1 ring-[var(--sc-border)]'
+              : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-accent-tint)]'
           }`}
         >
           <span className="flex items-center gap-3 min-w-0">
@@ -501,14 +501,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <Settings
                 strokeWidth={1.85}
                 className={`w-[22px] h-[22px] shrink-0 ${
-                  activeView === 'settings' ? 'text-[#800020]' : 'text-[#6E6E73]'
+                  activeView === 'settings' ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
                 }`}
               />
             </span>
             {!collapsed && <span className="truncate">Settings</span>}
           </span>
           {!collapsed && (
-            <span className="ml-auto text-[14px] text-[#86868B] font-normal tabular-nums shrink-0">
+            <span className="ml-auto text-[14px] text-[var(--sc-muted-soft)] font-normal tabular-nums shrink-0">
               v{appVersion}
             </span>
           )}
@@ -531,13 +531,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               left: Math.min(window.innerWidth - 196, spaceMenu.anchor.right + 10),
               zIndex: 9998,
             }}
-            className="w-[180px] apple-popover !bg-[#FFF9F2]/98 !border-[#E8DFD3] p-1.5 shadow-[0_14px_38px_rgba(36,27,22,0.14)] animate-apple-popover space-y-0.5"
+            className="w-[180px] apple-popover p-1.5 animate-apple-popover space-y-0.5"
           >
             <button
               type="button"
               role="menuitem"
               onClick={() => void openEditSpacePopover(spaceMenu.space, spaceMenu.anchor)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#1D1D1F] hover:bg-[#F3E6D5]/75 hover:text-[#800020] transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[var(--sc-text)] hover:bg-[var(--sc-inset)] hover:text-[var(--sc-accent)] transition-colors"
             >
               <Pencil className="w-4 h-4 shrink-0" />
               <span>Edit Space</span>
@@ -546,7 +546,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               role="menuitem"
               onClick={() => openDeleteSpaceModal(spaceMenu.space)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[#D45060] hover:bg-[#D45060]/12 hover:text-[#800020] transition-colors"
+              className="w-full flex items-center gap-2.5 px-3 py-2 sq-sm text-[14px] font-medium text-[var(--sc-accent-soft)] hover:bg-[var(--sc-accent-tint)] hover:text-[var(--sc-accent)] transition-colors"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span>Delete Space</span>
@@ -571,7 +571,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               maxHeight: popoverCoords.maxHeight,
               zIndex: 9998,
             }}
-            className="font-sans apple-popover !bg-[#FFF9F2]/98 !border-[#E8DFD3] shadow-[0_24px_60px_rgba(36,27,22,0.16),0_4px_14px_rgba(36,27,22,0.06)] p-5 overflow-y-auto animate-apple-popover"
+            className="font-sans apple-popover p-5 overflow-y-auto animate-apple-popover"
           >
             <input
               ref={avatarFileInputRef}
@@ -588,14 +588,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between">
-                <h2 className="text-[16px] font-semibold text-[#1D1D1F] tracking-tight">
+                <h2 className="text-[16px] font-semibold text-[var(--sc-text)] tracking-tight">
                   {editorModal.mode === 'edit' ? 'Edit Space' : 'New Space'}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setEditorModal(null)}
                   aria-label="Close space editor"
-                  className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70 transition-colors"
+                  className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)] transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -603,10 +603,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
               {/* Live Sidebar Row Preview */}
               <div className="space-y-1.5">
-                <div className="px-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#8C8278]">
+                <div className="px-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--sc-muted-soft)]">
                   Preview
                 </div>
-                <div className="w-full flex items-center justify-between px-3 py-2 sq-md bg-white ring-1 ring-[#E8DFD3] shadow-2xs">
+                <div className="w-full flex items-center justify-between px-3 py-2 sq-md bg-[var(--sc-surface)] ring-1 ring-[var(--sc-border)] shadow-2xs">
                   <div className="flex items-center gap-3 min-w-0">
                     {iconType === 'image' && uploadedDataUrl ? (
                       <img
@@ -615,19 +615,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         className="w-[43px] h-[43px] sq-avatar object-cover shrink-0 ring-1 ring-black/10"
                       />
                     ) : (
-                      <span className="w-[43px] h-[43px] sq-avatar bg-[#FFF9F2] ring-1 ring-[#E8DFD3] shrink-0 flex items-center justify-center">
+                      <span className="w-[43px] h-[43px] sq-avatar bg-[var(--sc-bg)] ring-1 ring-[var(--sc-border)] shrink-0 flex items-center justify-center">
                         {renderSpaceIcon(newIcon, 'w-5 h-5 shrink-0', newColor)}
                       </span>
                     )}
                     <span
                       className={`text-[15px] font-medium truncate ${
-                        newName.trim() ? 'text-[#1D1D1F]' : 'text-[#9E968C]'
+                        newName.trim() ? 'text-[var(--sc-text)]' : 'text-[var(--sc-muted-soft)]'
                       }`}
                     >
                       {newName.trim() || 'Untitled Space'}
                     </span>
                   </div>
-                  <span className="text-[14px] text-[#86868B] font-normal tabular-nums ml-2">
+                  <span className="text-[14px] text-[var(--sc-muted-soft)] font-normal tabular-nums ml-2">
                     {editorModal.spaceId ? scriptCounts[editorModal.spaceId] || 0 : 0}
                   </span>
                 </div>
@@ -643,10 +643,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     if (nameError) setNameError(null);
                   }}
                   placeholder="Space name..."
-                  className="w-full h-10 px-3.5 text-[14px] sq-sm bg-white border border-[#E8DFD3] text-[#1D1D1F] placeholder:text-[#9E968C] focus:border-[#D45060]/60 focus:ring-2 focus:ring-[#D45060]/15 outline-none transition-all"
+                  className="w-full h-10 px-3.5 text-[14px] sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)] focus:border-[var(--sc-accent-soft)] focus:ring-2 focus:ring-[#D45060]/20 outline-none transition-all"
                 />
                 {nameError && (
-                  <p className="px-1 text-[13px] font-medium text-[#D45060]">{nameError}</p>
+                  <p className="px-1 text-[13px] font-medium text-[var(--sc-accent-soft)]">{nameError}</p>
                 )}
               </div>
 
@@ -655,7 +655,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <div
                   role="tablist"
                   aria-label="Space visual type"
-                  className="grid grid-cols-2 gap-1 p-1 sq-md bg-[#F4EEE4]/80"
+                  className="grid grid-cols-2 gap-1 p-1 sq-md bg-[var(--sc-inset-deep)]"
                 >
                   <button
                     type="button"
@@ -664,8 +664,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => setIconType('lucide')}
                     className={`flex items-center justify-center gap-2 py-2 sq-sm text-[13.5px] font-medium transition-all ${
                       iconType === 'lucide'
-                        ? 'bg-white text-[#800020] shadow-xs ring-1 ring-[#E8DFD3]'
-                        : 'text-[#6B6257] hover:text-[#241B16]'
+                        ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-xs ring-1 ring-[var(--sc-border)]'
+                        : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
                     }`}
                   >
                     <Smile className="w-4 h-4 shrink-0" />
@@ -678,8 +678,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => setIconType('image')}
                     className={`flex items-center justify-center gap-2 py-2 sq-sm text-[13.5px] font-medium transition-all ${
                       iconType === 'image'
-                        ? 'bg-white text-[#800020] shadow-xs ring-1 ring-[#E8DFD3]'
-                        : 'text-[#6B6257] hover:text-[#241B16]'
+                        ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-xs ring-1 ring-[var(--sc-border)]'
+                        : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
                     }`}
                   >
                     <ImagePlus className="w-4 h-4 shrink-0" />
@@ -689,18 +689,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 {iconType === 'lucide' ? (
                   <div className="space-y-2.5">
-                    <div className="flex items-center gap-2 px-3 h-9 sq-sm bg-white border border-[#E8DFD3] focus-within:border-[#D45060]/60 focus-within:ring-2 focus-within:ring-[#D45060]/15 transition-all">
-                      <Search className="w-4 h-4 text-[#86868B] shrink-0" />
+                    <div className="flex items-center gap-2 px-3 h-9 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] focus-within:border-[var(--sc-accent-soft)] focus-within:ring-2 focus-within:ring-[#D45060]/20 transition-all">
+                      <Search className="w-4 h-4 text-[var(--sc-muted-soft)] shrink-0" />
                       <input
                         value={iconSearch}
                         onChange={(e) => setIconSearch(e.target.value)}
                         placeholder="Search icons..."
-                        className="w-full bg-transparent text-[14px] text-[#1D1D1F] placeholder:text-[#9E968C] outline-none"
+                        className="w-full bg-transparent text-[14px] text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)] outline-none"
                       />
                     </div>
 
                     {filteredIcons.length === 0 ? (
-                      <div className="py-6 text-center text-[14px] text-[#86868B]">
+                      <div className="py-6 text-center text-[14px] text-[var(--sc-muted-soft)]">
                         No matching icons
                       </div>
                     ) : (
@@ -715,8 +715,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 onClick={() => setNewIcon(id)}
                                 className={`h-10 sq-xs flex items-center justify-center transition-all ${
                                   active
-                                    ? 'bg-[#F3E6D5]/95 ring-1 ring-[#800020]/40 shadow-2xs'
-                                    : 'bg-white/60 text-[#4A4138] hover:bg-white hover:text-[#1D1D1F]'
+                                    ? 'bg-[var(--sc-inset)] ring-1 ring-[var(--sc-accent)] shadow-2xs'
+                                    : 'bg-[var(--sc-bg)] text-[var(--sc-text-secondary)] hover:bg-[var(--sc-surface)] hover:text-[var(--sc-text)]'
                                 }`}
                               >
                                 <Icon
@@ -731,7 +731,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="p-3.5 sq-md bg-white border border-[#E8DFD3] flex items-center justify-between gap-3">
+                  <div className="p-3.5 sq-md bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] flex items-center justify-between gap-3">
                     {uploadedDataUrl ? (
                       <>
                         <div className="flex items-center gap-3 min-w-0">
@@ -741,10 +741,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             className="w-12 h-12 sq-avatar object-cover ring-1 ring-black/10 shrink-0"
                           />
                           <div className="min-w-0">
-                            <div className="text-[14px] font-medium text-[#1D1D1F]">
+                            <div className="text-[14px] font-medium text-[var(--sc-text)]">
                               Custom DP ready
                             </div>
-                            <div className="text-[13px] text-[#86868B]">
+                            <div className="text-[13px] text-[var(--sc-muted-soft)]">
                               Square cropped for sidebar
                             </div>
                           </div>
@@ -753,7 +753,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           <button
                             type="button"
                             onClick={() => avatarFileInputRef.current?.click()}
-                            className="px-3 py-1.5 sq-xs bg-[#F3E6D5]/80 hover:bg-[#F3E6D5] text-[13px] font-medium text-[#800020] transition-colors"
+                            className="px-3 py-1.5 sq-xs bg-[var(--sc-inset)] hover:bg-[var(--sc-card-hover)] text-[13px] font-medium text-[var(--sc-accent)] transition-colors"
                           >
                             Change
                           </button>
@@ -765,7 +765,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 setUploadedBlob(null);
                               }}
                               aria-label="Remove uploaded image"
-                              className="p-1.5 sq-xs text-[#86868B] hover:text-[#D45060] transition-colors"
+                              className="p-1.5 sq-xs text-[var(--sc-muted-soft)] hover:text-[var(--sc-accent-soft)] transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -777,10 +777,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         type="button"
                         disabled={uploadingImg}
                         onClick={() => avatarFileInputRef.current?.click()}
-                        className="w-full py-5 sq-sm border border-dashed border-[#D8CEBF] hover:border-[#800020]/45 hover:bg-[#FFF9F2] flex flex-col items-center justify-center gap-2 transition-colors"
+                        className="w-full py-5 sq-sm border border-dashed border-[var(--sc-border-strong)] hover:bg-[var(--sc-bg)] flex flex-col items-center justify-center gap-2 transition-colors"
                       >
-                        <ImagePlus className="w-6 h-6 text-[#800020]" />
-                        <span className="text-[14px] font-medium text-[#3A322C]">
+                        <ImagePlus className="w-6 h-6 text-[var(--sc-accent)]" />
+                        <span className="text-[14px] font-medium text-[var(--sc-text-secondary)]">
                           {uploadingImg ? 'Preparing image...' : 'Upload Space DP / Avatar'}
                         </span>
                       </button>
@@ -790,7 +790,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                 {/* Compact Color Swatches + Custom Color Picker */}
                 <div className="pt-1 flex items-center justify-between gap-3">
-                  <span className="text-[13px] font-medium text-[#5A4D41] shrink-0">
+                  <span className="text-[13px] font-medium text-[var(--sc-muted)] shrink-0">
                     Accent Color
                   </span>
                   <div className="flex items-center gap-2">
@@ -802,9 +802,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             type="button"
                             onClick={() => setNewColor(c)}
                             aria-label={`Select color ${c}`}
-                            className={`w-6 h-6 rounded-[8px] border border-black/15 transition-transform ${
+                            className={`w-6 h-6 rounded-[8px] border border-[var(--sc-border-neutral)] transition-transform ${
                               active
-                                ? 'scale-110 ring-2 ring-offset-1 ring-[#800020]/50'
+                                ? 'scale-110 ring-2 ring-offset-1 ring-[var(--sc-accent)]'
                                 : 'hover:scale-105'
                             }`}
                             style={{ backgroundColor: c }}
@@ -814,9 +814,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     })}
                     <Tooltip content="Pick custom color" side="top">
                       <label
-                        className="relative w-7 h-7 rounded-[8px] border border-[#E8DFD3] bg-white flex items-center justify-center cursor-pointer hover:border-[#800020]/45 transition-colors"
+                        className="relative w-7 h-7 rounded-[8px] border border-[var(--sc-border-neutral)] bg-[var(--sc-surface)] flex items-center justify-center cursor-pointer hover:border-[var(--sc-accent-soft)] transition-colors"
                       >
-                        <Pipette className="w-4 h-4 text-[#800020]" />
+                        <Pipette className="w-4 h-4 text-[var(--sc-accent)]" />
                         <input
                           type="color"
                           value={newColor}
@@ -831,17 +831,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
 
               {/* Footer Actions */}
-              <div className="pt-3 border-t border-[#E8DFD3]/80 flex items-center justify-end gap-2.5">
+              <div className="pt-3 border-t border-[var(--sc-border)] flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setEditorModal(null)}
-                  className="h-9 px-4 sq-sm text-[14px] font-medium text-[#5A4D41] hover:bg-[#F3E6D5]/65 transition-colors"
+                  className="h-9 px-4 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)] transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-xs transition-colors"
+                  className="h-9 px-5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold shadow-xs transition-colors"
                 >
                   {editorModal.mode === 'edit' ? 'Save Changes' : 'Create'}
                 </button>
@@ -855,7 +855,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {deleteTarget &&
         createPortal(
           <div
-            className="fixed inset-0 bg-black/30 backdrop-blur-xs flex items-center justify-center p-4 z-[9999]"
+            className="fixed inset-0 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 z-[9999]"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setDeleteTarget(null);
             }}
@@ -864,18 +864,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               role="dialog"
               aria-modal="true"
               aria-labelledby="delete-space-title"
-              className="w-full max-w-md sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-5"
+              className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="w-10 h-10 sq-sm bg-[#D45060]/12 text-[#800020] flex items-center justify-center shrink-0">
+                  <span className="w-10 h-10 sq-sm bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] flex items-center justify-center shrink-0">
                     <AlertTriangle className="w-5 h-5" />
                   </span>
                   <div>
-                    <h3 id="delete-space-title" className="text-[18px] font-bold text-[#1D1D1F]">
+                    <h3 id="delete-space-title" className="text-[18px] font-bold text-[var(--sc-text)]">
                       Delete Space?
                     </h3>
-                    <p className="text-[14px] text-[#6E6E73]">
+                    <p className="text-[14px] text-[var(--sc-muted)]">
                       {deleteTarget.name} · {scriptCounts[deleteTarget.id] || 0}{' '}
                       {(scriptCounts[deleteTarget.id] || 0) === 1 ? 'script' : 'scripts'}
                     </p>
@@ -884,15 +884,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(null)}
-                  className="p-1.5 sq-xs text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                  className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               {(scriptCounts[deleteTarget.id] || 0) > 0 ? (
-                <div className="sq-md bg-[#FFF9F2] border border-[#E8DFD3] p-4 space-y-3">
-                  <div className="text-[14px] font-medium text-[#1D1D1F]">
+                <div className="sq-md bg-[var(--sc-bg)] border border-[var(--sc-border)] p-4 space-y-3">
+                  <div className="text-[14px] font-medium text-[var(--sc-text)]">
                     What should happen to scripts inside this Space?
                   </div>
 
@@ -906,13 +906,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         className="mt-1 accent-[#800020]"
                       />
                       <div className="flex-1 space-y-2">
-                        <span className="text-[14px] font-medium text-[#241B16]">
+                        <span className="text-[14px] font-medium text-[var(--sc-text-secondary)]">
                           Move scripts to another Space
                         </span>
                         {deleteAction === 'move' && (
                           <AppleSelect
                             ariaLabel="Target space for moved scripts"
-                            triggerClassName="w-full h-9 bg-white border border-[#E8DFD3]"
+                            triggerClassName="w-full h-9"
                             value={moveTargetSpaceId}
                             onChange={setMoveTargetSpaceId}
                             options={otherSpacesForDelete.map((sp) => ({
@@ -933,13 +933,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onChange={() => setDeleteAction('archive')}
                       className="mt-1 accent-[#800020]"
                     />
-                    <span className="text-[14px] font-medium text-[#241B16]">
+                    <span className="text-[14px] font-medium text-[var(--sc-text-secondary)]">
                       Move scripts safely to Archive
                     </span>
                   </label>
                 </div>
               ) : (
-                <p className="text-[14px] text-[#6E6E73]">
+                <p className="text-[14px] text-[var(--sc-muted)]">
                   This Space has no active scripts and can be removed cleanly.
                 </p>
               )}
@@ -949,7 +949,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   autoFocus
                   onClick={() => setDeleteTarget(null)}
-                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#5A4D41] hover:bg-[#F3E6D5]/70 transition-colors"
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)] transition-colors"
                 >
                   Cancel
                 </button>
@@ -964,7 +964,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     setDeleteTarget(null);
                     onDeleteSpace(id, disposition);
                   }}
-                  className="px-5 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-sm transition-colors"
+                  className="px-5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold shadow-sm transition-colors"
                 >
                   Delete Space
                 </button>

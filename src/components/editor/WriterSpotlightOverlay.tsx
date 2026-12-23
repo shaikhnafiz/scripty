@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SpotlightIntensity, WriterMode } from '../../types/scripty';
+import { useIsDarkTheme } from '../../utils/theme';
 
 interface WriterSpotlightOverlayProps {
   mode: WriterMode;
   paperRef: React.RefObject<HTMLDivElement | null>;
+  scrollContainerRef?: React.RefObject<HTMLElement | null>;
   focusedBlockId: string | null;
   intensity: SpotlightIntensity;
   carriageRail: boolean;
@@ -307,6 +309,7 @@ function measureViaHiddenMirror(
 export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   mode,
   paperRef,
+  scrollContainerRef,
   focusedBlockId,
   intensity,
   carriageRail,
@@ -316,10 +319,14 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 }) => {
   // Active whenever Night/Day mode is on OR when Typewriter Slider is enabled in Standard mode
   const active = mode !== 'off' || carriageRail;
+  const isDocDark = useIsDarkTheme();
+  const isStandardAppDark = mode === 'off' && isDocDark;
   const isNight = mode === 'night';
   const isSliderVisible = carriageRail;
   const isLampEnabled = isNight && lampEnabled;
 
+  const viewportUnderlayRef = useRef<HTMLDivElement>(null);
+  const viewportOverlayRef = useRef<HTMLDivElement>(null);
   const fanBeamRef = useRef<HTMLDivElement>(null);
   const ambientBeamRef = useRef<HTMLDivElement>(null);
   const contactGlowRef = useRef<HTMLDivElement>(null);
@@ -330,12 +337,21 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   const [hasActiveCaret, setHasActiveCaret] = useState(false);
   const [domHasSelection, setDomHasSelection] = useState(false);
   const selectionSuppressed = Boolean(hasTextSelection || domHasSelection);
+  const hasActiveCaretRef = useRef(hasActiveCaret);
+  const selectionSuppressedRef = useRef(selectionSuppressed);
+  useEffect(() => {
+    hasActiveCaretRef.current = hasActiveCaret;
+    selectionSuppressedRef.current = selectionSuppressed;
+  }, [hasActiveCaret, selectionSuppressed]);
   const isSliderActuallyVisible = isSliderVisible && hasActiveCaret && !selectionSuppressed;
   const isLampBeamActive = isLampEnabled && isSliderActuallyVisible;
   const isKnobLedActive = isLampEnabled && isSliderActuallyVisible;
   const [lampKeepMounted, setLampKeepMounted] = useState(false);
   const [lampBeamVisible, setLampBeamVisible] = useState(false);
   const shouldRenderLamp = isLampBeamActive || lampKeepMounted;
+  const maskedBlockElRef = useRef<HTMLElement | null>(null);
+  const activeBlockHostRef = useRef<HTMLElement | null>(null);
+  const clipBoundsRef = useRef<{ top: number; height: number }>({ top: 0, height: 900 });
 
   const springRef = useRef<{
     x: number;
@@ -387,10 +403,15 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
   const halfAmbientH = cfg.ambientHeight / 2;
 
   useEffect(() => {
-    if (!active) {
-      if (paperRef.current) {
-        paperRef.current.style.removeProperty('--writer-active-bottom-y');
+    const clearBlockMaskVar = () => {
+      if (maskedBlockElRef.current) {
+        maskedBlockElRef.current.style.removeProperty('--writer-block-bottom-y');
+        maskedBlockElRef.current = null;
       }
+    };
+
+    if (!active) {
+      clearBlockMaskVar();
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -410,6 +431,35 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     };
     mq.addEventListener('change', handleMotionChange);
 
+    const syncViewportBoxBounds = (paperRect: DOMRect) => {
+      const scroller = scrollContainerRef?.current;
+      const vpTop = scroller ? scroller.getBoundingClientRect().top : 0;
+      const vpBottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+      const pad = 48;
+      const rawTop = Math.max(0, Math.floor(vpTop - paperRect.top) - pad);
+      const rawBottom = Math.min(
+        Math.ceil(paperRect.height),
+        Math.ceil(vpBottom - paperRect.top) + pad
+      );
+      const clipTop = Math.min(rawTop, Math.max(0, Math.ceil(paperRect.height) - 160));
+      const clipHeight = Math.max(160, rawBottom - clipTop);
+
+      clipBoundsRef.current.top = clipTop;
+      clipBoundsRef.current.height = clipHeight;
+
+      const underlay = viewportUnderlayRef.current;
+      if (underlay) {
+        underlay.style.transform = `translate3d(0px, ${clipTop}px, 0)`;
+        underlay.style.height = `${clipHeight}px`;
+      }
+      const overlay = viewportOverlayRef.current;
+      if (overlay) {
+        overlay.style.transform = `translate3d(0px, ${clipTop}px, 0)`;
+        overlay.style.height = `${clipHeight}px`;
+      }
+      return clipTop;
+    };
+
     const applyTransforms = (
       x: number,
       caretTopY: number,
@@ -425,6 +475,10 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       const puck = carriagePuckRef.current;
       const pin = strikePinRef.current;
 
+      const paper = paperRef.current;
+      const paperRect = paper?.getBoundingClientRect();
+      const clipTop = paperRect ? syncViewportBoxBounds(paperRect) : clipBoundsRef.current.top;
+
       const snappedX = Math.round(x * 2) / 2;
       const knobTopY = railY - PUCK_HALF_HEIGHT;
       // Lamp origin sits near top edge of the 3D knob (or near caret baseline when slider is off)
@@ -435,41 +489,58 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         Math.min(MAX_PIN_HEIGHT, knobTopY - caretTopY)
       );
 
-      const paper = paperRef.current;
-      if (paper) {
-        paper.style.setProperty('--lamp-x', `${snappedX}px`);
-        paper.style.setProperty('--lamp-y', `${lampOriginY}px`);
-        if (carriageRail && hasActiveCaret && !selectionSuppressed) {
-          const contentEl = paper.querySelector<HTMLElement>('[data-writer-content="true"]');
-          const contentOffset = contentEl
-            ? contentEl.getBoundingClientRect().top - paper.getBoundingClientRect().top
-            : 0;
-          // Fade right below the active line bottom so any line touched/overlapped by the rail or 3D knob dims completely
-          paper.style.setProperty(
-            '--writer-active-bottom-y',
+      // Coordinates inside viewport-clipped boxes are offset by clipTop so shaders stay <= viewport size
+      const localCaretBaselineY = caretBaselineY - clipTop;
+      const localLampOriginY = lampOriginY - clipTop;
+      const localRailY = railY - clipTop;
+
+      const overlay = viewportOverlayRef.current;
+      if (overlay) {
+        overlay.style.setProperty('--lamp-x', `${snappedX}px`);
+        overlay.style.setProperty('--lamp-y', `${localLampOriginY}px`);
+      }
+
+      if (paper && paperRect) {
+        const blockRow = activeBlockHostRef.current?.closest<HTMLElement>('[data-block-id]');
+        const blockMaskTarget =
+          blockRow?.querySelector<HTMLElement>('[data-writer-block-mask="true"]') || null;
+        if (maskedBlockElRef.current && maskedBlockElRef.current !== blockMaskTarget) {
+          maskedBlockElRef.current.style.removeProperty('--writer-block-bottom-y');
+          maskedBlockElRef.current = null;
+        }
+        if (
+          blockMaskTarget &&
+          carriageRail &&
+          hasActiveCaretRef.current &&
+          !selectionSuppressedRef.current
+        ) {
+          const contentOffset = blockMaskTarget.getBoundingClientRect().top - paperRect.top;
+          blockMaskTarget.style.setProperty(
+            '--writer-block-bottom-y',
             `${Math.max(0, caretBaselineY - contentOffset)}px`
           );
+          maskedBlockElRef.current = blockMaskTarget;
         } else {
-          paper.style.removeProperty('--writer-active-bottom-y');
+          clearBlockMaskVar();
         }
       }
 
       if (fan) {
-        fan.style.transform = `translate3d(${snappedX - halfFanW}px, ${lampOriginY - cfg.fanHeight * 0.68}px, 0)`;
+        fan.style.transform = `translate3d(${snappedX - halfFanW}px, ${localLampOriginY - cfg.fanHeight * 0.68}px, 0)`;
       }
       if (ambient) {
-        ambient.style.transform = `translate3d(${snappedX - halfAmbientW}px, ${caretBaselineY - halfAmbientH * 0.62}px, 0)`;
+        ambient.style.transform = `translate3d(${snappedX - halfAmbientW}px, ${localCaretBaselineY - halfAmbientH * 0.62}px, 0)`;
       }
       if (contact) {
-        contact.style.transform = `translate3d(${snappedX - 24}px, ${caretBaselineY - 8}px, 0)`;
+        contact.style.transform = `translate3d(${snappedX - 24}px, ${localCaretBaselineY - 8}px, 0)`;
       }
       if (rail) {
         rail.style.left = `${railLeft}px`;
         rail.style.right = `${railRight}px`;
-        rail.style.transform = `translate3d(0px, ${railY}px, 0)`;
+        rail.style.transform = `translate3d(0px, ${localRailY}px, 0)`;
       }
       if (puck) {
-        puck.style.transform = `translate3d(${snappedX - PUCK_HALF_WIDTH}px, ${railY}px, 0)`;
+        puck.style.transform = `translate3d(${snappedX - PUCK_HALF_WIDTH}px, ${localRailY}px, 0)`;
       }
       if (pin) {
         pin.style.height = `${deltaY}px`;
@@ -562,11 +633,26 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       measureRafRef.current = null;
       const paper = paperRef.current;
       if (!paper) return;
+      const paperRect = paper.getBoundingClientRect();
+      if (paperRect.width === 0 || paperRect.height === 0) return;
+
+      syncViewportBoxBounds(paperRect);
+
       const activeEl = document.activeElement;
       if (!isEditableInPaper(activeEl, paper)) {
-        setHasActiveCaret(false);
-        setDomHasSelection(false);
+        activeBlockHostRef.current = null;
+        if (hasActiveCaretRef.current) {
+          hasActiveCaretRef.current = false;
+          setHasActiveCaret(false);
+        }
+        setDomHasSelection((prev) => (prev ? false : prev));
+        clearBlockMaskVar();
         return;
+      }
+
+      if (!hasActiveCaretRef.current) {
+        hasActiveCaretRef.current = true;
+        setHasActiveCaret(true);
       }
 
       const nativeSelected =
@@ -580,10 +666,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
           paper.contains(liveSel.getRangeAt(0).commonAncestorContainer) &&
           liveSel.toString().length > 0
       );
-      setDomHasSelection(nativeSelected || rangeSelected);
-
-      const paperRect = paper.getBoundingClientRect();
-      if (paperRect.width === 0 || paperRect.height === 0) return;
+      const nextDomSelection = nativeSelected || rangeSelected;
+      setDomHasSelection((prev) => (prev === nextDomSelection ? prev : nextDomSelection));
 
       let clientX = 0;
       let clientCaretTopY = 0;
@@ -709,6 +793,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       }
 
       if (!resolved) return;
+
+      activeBlockHostRef.current = activeHostEl;
 
       // Compute scoped rail bounds constrained to active collapsible container or block inner width
       let railLeft = DEFAULT_RAIL_INSET;
@@ -860,15 +946,23 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     };
 
     const paperEl = paperRef.current;
+    if (paperEl) {
+      const pRect = paperEl.getBoundingClientRect();
+      if (pRect.width > 0 && pRect.height > 0) {
+        syncViewportBoxBounds(pRect);
+      }
+    }
     paperEl?.addEventListener('focusin', handlePaperFocusIn);
     paperEl?.addEventListener('focusout', handlePaperFocusOut);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('focus', handleWindowFocus);
 
     if (isEditableInPaper(document.activeElement, paperEl)) {
+      hasActiveCaretRef.current = true;
       setHasActiveCaret(true);
       scheduleUpdate();
     } else {
+      hasActiveCaretRef.current = false;
       setHasActiveCaret(false);
     }
 
@@ -878,7 +972,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     window.addEventListener('input', scheduleUpdate, true);
     window.addEventListener('compositionend', scheduleUpdate, true);
     window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('scroll', handleScrollUpdate, true);
+    const scrollerEl = scrollContainerRef?.current;
+    if (scrollerEl) {
+      scrollerEl.addEventListener('scroll', scheduleUpdate, { passive: true });
+    } else {
+      window.addEventListener('scroll', handleScrollUpdate, true);
+    }
 
     return () => {
       mq.removeEventListener('change', handleMotionChange);
@@ -892,7 +991,11 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       window.removeEventListener('input', scheduleUpdate, true);
       window.removeEventListener('compositionend', scheduleUpdate, true);
       window.removeEventListener('resize', scheduleUpdate);
-      window.removeEventListener('scroll', handleScrollUpdate, true);
+      if (scrollerEl) {
+        scrollerEl.removeEventListener('scroll', scheduleUpdate);
+      } else {
+        window.removeEventListener('scroll', handleScrollUpdate, true);
+      }
       if (measureRafRef.current !== null) {
         cancelAnimationFrame(measureRafRef.current);
         measureRafRef.current = null;
@@ -901,6 +1004,7 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      clearBlockMaskVar();
       cleanupReusableMirror();
     };
   }, [
@@ -911,9 +1015,8 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
     halfAmbientH,
     halfAmbientW,
     halfFanW,
-    hasActiveCaret,
     paperRef,
-    selectionSuppressed,
+    scrollContainerRef,
   ]);
 
   // Smoothly fade in when caret & slider are active, then fade out and unmount when idle
@@ -940,16 +1043,29 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
       if (!hasActiveCaret) {
         springRef.current.initialized = false;
       }
-      paperRef.current?.style.removeProperty('--writer-active-bottom-y');
+      if (maskedBlockElRef.current) {
+        maskedBlockElRef.current.style.removeProperty('--writer-block-bottom-y');
+        maskedBlockElRef.current = null;
+      }
     }
-  }, [active, carriageRail, hasActiveCaret, paperRef, selectionSuppressed]);
+  }, [active, carriageRail, hasActiveCaret, selectionSuppressed]);
+
+  useLayoutEffect(() => {
+    const applyClip = (el: HTMLDivElement | null) => {
+      if (!el) return;
+      el.style.transform = `translate3d(0px, ${clipBoundsRef.current.top}px, 0)`;
+      el.style.height = `${clipBoundsRef.current.height}px`;
+    };
+    applyClip(viewportUnderlayRef.current);
+    applyClip(viewportOverlayRef.current);
+  }, [shouldRenderLamp, isNight, carriageRail]);
 
   useEffect(() => {
     if (!shouldRenderLamp) {
-      paperRef.current?.style.removeProperty('--lamp-x');
-      paperRef.current?.style.removeProperty('--lamp-y');
+      viewportOverlayRef.current?.style.removeProperty('--lamp-x');
+      viewportOverlayRef.current?.style.removeProperty('--lamp-y');
     }
-  }, [shouldRenderLamp, paperRef]);
+  }, [shouldRenderLamp]);
 
   if (!active) return null;
 
@@ -961,11 +1077,12 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Soft Seam-Free Torch Warmth Around Active Line & Knob (z-0, unmounts cleanly when idle or selecting) */}
+      {/* 1. Viewport-Bounded Torch Warmth Underlay (z-0, bounded to visible scrollport height) */}
       {isNight && shouldRenderLamp && (
         <div
+          ref={viewportUnderlayRef}
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute inset-0 z-0 overflow-hidden sq-lg transition-opacity duration-200 motion-reduce:transition-none ${
+          className={`pointer-events-none select-none absolute top-0 left-0 right-0 z-0 overflow-hidden sq-lg transition-opacity duration-200 motion-reduce:transition-none ${
             lampBeamVisible ? 'opacity-100' : 'opacity-0'
           }`}
         >
@@ -1013,136 +1130,152 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
         </div>
       )}
 
-      {/* 1b. Night Writer Mode: Uniform Idle Veil Cross-Fading Smoothly With 20° to 160° Torch Cutout (z-[18]) */}
-      {isNight && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
-            style={{
-              opacity: lampBeamVisible ? 0 : suppressShadow ? 0.16 : 1,
-              backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
-            }}
-          />
-          {shouldRenderLamp && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none select-none absolute inset-0 z-[18] overflow-hidden sq-lg transition-opacity duration-200"
-              style={{
-                opacity: lampBeamVisible ? (suppressShadow ? 0.16 : 1) : 0,
-                backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
-                WebkitMaskImage: nightLampCutoutMask,
-                maskImage: nightLampCutoutMask,
-                WebkitMaskComposite: 'source-over',
-                maskComposite: 'add',
-              }}
-            />
-          )}
-          {/* Deeper Darkness Anchored Gently Around Outer Viewport/Sheet Corners */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-0 z-[19] overflow-hidden sq-lg"
-            style={{
-              background:
-                'radial-gradient(ellipse 96% 92% at 50% 48%, rgba(14, 12, 12, 0) 68%, rgba(14, 12, 12, 0.38) 89%, rgba(14, 12, 12, 0.68) 100%)',
-            }}
-          />
-        </>
-      )}
-
-      {/* 2. Thin Cylindrical Rail + Centered 3D Tactile Puck + Caret-Aligned Stem (z-20, fades out cleanly while selecting text) */}
-      {carriageRail && (
+      {/* 1b + 2. Viewport-Bounded Overlay Container (Shadow Veil, Corner Vignette & Typewriter Rail/Puck) */}
+      {(isNight || carriageRail) && (
         <div
+          ref={viewportOverlayRef}
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute inset-0 z-20 overflow-hidden sq-lg transition-opacity duration-200 motion-reduce:transition-none ${
-            isSliderActuallyVisible ? 'opacity-100' : 'opacity-0'
-          }`}
+          className="pointer-events-none select-none absolute top-0 left-0 right-0 z-[18] overflow-hidden sq-lg"
         >
-          {/* Scoped Thin Cylindrical Mechanical Rod (5px) */}
-          <div
-            ref={railBarRef}
-            className="absolute top-0 will-change-transform flex items-center"
-            style={{
-              left: `${DEFAULT_RAIL_INSET}px`,
-              right: `${DEFAULT_RAIL_INSET}px`,
-              height: `${BAR_HEIGHT}px`,
-              marginTop: `-${BAR_HEIGHT / 2}px`,
-            }}
-          >
-            <span
-              className="w-2 h-2.5 rounded-[3px] -ml-0.5 shrink-0 border border-black/25"
-              style={{
-                background: 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
-              }}
-            />
-            <span
-              className="flex-1 h-full rounded-full"
-              style={{
-                background:
-                  'linear-gradient(180deg, #56463D 0%, #2D231E 44%, #140F0D 84%, #241C18 100%)',
-                boxShadow:
-                  'inset 0 1px 0 rgba(255, 252, 245, 0.22), 0 2px 4px rgba(24, 18, 14, 0.2)',
-              }}
-            />
-            <span
-              className="w-2 h-2.5 rounded-[3px] -mr-0.5 shrink-0 border border-black/25"
-              style={{
-                background: 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
-              }}
-            />
-          </div>
-
-          {/* Carriage Assembly Positioned on Thin Rail Centerline (y = railY) */}
-          <div
-            ref={carriagePuckRef}
-            className="absolute top-0 left-0 will-change-transform"
-            style={{
-              width: `${PUCK_WIDTH}px`,
-              height: '0px',
-            }}
-          >
-            {/* Continuous Between-Character Vertical Caret Stem (2px wide, caretTop -> caretBottom -> knob collar) */}
-            <div
-              ref={strikePinRef}
-              className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
-              style={{
-                bottom: `${PUCK_HALF_HEIGHT}px`,
-                height: `${MIN_PIN_HEIGHT}px`,
-              }}
-            >
-              {/* Crisp 2px Vertical Text Caret Stem With Rounded Top Cap (High Contrast on #E6D8C0) */}
-              <span className="w-[2px] flex-1 rounded-t-full bg-gradient-to-b from-[#800020] via-[#241B16] to-[#3A2D25]" />
-              {/* Subtle Stepped Socket Collar Where Caret Meets 3D Knob */}
-              <span className="w-[6px] h-[2px] rounded-t-[1.5px] bg-[#3A2D25] shrink-0" />
-              <span className="w-[10px] h-[1.5px] rounded-t-[2px] bg-[#261E19] shrink-0" />
-            </div>
-
-            {/* Thicker & Fuller 3D Hardware Carriage Knob Centered on Rail (translateY(-50%)) */}
-            <div
-              className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[5.5px]"
-              style={{
-                top: '0px',
-                height: `${PUCK_HEIGHT}px`,
-                transform: 'translateY(-50%)',
-                borderRadius: '15px',
-                background:
-                  'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 20%, #EFE4D2 66%, #DFCEB2 92%, #D0BA98 100%)',
-                border: '1px solid rgba(132, 102, 66, 0.34)',
-                boxShadow:
-                  '0 7px 14px rgba(24, 18, 14, 0.24), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.26), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.16)',
-              }}
-            >
-              <span
-                className={`w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] ${
-                  isKnobLedActive
-                    ? 'writer-knob-led-blink'
-                    : 'shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]'
-                }`}
+          {isNight && (
+            <>
+              <div
+                className="pointer-events-none select-none absolute inset-0 transition-opacity duration-200"
+                style={{
+                  opacity: lampBeamVisible ? 0 : suppressShadow ? 0.16 : 1,
+                  backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
+                }}
               />
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] opacity-75 shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.55)]" />
-              <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#827870] to-[#9E948A] opacity-65 shadow-[inset_0_1px_1px_rgba(0,0,0,0.25),0_0.5px_0_rgba(255,255,255,0.55)]" />
+              {shouldRenderLamp && (
+                <div
+                  className="pointer-events-none select-none absolute inset-0 transition-opacity duration-200"
+                  style={{
+                    opacity: lampBeamVisible ? (suppressShadow ? 0.16 : 1) : 0,
+                    backgroundColor: `rgba(18, 15, 13, ${cfg.veilAlpha})`,
+                    WebkitMaskImage: nightLampCutoutMask,
+                    maskImage: nightLampCutoutMask,
+                    WebkitMaskComposite: 'source-over',
+                    maskComposite: 'add',
+                  }}
+                />
+              )}
+              <div
+                className="pointer-events-none select-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 96% 92% at 50% 48%, rgba(14, 12, 12, 0) 68%, rgba(14, 12, 12, 0.38) 89%, rgba(14, 12, 12, 0.68) 100%)',
+                }}
+              />
+            </>
+          )}
+
+          {carriageRail && (
+            <div
+              className={`pointer-events-none select-none absolute inset-0 z-20 transition-opacity duration-200 motion-reduce:transition-none ${
+                isSliderActuallyVisible ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              {/* Scoped Thin Cylindrical Mechanical Rod (5px) */}
+              <div
+                ref={railBarRef}
+                className="absolute top-0 will-change-transform flex items-center"
+                style={{
+                  left: `${DEFAULT_RAIL_INSET}px`,
+                  right: `${DEFAULT_RAIL_INSET}px`,
+                  height: `${BAR_HEIGHT}px`,
+                  marginTop: `-${BAR_HEIGHT / 2}px`,
+                }}
+              >
+                <span
+                  className="w-2 h-2.5 rounded-[3px] -ml-0.5 shrink-0 border border-black/25"
+                  style={{
+                    background: 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
+                  }}
+                />
+                <span
+                  className="flex-1 h-full rounded-full"
+                  style={{
+                    background: isStandardAppDark
+                      ? 'linear-gradient(180deg, #6E5B50 0%, #3E312B 44%, #261E1A 84%, #382C26 100%)'
+                      : 'linear-gradient(180deg, #56463D 0%, #2D231E 44%, #140F0D 84%, #241C18 100%)',
+                    boxShadow: isStandardAppDark
+                      ? 'inset 0 1px 0 rgba(243, 230, 213, 0.34), 0 2px 6px rgba(0, 0, 0, 0.5)'
+                      : 'inset 0 1px 0 rgba(255, 252, 245, 0.22), 0 2px 4px rgba(24, 18, 14, 0.2)',
+                  }}
+                />
+                <span
+                  className="w-2 h-2.5 rounded-[3px] -mr-0.5 shrink-0 border border-black/25"
+                  style={{
+                    background: 'linear-gradient(180deg, #4D3F37 0%, #261E19 100%)',
+                  }}
+                />
+              </div>
+
+              {/* Carriage Assembly Positioned on Thin Rail Centerline */}
+              <div
+                ref={carriagePuckRef}
+                className="absolute top-0 left-0 will-change-transform"
+                style={{
+                  width: `${PUCK_WIDTH}px`,
+                  height: '0px',
+                }}
+              >
+                {/* Continuous Between-Character Vertical Caret Stem (2px wide, caretTop -> caretBottom -> knob collar) */}
+                <div
+                  ref={strikePinRef}
+                  className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center"
+                  style={{
+                    bottom: `${PUCK_HALF_HEIGHT}px`,
+                    height: `${MIN_PIN_HEIGHT}px`,
+                  }}
+                >
+                  <span
+                    className={`w-[2px] flex-1 rounded-t-full ${
+                      isStandardAppDark
+                        ? 'bg-gradient-to-b from-[#E87A88] via-[#F2EAE0] to-[#C4B9AC]'
+                        : 'bg-gradient-to-b from-[#800020] via-[#241B16] to-[#3A2D25]'
+                    }`}
+                  />
+                  <span
+                    className={`w-[6px] h-[2px] rounded-t-[1.5px] shrink-0 ${
+                      isStandardAppDark ? 'bg-[#C4B9AC]' : 'bg-[#3A2D25]'
+                    }`}
+                  />
+                  <span
+                    className={`w-[10px] h-[1.5px] rounded-t-[2px] shrink-0 ${
+                      isStandardAppDark ? 'bg-[#968B7F]' : 'bg-[#261E19]'
+                    }`}
+                  />
+                </div>
+
+                {/* Thicker & Fuller 3D Hardware Carriage Knob Centered on Rail (translateY(-50%)) */}
+                <div
+                  className="absolute left-0 right-0 flex items-center justify-start px-3.5 gap-[5.5px]"
+                  style={{
+                    top: '0px',
+                    height: `${PUCK_HEIGHT}px`,
+                    transform: 'translateY(-50%)',
+                    borderRadius: '15px',
+                    background:
+                      'linear-gradient(180deg, #FFFDF9 0%, #FFF9F2 20%, #EFE4D2 66%, #DFCEB2 92%, #D0BA98 100%)',
+                    border: '1px solid rgba(132, 102, 66, 0.34)',
+                    boxShadow:
+                      '0 7px 14px rgba(24, 18, 14, 0.24), 0 2px 4px rgba(24, 18, 14, 0.16), inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2.5px 4px rgba(138, 108, 72, 0.26), inset 2px 0 3px rgba(255, 255, 255, 0.45), inset -2px 0 3px rgba(138, 108, 72, 0.16)',
+                  }}
+                >
+                  <span
+                    className={`w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#D45060] to-[#800020] ${
+                      isKnobLedActive
+                        ? 'writer-knob-led-blink'
+                        : 'shadow-[inset_0_1px_1px_rgba(0,0,0,0.35),0_0.5px_0_rgba(255,255,255,0.65)]'
+                    }`}
+                  />
+                  <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#6E645C] to-[#8C8278] opacity-75 shadow-[inset_0_1px_1px_rgba(0,0,0,0.3),0_0.5px_0_rgba(255,255,255,0.55)]" />
+                  <span className="w-[5.5px] h-[5.5px] rounded-full bg-gradient-to-b from-[#827870] to-[#9E948A] opacity-65 shadow-[inset_0_1px_1px_rgba(0,0,0,0.25),0_0.5px_0_rgba(255,255,255,0.55)]" />
+                </div>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </>

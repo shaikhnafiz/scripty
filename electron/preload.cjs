@@ -9,7 +9,9 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
   downloadUpdate: () => ipcRenderer.invoke('scripty:download-update'),
   installUpdate: () => ipcRenderer.invoke('scripty:install-update'),
   openExternal: (url) => ipcRenderer.invoke('scripty:open-external', url),
-  setTitleBarTheme: (isDark) => ipcRenderer.invoke('scripty:set-titlebar-theme', Boolean(isDark)),
+  setTitleBarTheme: (mode, persistAppDark) =>
+    ipcRenderer.invoke('scripty:set-titlebar-theme', mode, persistAppDark),
+  exportPdfFromHtml: (htmlContent) => ipcRenderer.invoke('scripty:export:print-pdf', htmlContent),
   onUpdateStatus: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const handler = (_event, payload) => callback(payload);
@@ -35,8 +37,15 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
     loadIndex: () => ipcRenderer.invoke('scripty:storage:load-index'),
     saveIndex: (index) => ipcRenderer.invoke('scripty:storage:save-index', index),
     loadScript: (scriptId) => ipcRenderer.invoke('scripty:storage:load-script', scriptId),
+    loadScriptHead: (scriptId, initialChunkCount) =>
+      ipcRenderer.invoke('scripty:storage:load-script-head', scriptId, initialChunkCount),
+    loadScriptChunks: (scriptId, chunkIds) =>
+      ipcRenderer.invoke('scripty:storage:load-script-chunks', scriptId, chunkIds),
     saveScript: (doc, docxBytes, docxFileName) =>
       ipcRenderer.invoke('scripty:storage:save-script', doc, docxBytes, docxFileName),
+    saveScriptDelta: (delta) => ipcRenderer.invoke('scripty:storage:save-script-delta', delta),
+    appendOpLog: (scriptId, entry) =>
+      ipcRenderer.invoke('scripty:storage:append-oplog', scriptId, entry),
     deleteScript: (scriptId, docxFileName) =>
       ipcRenderer.invoke('scripty:storage:delete-script', scriptId, docxFileName),
     loadTemplates: () => ipcRenderer.invoke('scripty:storage:load-templates'),
@@ -46,6 +55,7 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
     loadMedia: (mediaId) => ipcRenderer.invoke('scripty:storage:load-media', mediaId),
     deleteMedia: (mediaId) => ipcRenderer.invoke('scripty:storage:delete-media', mediaId),
     saveThumb: (mediaId, bytes) => ipcRenderer.invoke('scripty:storage:save-thumb', mediaId, bytes),
+    saveDisplay: (mediaId, bytes) => ipcRenderer.invoke('scripty:storage:save-display', mediaId, bytes),
     saveFont: (fontId, bytes, fileName) =>
       ipcRenderer.invoke('scripty:storage:save-font', fontId, bytes, fileName),
     loadFont: (fontId, fileName) => ipcRenderer.invoke('scripty:storage:load-font', fontId, fileName),

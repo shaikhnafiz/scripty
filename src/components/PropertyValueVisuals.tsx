@@ -1,4 +1,5 @@
 import React from 'react';
+import { useIsDarkTheme } from '../utils/theme';
 
 interface ProgressRingProps {
   value: number;
@@ -16,11 +17,13 @@ export const ProgressRing: React.FC<ProgressRingProps> = ({
   max,
   size = 15,
   strokeWidth: explicitStroke,
-  darkMode = false,
+  darkMode: explicitDarkMode,
   color,
   textColor,
   showValue = false,
 }) => {
+  const docDark = useIsDarkTheme();
+  const darkMode = explicitDarkMode ?? docDark;
   const safeMax = max > 0 ? max : 10;
   const ratio = Math.min(Math.max(0, value / safeMax), 1);
   const strokeWidth = explicitStroke ?? (size >= 28 ? 3 : size >= 18 ? 2.4 : 2.1);

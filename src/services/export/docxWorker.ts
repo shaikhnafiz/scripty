@@ -7,7 +7,8 @@ export interface DocxWorkerRequest {
   primaryFontName: string;
   defaultDisplayMode: CardDisplayMode;
   banglaFontName: string;
-  preloadedMedia: Record<string, PreloadedDocxMediaItem>;
+  preloadedMedia?: Record<string, PreloadedDocxMediaItem>;
+  desktopMediaDirect?: boolean;
 }
 
 export interface DocxWorkerResponse {
@@ -17,15 +18,23 @@ export interface DocxWorkerResponse {
 }
 
 self.onmessage = async (event: MessageEvent<DocxWorkerRequest>) => {
-  const { id, doc, primaryFontName, defaultDisplayMode, banglaFontName, preloadedMedia } =
-    event.data;
+  const {
+    id,
+    doc,
+    primaryFontName,
+    defaultDisplayMode,
+    banglaFontName,
+    preloadedMedia,
+    desktopMediaDirect,
+  } = event.data;
   try {
     const blob = await generateDocxBlob(
       doc,
       primaryFontName,
       defaultDisplayMode,
       banglaFontName,
-      preloadedMedia
+      preloadedMedia,
+      desktopMediaDirect
     );
     const bytes = await blob.arrayBuffer();
     const reply: DocxWorkerResponse = { id, bytes };

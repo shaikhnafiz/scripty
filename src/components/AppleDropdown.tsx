@@ -175,14 +175,14 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={handleKeyDown}
-        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 sq-sm bg-white border transition-all text-left outline-none ${
+        className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 sq-sm bg-[var(--sc-surface)] border transition-all text-left outline-none ${
           open
-            ? 'border-[#D45060]/60 ring-2 ring-[#D45060]/20'
-            : 'border-black/[0.09] hover:border-[#D45060]/45'
+            ? 'border-[var(--sc-accent-soft)] ring-2 ring-[#D45060]/25'
+            : 'border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]'
         } ${triggerClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1">
-          {leadingIcon && <span className="shrink-0 text-[#6E6E73]">{leadingIcon}</span>}
+          {leadingIcon && <span className="shrink-0 text-[var(--sc-muted)]">{leadingIcon}</span>}
           {selectedOption?.swatchColor && (
             <span
               className="w-2.5 h-2.5 sq-xs shrink-0 ring-1 ring-black/10"
@@ -191,7 +191,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
           )}
           <span
             className={`truncate text-[14px] font-medium ${
-              selectedOption ? 'text-[#1D1D1F]' : 'text-[#86868B]'
+              selectedOption ? 'text-[var(--sc-text)]' : 'text-[var(--sc-muted-soft)]'
             }`}
             style={selectedOption?.fontFamily ? { fontFamily: selectedOption.fontFamily } : undefined}
           >
@@ -199,8 +199,8 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
           </span>
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-[#86868B] shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-[#800020]' : ''
+          className={`w-4 h-4 text-[var(--sc-muted-soft)] shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-[var(--sc-accent)]' : ''
           }`}
         />
       </button>
@@ -248,10 +248,10 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                         opt.disabled
                           ? 'opacity-40 cursor-not-allowed'
                           : isActive
-                            ? 'bg-[#800020] text-white'
+                            ? 'bg-[var(--sc-accent-cta)] text-white'
                             : isSelected
-                              ? 'bg-[#F3E6D5]/70 text-[#1D1D1F]'
-                              : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/50'
+                              ? 'bg-[var(--sc-inset)] text-[var(--sc-text)]'
+                              : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
                       }`}
                     >
                       <span className="flex items-center gap-2 min-w-0 flex-1">
@@ -272,7 +272,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                         {opt.hint && (
                           <span
                             className={`text-[13px] truncate ${
-                              isActive ? 'text-white/80' : 'text-[#86868B]'
+                              isActive ? 'text-white/80' : 'text-[var(--sc-muted-soft)]'
                             }`}
                           >
                             {opt.hint}
@@ -282,7 +282,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
                       {isSelected && (
                         <Check
                           className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-white' : 'text-[#800020]'
+                            isActive ? 'text-white' : 'text-[var(--sc-accent)]'
                           }`}
                         />
                       )}

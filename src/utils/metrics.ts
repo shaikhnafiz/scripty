@@ -44,26 +44,57 @@ export function countBlockWords(block: ScriptBlock): number {
   return words;
 }
 
+export function metricsFromWordCount(words: number): {
+  wordCount: number;
+  pageCount: number;
+  durationMinutes: number;
+} {
+  const safeWords = Math.max(0, words);
+  const pageCount =
+    safeWords === 0 ? 0 : Math.max(1, Math.round((safeWords / 250) * 10) / 10);
+  const durationMinutes =
+    safeWords === 0 ? 0 : Math.max(0.2, Math.round((safeWords / 135) * 10) / 10);
+
+  return {
+    wordCount: safeWords,
+    pageCount,
+    durationMinutes,
+  };
+}
+
+export function countBlocksWords(blocks: ScriptBlock[]): number {
+  let words = 0;
+  for (const block of blocks) {
+    words += countBlockWords(block);
+  }
+  return words;
+}
+
+export function computeIncrementalScriptMetrics(
+  prevWordCount: number,
+  removed: ScriptBlock[],
+  inserted: ScriptBlock[]
+): {
+  wordCount: number;
+  pageCount: number;
+  durationMinutes: number;
+} {
+  let delta = 0;
+  for (const block of inserted) {
+    delta += countBlockWords(block);
+  }
+  for (const block of removed) {
+    delta -= countBlockWords(block);
+  }
+  return metricsFromWordCount(prevWordCount + delta);
+}
+
 export function computeScriptMetrics(blocks: ScriptBlock[]): {
   wordCount: number;
   pageCount: number;
   durationMinutes: number;
 } {
-  let words = 0;
-
-  for (const block of blocks) {
-    words += countBlockWords(block);
-  }
-
-  const pageCount = words === 0 ? 0 : Math.max(1, Math.round((words / 250) * 10) / 10);
-  const durationMinutes =
-    words === 0 ? 0 : Math.max(0.2, Math.round((words / 135) * 10) / 10);
-
-  return {
-    wordCount: words,
-    pageCount,
-    durationMinutes,
-  };
+  return metricsFromWordCount(countBlocksWords(blocks));
 }
 
 export function extractInfoTable(blocks: ScriptBlock[]): InfoTableData | undefined {

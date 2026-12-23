@@ -96,6 +96,7 @@ export const DEFAULT_DASHBOARD_SECTION_ORDER: DashboardSectionId[] = [
 ];
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
   mainFolderName: undefined,
   backupFolderName: undefined,
   defaultDisplayMode: 'both',

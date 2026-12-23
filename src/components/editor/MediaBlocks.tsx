@@ -30,7 +30,7 @@ export const AudioBlockView: React.FC<AudioBlockViewProps> = ({
   }, [audioId]);
 
   return (
-    <div className="rounded-[14px] border border-[#800020]/[0.12] bg-[#F3E6D5]/55 px-5 py-3.5 space-y-2.5">
+    <div className="rounded-[14px] border border-[var(--sc-border-strong)] bg-[var(--sc-inset)]/55 px-5 py-3.5 space-y-2.5">
       <input
         ref={inputRef}
         type="file"
@@ -45,21 +45,21 @@ export const AudioBlockView: React.FC<AudioBlockViewProps> = ({
 
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <Mic className="w-5 h-5 text-[#800020] shrink-0" />
+          <Mic className="w-5 h-5 text-[var(--sc-accent)] shrink-0" />
           <input
             value={audioTitle || ''}
             onChange={(e) => onChangeTitle(e.target.value)}
             placeholder="Voiceover / Audio Note Title..."
-            className="flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[#1D1D1F] placeholder:text-[#8E8A84] outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[15px] font-semibold text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)] outline-none"
           />
         </div>
 
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-xs bg-white border border-black/[0.08] hover:border-[#D45060]/50 text-[14px] font-medium text-[#1D1D1F] shrink-0 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 sq-xs bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/50 text-[14px] font-medium text-[var(--sc-text)] shrink-0 transition-colors"
         >
-          <Upload className="w-4 h-4 text-[#800020]" />
+          <Upload className="w-4 h-4 text-[var(--sc-accent)]" />
           <span>{audioUrl ? 'Replace Audio' : 'Upload Audio'}</span>
         </button>
       </div>
@@ -70,7 +70,7 @@ export const AudioBlockView: React.FC<AudioBlockViewProps> = ({
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="w-full py-3 sq-sm border border-dashed border-[#800020]/25 bg-white/70 hover:bg-white text-[14px] text-[#6E6E73] transition-colors"
+          className="w-full py-3 sq-sm border border-dashed border-[var(--sc-border-strong)] bg-[var(--sc-surface)]/70 hover:bg-[var(--sc-surface)] text-[14px] text-[var(--sc-muted)] transition-colors"
         >
           Click to choose an audio note (.mp3, .wav, .m4a, .ogg)
         </button>
@@ -97,7 +97,7 @@ export const VideoBlockView: React.FC<VideoBlockViewProps> = ({
   const parsed = parseVideoEmbedUrl(videoUrl);
 
   return (
-    <div className="rounded-[14px] border border-[#800020]/[0.12] bg-[#F3E6D5]/45 p-3.5 space-y-2.5">
+    <div className="rounded-[14px] border border-[var(--sc-border-strong)] bg-[var(--sc-inset)]/45 p-3.5 space-y-2.5">
       {(!parsed || editing) && (
         <form
           onSubmit={(e) => {
@@ -109,16 +109,16 @@ export const VideoBlockView: React.FC<VideoBlockViewProps> = ({
           }}
           className="flex items-center gap-2"
         >
-          <Video className="w-5 h-5 text-[#800020] shrink-0" />
+          <Video className="w-5 h-5 text-[var(--sc-accent)] shrink-0" />
           <input
             value={draftUrl}
             onChange={(e) => setDraftUrl(e.target.value)}
             placeholder="Paste YouTube, Vimeo, or MP4 video URL..."
-            className="flex-1 px-3 py-2 sq-sm bg-white border border-black/[0.08] text-[14px] text-[#1D1D1F] outline-none focus:ring-2 focus:ring-[#D45060]/30"
+            className="flex-1 px-3 py-2 sq-sm bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
           />
           <button
             type="submit"
-            className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+            className="px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
           >
             Embed
           </button>
@@ -156,7 +156,7 @@ export const VideoBlockView: React.FC<VideoBlockViewProps> = ({
         value={videoCaption || ''}
         onChange={(e) => onChangeCaption(e.target.value)}
         placeholder="Reference video caption..."
-        className="w-full text-center text-[14px] text-[#6E6E73] bg-transparent outline-none"
+        className="w-full text-center text-[14px] text-[var(--sc-muted)] bg-transparent outline-none"
       />
     </div>
   );

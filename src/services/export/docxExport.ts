@@ -152,7 +152,8 @@ async function loadImageRunFromMedia(
   mediaId: string | undefined,
   maxWidth: number,
   fixedHeight?: number,
-  preloadedMedia?: Record<string, PreloadedDocxMediaItem>
+  preloadedMedia?: Record<string, PreloadedDocxMediaItem>,
+  desktopMediaDirect = false
 ): Promise<ImageRun | null> {
   if (!mediaId) return null;
   try {
@@ -168,7 +169,15 @@ async function loadImageRunFromMedia(
       natW = preloaded.width || 800;
       natH = preloaded.height || 450;
     } else {
-      const blob = await storageService.getMediaBlob(mediaId);
+      let blob: Blob | null = null;
+      if (desktopMediaDirect || typeof window === 'undefined') {
+        const resp = await fetch(`scripty-media://media/${encodeURIComponent(mediaId)}`);
+        if (resp.ok) {
+          blob = await resp.blob();
+        }
+      } else {
+        blob = await storageService.getMediaBlob(mediaId);
+      }
       if (!blob) return null;
       buffer = await blob.arrayBuffer();
       mime = blob.type.toLowerCase();
@@ -264,7 +273,8 @@ export async function generateDocxBlob(
   primaryFontName = 'Inter',
   defaultDisplayMode: CardDisplayMode = 'both',
   banglaFontName = 'Noto Sans Bengali',
-  preloadedMedia?: Record<string, PreloadedDocxMediaItem>
+  preloadedMedia?: Record<string, PreloadedDocxMediaItem>,
+  desktopMediaDirect = false
 ): Promise<Blob> {
   const { metadata, blocks } = doc;
   const fontSpec = buildDocxFontSpec(primaryFontName, banglaFontName);
@@ -278,13 +288,15 @@ export async function generateDocxBlob(
         metadata.thumbnailMediaId,
         380,
         210,
-        preloadedMedia
+        preloadedMedia,
+        desktopMediaDirect
       );
       const posterRun = await loadImageRunFromMedia(
         metadata.posterMediaId,
         160,
         210,
-        preloadedMedia
+        preloadedMedia,
+        desktopMediaDirect
       );
 
       if (thumbRun && posterRun) {
@@ -333,7 +345,8 @@ export async function generateDocxBlob(
         metadata.thumbnailMediaId,
         560,
         undefined,
-        preloadedMedia
+        preloadedMedia,
+        desktopMediaDirect
       );
       if (run) {
         children.push(new Paragraph({ spacing: { after: 160 }, children: [run] }));
@@ -343,7 +356,8 @@ export async function generateDocxBlob(
         metadata.posterMediaId,
         260,
         undefined,
-        preloadedMedia
+        preloadedMedia,
+        desktopMediaDirect
       );
       if (run) {
         children.push(
@@ -398,7 +412,11 @@ export async function generateDocxBlob(
         ]
       : blocks;
 
-  for (const block of effectiveBlocks) {
+  for (let bIdx = 0; bIdx < effectiveBlocks.length; bIdx++) {
+    const block = effectiveBlocks[bIdx];
+    if (bIdx > 0 && bIdx % 250 === 0) {
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
     if (block.type !== 'numbered-list') {
       numberedIndex = 1;
     }
@@ -795,7 +813,8 @@ export async function generateDocxBlob(
         block.imageId,
         520,
         undefined,
-        preloadedMedia
+        preloadedMedia,
+        desktopMediaDirect
       );
       if (imgRun) {
         children.push(

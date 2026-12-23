@@ -1,5 +1,16 @@
-import type { ScriptDocument, ScriptTemplate, WorkspaceIndex } from '../../types/scripty';
-import type { DesktopReadResult, MainFolderInspection, WorkspaceSnapshotEntry } from '../../vite-env';
+import type {
+  ScriptBlock,
+  ScriptDocument,
+  ScriptMetadata,
+  ScriptTemplate,
+  WorkspaceIndex,
+} from '../../types/scripty';
+import type {
+  DesktopReadResult,
+  MainFolderInspection,
+  ScriptChunkLoadHead,
+  WorkspaceSnapshotEntry,
+} from '../../vite-env';
 import { collectScriptMediaRefs } from '../../utils/metrics';
 import { FileSystemAdapter } from './FileSystemAdapter';
 import { IndexedDbAdapter } from './IndexedDbAdapter';
@@ -11,6 +22,43 @@ import {
 import type { FolderConnectionStatus } from './StorageAdapter';
 
 const MAX_OBJECT_URL_CACHE = 60;
+const SCRIPT_CHUNK_SIZE = 150;
+
+async function buildDisplayDerivativeBytes(blob: Blob): Promise<Uint8Array | null> {
+  if (!blob.type.startsWith('image/') || blob.type === 'image/svg+xml' || blob.type === 'image/gif') {
+    return null;
+  }
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const maxDim = 1800;
+    if (bitmap.width <= maxDim && bitmap.height <= maxDim && blob.size <= 1_500_000) {
+      bitmap.close();
+      return null;
+    }
+    const scale = Math.min(1, maxDim / bitmap.width, maxDim / bitmap.height);
+    const targetW = Math.max(1, Math.round(bitmap.width * scale));
+    const targetH = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap.close();
+      return null;
+    }
+    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+    bitmap.close();
+
+    const webpBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((res) => resolve(res), 'image/webp', 0.86)
+    );
+    if (!webpBlob) return null;
+    return new Uint8Array(await webpBlob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
 
 async function buildPosterThumbnailBytes(blob: Blob): Promise<Uint8Array | null> {
   if (!blob.type.startsWith('image/') || blob.type === 'image/svg+xml') return null;
@@ -56,6 +104,7 @@ class StorageService {
   private writeChain: Promise<void> = Promise.resolve();
   private mediaUrlCache = new Map<string, string>();
   private docxCache = new Map<string, Blob>();
+  private lastSavedChunksCache = new Map<string, ScriptBlock[][]>();
   private desktopStatusCache: FolderConnectionStatus | null = null;
   private onBackupComplete?: (timestamp: string) => void;
   private onRecoveryNotice?: (message: string) => void;
@@ -297,6 +346,183 @@ class StorageService {
     this.scheduleBackup(debounceMs);
   }
 
+  private splitIntoChunks(blocks: ScriptBlock[]): { chunkIds: string[]; chunks: ScriptBlock[][] } {
+    const totalChunks = Math.max(1, Math.ceil(blocks.length / SCRIPT_CHUNK_SIZE));
+    const chunkIds: string[] = [];
+    const chunks: ScriptBlock[][] = [];
+    for (let i = 0; i < totalChunks; i += 1) {
+      chunkIds.push(`chk_${String(i).padStart(4, '0')}`);
+      chunks.push(blocks.slice(i * SCRIPT_CHUNK_SIZE, (i + 1) * SCRIPT_CHUNK_SIZE));
+    }
+    return { chunkIds, chunks };
+  }
+
+  private buildToc(blocks: ScriptBlock[]) {
+    const toc: Array<{
+      id: string;
+      type: string;
+      text: string;
+      chunkId: string;
+      blockIndex: number;
+    }> = [];
+    for (let i = 0; i < blocks.length; i += 1) {
+      const b = blocks[i];
+      if (b.type.startsWith('heading') || b.type === 'toggle') {
+        const text = (b.type === 'toggle' ? b.label || b.content : b.content || '').trim();
+        if (!text) continue;
+        const cIdx = Math.floor(i / SCRIPT_CHUNK_SIZE);
+        toc.push({
+          id: b.id,
+          type: b.type,
+          text: text.slice(0, 120),
+          chunkId: `chk_${String(cIdx).padStart(4, '0')}`,
+          blockIndex: i,
+        });
+      }
+    }
+    return toc;
+  }
+
+  private chunksEqual(a: ScriptBlock[] | undefined, b: ScriptBlock[]): boolean {
+    if (!a || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  async loadScriptHeadStatus(
+    scriptId: string,
+    initialChunkCount = 2
+  ): Promise<DesktopReadResult<ScriptChunkLoadHead>> {
+    if (this.desktopStorage?.loadScriptHead) {
+      const res = await this.desktopStorage.loadScriptHead(scriptId, initialChunkCount);
+      await this.syncDesktopNotices();
+      if (res.data) {
+        const headBlocks = (res.data.blocks || []) as ScriptBlock[];
+        if (res.data.isSegmented) {
+          const loadedCount = res.data.loadedChunkIds?.length ?? 0;
+          const slices: ScriptBlock[][] = [];
+          for (let i = 0; i < loadedCount; i += 1) {
+            slices.push(headBlocks.slice(i * SCRIPT_CHUNK_SIZE, (i + 1) * SCRIPT_CHUNK_SIZE));
+          }
+          this.lastSavedChunksCache.set(scriptId, slices);
+        }
+      }
+      return res;
+    }
+
+    const res = await this.loadScriptStatus(scriptId);
+    if (!res.data) {
+      return {
+        status: res.status,
+        data: null,
+        recoveredFrom: res.recoveredFrom,
+        quarantinePath: res.quarantinePath,
+        error: res.error,
+      };
+    }
+    return {
+      status: res.status,
+      recoveredFrom: res.recoveredFrom,
+      quarantinePath: res.quarantinePath,
+      data: {
+        isSegmented: false,
+        metadata: res.data.metadata,
+        blocks: res.data.blocks,
+        chunkIds: [],
+        loadedChunkIds: [],
+        chunkSize: SCRIPT_CHUNK_SIZE,
+        blockCount: res.data.blocks.length,
+        toc: [],
+      },
+    };
+  }
+
+  async loadScriptChunks(
+    scriptId: string,
+    chunkIds: string[]
+  ): Promise<Record<string, ScriptBlock[]>> {
+    if (!this.desktopStorage?.loadScriptChunks || chunkIds.length === 0) return {};
+    const result = (await this.desktopStorage.loadScriptChunks(
+      scriptId,
+      chunkIds
+    )) as Record<string, ScriptBlock[]>;
+    const existing = this.lastSavedChunksCache.get(scriptId) || [];
+    for (const cid of chunkIds) {
+      const match = /^chk_(\d+)$/.exec(cid);
+      if (match && Array.isArray(result[cid])) {
+        existing[Number.parseInt(match[1], 10)] = result[cid];
+      }
+    }
+    this.lastSavedChunksCache.set(scriptId, existing);
+    return result;
+  }
+
+  async saveScriptDelta(doc: ScriptDocument, debounceMs = 1200): Promise<void> {
+    const mediaRefs = collectScriptMediaRefs(doc.metadata, doc.blocks);
+    const enrichedDoc: ScriptDocument = {
+      ...doc,
+      metadata: {
+        ...doc.metadata,
+        mediaRefs,
+      },
+    };
+
+    if (this.desktopStorage?.saveScriptDelta) {
+      const prevChunks = this.lastSavedChunksCache.get(enrichedDoc.metadata.id);
+      if (prevChunks) {
+        const { chunkIds, chunks } = this.splitIntoChunks(enrichedDoc.blocks);
+        const dirtyChunks: Array<{ chunkId: string; blocks: ScriptBlock[] }> = [];
+        for (let i = 0; i < chunkIds.length; i += 1) {
+          if (!this.chunksEqual(prevChunks[i], chunks[i])) {
+            dirtyChunks.push({ chunkId: chunkIds[i], blocks: chunks[i] });
+          }
+        }
+        if (dirtyChunks.length < chunks.length) {
+          let fallback = false;
+          await this.enqueueWrite(async () => {
+            const res = await this.desktopStorage!.saveScriptDelta({
+              scriptId: enrichedDoc.metadata.id,
+              metadata: enrichedDoc.metadata as ScriptMetadata,
+              chunkIds,
+              dirtyChunks,
+              blockCount: enrichedDoc.blocks.length,
+              toc: this.buildToc(enrichedDoc.blocks),
+            });
+            fallback = Boolean(res?.fallbackRequired);
+          });
+          if (!fallback) {
+            this.lastSavedChunksCache.set(enrichedDoc.metadata.id, chunks);
+            this.scheduleBackup(debounceMs);
+            return;
+          }
+        }
+      }
+    }
+
+    await this.saveScript(enrichedDoc, undefined, debounceMs);
+  }
+
+  async appendOpLog(doc: ScriptDocument): Promise<void> {
+    if (!this.desktopStorage?.appendOpLog) return;
+    const { chunkIds, chunks } = this.splitIntoChunks(doc.blocks);
+    const prevChunks = this.lastSavedChunksCache.get(doc.metadata.id);
+    const dirtyChunks: Array<{ chunkId: string; blocks: ScriptBlock[] }> = [];
+    for (let i = 0; i < chunkIds.length; i += 1) {
+      if (!prevChunks || !this.chunksEqual(prevChunks[i], chunks[i])) {
+        dirtyChunks.push({ chunkId: chunkIds[i], blocks: chunks[i] });
+      }
+    }
+    if (dirtyChunks.length > 0) {
+      await this.desktopStorage.appendOpLog(doc.metadata.id, {
+        metadata: doc.metadata,
+        chunkIds,
+        dirtyChunks: dirtyChunks.slice(0, 6),
+      });
+    }
+  }
+
   async loadScriptStatus(scriptId: string): Promise<DesktopReadResult<ScriptDocument>> {
     if (this.desktopStorage) {
       const res = (await this.desktopStorage.loadScript(
@@ -358,6 +584,10 @@ class StorageService {
           enrichedDoc.metadata.docxFileName
         );
       });
+      this.lastSavedChunksCache.set(
+        enrichedDoc.metadata.id,
+        this.splitIntoChunks(enrichedDoc.blocks).chunks
+      );
       this.scheduleBackup(debounceMs);
       return;
     }
@@ -472,6 +702,10 @@ class StorageService {
       if (thumbBytes) {
         void this.desktopStorage.saveThumb(mediaId, thumbBytes);
       }
+      const displayBytes = await buildDisplayDerivativeBytes(blob);
+      if (displayBytes && this.desktopStorage.saveDisplay) {
+        void this.desktopStorage.saveDisplay(mediaId, displayBytes);
+      }
       return `scripty-media://media/${encodeURIComponent(mediaId)}`;
     }
 
@@ -504,10 +738,13 @@ class StorageService {
     return null;
   }
 
-  async getMediaUrl(mediaId?: string, opts?: { thumbnail?: boolean }): Promise<string | null> {
+  async getMediaUrl(
+    mediaId?: string,
+    opts?: { thumbnail?: boolean; display?: boolean }
+  ): Promise<string | null> {
     if (!mediaId) return null;
     if (this.desktopStorage) {
-      const host = opts?.thumbnail ? 'thumb' : 'media';
+      const host = opts?.thumbnail ? 'thumb' : opts?.display ? 'display' : 'media';
       return `scripty-media://${host}/${encodeURIComponent(mediaId)}`;
     }
 

@@ -280,22 +280,22 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
         onClick={handleOpenToggle}
         className={`w-full flex items-center justify-between gap-2 ${
           compact ? 'px-3 py-2' : 'px-3.5 py-2.5'
-        } sq-sm bg-white border transition-all text-left outline-none ${
+        } sq-sm bg-[var(--sc-surface)] border transition-all text-left outline-none ${
           open
-            ? 'border-[#D45060]/60 ring-2 ring-[#D45060]/20'
+            ? 'border-[var(--sc-accent-soft)] ring-2 ring-[#D45060]/25'
             : missingFont
-              ? 'border-[#D45060]/40 hover:border-[#800020]/50'
-              : 'border-black/[0.09] hover:border-[#D45060]/45'
+              ? 'border-[var(--sc-accent-soft)] hover:border-[var(--sc-accent)]'
+              : 'border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]'
         }`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1">
           {loadingGoogleFamily ? (
-            <Loader2 className="w-4 h-4 text-[#800020] animate-spin shrink-0" />
+            <Loader2 className="w-4 h-4 text-[var(--sc-accent)] animate-spin shrink-0" />
           ) : missingFont && !isInherited ? (
-            <AlertTriangle className="w-3.5 h-3.5 text-[#D45060] shrink-0" />
+            <AlertTriangle className="w-3.5 h-3.5 text-[var(--sc-accent-soft)] shrink-0" />
           ) : null}
           <span
-            className={`truncate ${compact ? 'text-[14px]' : 'text-[15px]'} font-medium text-[#1D1D1F]`}
+            className={`truncate ${compact ? 'text-[14px]' : 'text-[15px]'} font-medium text-[var(--sc-text)]`}
             style={{
               fontFamily: isInherited
                 ? 'var(--scripty-font-stack)'
@@ -319,18 +319,18 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
             <span
               className={`px-2 py-0.5 sq-xs text-[12.5px] font-medium ${
                 missingFont && !isInherited
-                  ? 'bg-[#D45060]/12 text-[#800020]'
+                  ? 'bg-[var(--sc-accent-tint)] text-[var(--sc-accent)]'
                   : isInherited
-                    ? 'bg-[#EFE7DB]/80 text-[#5A4D41]'
-                    : 'bg-[#F3E6D5]/80 text-[#800020]'
+                    ? 'bg-[var(--sc-inset)] text-[var(--sc-text-secondary)]'
+                    : 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
               }`}
             >
               {currentSourceBadge}
             </span>
           )}
           <ChevronDown
-            className={`w-4 h-4 text-[#86868B] transition-transform duration-150 ${
-              open ? 'rotate-180 text-[#800020]' : ''
+            className={`w-4 h-4 text-[var(--sc-muted-soft)] transition-transform duration-150 ${
+              open ? 'rotate-180 text-[var(--sc-accent)]' : ''
             }`}
           />
         </span>
@@ -357,16 +357,16 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
             className="apple-popover flex flex-col overflow-hidden animate-apple-popover"
           >
             {/* Search & Source Filter Header */}
-            <div className="p-2.5 border-b border-black/[0.06] space-y-2 bg-[#FFF9F2]/90 shrink-0">
+            <div className="p-2.5 border-b border-[var(--sc-border)] space-y-2 bg-[var(--sc-bg)] shrink-0">
               <div className="relative flex items-center">
-                <Search className="w-4 h-4 text-[#86868B] absolute left-3 pointer-events-none" />
+                <Search className="w-4 h-4 text-[var(--sc-muted-soft)] absolute left-3 pointer-events-none" />
                 <input
                   ref={searchInputRef}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search fonts, serif, Bengali..."
                   aria-label="Search fonts"
-                  className="w-full h-9 pl-9 pr-8 sq-xs bg-white border border-black/[0.08] text-[14px] text-[#1D1D1F] placeholder:text-[#8E8E93] outline-none focus:border-[#D45060]/60 focus:ring-2 focus:ring-[#D45060]/15"
+                  className="w-full h-9 pl-9 pr-8 sq-xs bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)] outline-none focus:border-[var(--sc-accent-soft)] focus:ring-2 focus:ring-[#D45060]/20"
                 />
                 {search && (
                   <Tooltip content="Clear search" side="top">
@@ -377,7 +377,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                         searchInputRef.current?.focus();
                       }}
                       aria-label="Clear font search"
-                      className="absolute right-2 p-1 sq-xs text-[#86868B] hover:text-[#800020]"
+                      className="absolute right-2 p-1 sq-xs text-[var(--sc-muted-soft)] hover:text-[var(--sc-accent)]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -385,7 +385,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-4 gap-1 p-0.5 sq-xs bg-[#F3E6D5]/70">
+              <div className="grid grid-cols-4 gap-1 p-0.5 sq-xs bg-[var(--sc-inset-deep)]">
                 {(
                   [
                     { id: 'all', label: 'All' },
@@ -402,8 +402,8 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                       onClick={() => setSourceFilter(tab.id)}
                       className={`py-1 px-2 sq-xs text-[13.5px] font-medium transition-all ${
                         active
-                          ? 'bg-white text-[#800020] shadow-2xs'
-                          : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                          ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
+                          : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
                       }`}
                     >
                       {tab.label}
@@ -417,7 +417,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
             <div className="flex-1 overflow-y-auto p-1.5 space-y-2.5">
               {/* Optional Inherit App Default Row */}
               {allowInherit && onSelectInherit && !normalizedQuery && (
-                <div className="pb-1 border-b border-black/[0.06]">
+                <div className="pb-1 border-b border-[var(--sc-border)]">
                   <button
                     type="button"
                     role="option"
@@ -428,28 +428,28 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
                       isInherited
-                        ? 'bg-[#F3E6D5]/70 text-[#800020]'
-                        : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                        ? 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
+                        : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <RotateCcw className="w-3.5 h-3.5 shrink-0 text-[#800020]" />
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0 text-[var(--sc-accent)]" />
                       <span className="text-[14px] font-medium truncate">{inheritLabel}</span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
                       {inheritFontFamily && (
-                        <span className="text-[12.5px] text-[#86868B] truncate max-w-[110px]">
+                        <span className="text-[12.5px] text-[var(--sc-muted-soft)] truncate max-w-[110px]">
                           {inheritFontFamily}
                         </span>
                       )}
-                      {isInherited && <Check className="w-4 h-4 text-[#800020]" />}
+                      {isInherited && <Check className="w-4 h-4 text-[var(--sc-accent)]" />}
                     </span>
                   </button>
                 </div>
               )}
 
               {!hasAnyMatches && (
-                <div className="py-8 px-4 text-center text-[14px] text-[#86868B]">
+                <div className="py-8 px-4 text-center text-[14px] text-[var(--sc-muted-soft)]">
                   No fonts match "{search}"
                 </div>
               )}
@@ -457,7 +457,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
               {/* Group 1: Loaded / Custom Fonts */}
               {filteredLoaded.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2.5 py-1 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wider text-[#800020]">
+                  <div className="px-2.5 py-1 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-accent)]">
                     <HardDrive className="w-3.5 h-3.5" />
                     <span>Loaded / Custom Fonts</span>
                   </div>
@@ -482,8 +482,8 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                         }}
                         className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left cursor-pointer transition-colors ${
                           selected
-                            ? 'bg-[#F3E6D5]/70 text-[#800020]'
-                            : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                            ? 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
+                            : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                         }`}
                       >
                         <span
@@ -497,10 +497,10 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                           {f.family}
                         </span>
                         <span className="flex items-center gap-2 shrink-0">
-                          <span className="text-[13px] text-[#86868B]">
+                          <span className="text-[13px] text-[var(--sc-muted-soft)]">
                             {f.source === 'google' ? 'Cached' : `.${f.format}`}
                           </span>
-                          {selected && <Check className="w-4 h-4 text-[#800020]" />}
+                          {selected && <Check className="w-4 h-4 text-[var(--sc-accent)]" />}
                           {onRemoveCustomFont && (
                             <Tooltip content="Remove saved font" side="left">
                               <button
@@ -510,7 +510,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                                   e.stopPropagation();
                                   onRemoveCustomFont(f);
                                 }}
-                                className="p-0.5 sq-xs text-[#86868B] hover:text-[#800020] hover:bg-black/[0.05] transition-colors"
+                                className="p-0.5 sq-xs text-[var(--sc-muted-soft)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-hover-neutral)] transition-colors"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -526,7 +526,7 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
               {/* Group 2: System Fonts */}
               {filteredSystem.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2.5 py-1 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  <div className="px-2.5 py-1 flex items-center gap-1.5 text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted)]">
                     <Monitor className="w-3.5 h-3.5" />
                     <span>System Fonts</span>
                   </div>
@@ -544,8 +544,8 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                         }}
                         className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
                           selected
-                            ? 'bg-[#F3E6D5]/70 text-[#800020]'
-                            : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                            ? 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
+                            : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                         }`}
                       >
                         <span
@@ -559,8 +559,8 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                           {family}
                         </span>
                         <span className="flex items-center gap-2 shrink-0">
-                          <span className="text-[13px] text-[#86868B]">System</span>
-                          {selected && <Check className="w-4 h-4 text-[#800020]" />}
+                          <span className="text-[13px] text-[var(--sc-muted-soft)]">System</span>
+                          {selected && <Check className="w-4 h-4 text-[var(--sc-accent)]" />}
                         </span>
                       </button>
                     );
@@ -571,13 +571,13 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
               {/* Group 3: Google Fonts Catalog */}
               {visibleGoogle.length > 0 && (
                 <div className="space-y-0.5">
-                  <div className="px-2.5 py-1 flex items-center justify-between gap-2 text-[12.5px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  <div className="px-2.5 py-1 flex items-center justify-between gap-2 text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted)]">
                     <span className="flex items-center gap-1.5">
-                      <Cloud className="w-3.5 h-3.5 text-[#D45060]" />
+                      <Cloud className="w-3.5 h-3.5 text-[var(--sc-accent-soft)]" />
                       <span>Google Fonts</span>
                     </span>
                     {totalMatchingGoogle > visibleGoogle.length && (
-                      <span className="normal-case font-normal text-[12.5px] text-[#86868B]">
+                      <span className="normal-case font-normal text-[12.5px] text-[var(--sc-muted-soft)]">
                         {visibleGoogle.length} of {totalMatchingGoogle}
                       </span>
                     )}
@@ -598,28 +598,28 @@ export const FontPickerDropdown: React.FC<FontPickerDropdownProps> = ({
                         }}
                         className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 sq-xs text-left transition-colors ${
                           selected
-                            ? 'bg-[#F3E6D5]/70 text-[#800020]'
-                            : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/45'
+                            ? 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
+                            : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                         }`}
                       >
                         <span className="text-[14.5px] font-medium truncate">
                           {entry.family}
                         </span>
                         <span className="flex items-center gap-2 shrink-0">
-                          <span className="text-[13px] text-[#86868B]">
+                          <span className="text-[13px] text-[var(--sc-muted-soft)]">
                             {formatFontSubsetsHint(entry.subsets)}
                           </span>
                           {isLoading ? (
-                            <Loader2 className="w-3.5 h-3.5 text-[#800020] animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 text-[var(--sc-accent)] animate-spin" />
                           ) : selected ? (
-                            <Check className="w-4 h-4 text-[#800020]" />
+                            <Check className="w-4 h-4 text-[var(--sc-accent)]" />
                           ) : null}
                         </span>
                       </button>
                     );
                   })}
                   {totalMatchingGoogle > visibleGoogle.length && !normalizedQuery && (
-                    <div className="px-2.5 py-2 text-[13px] text-[#86868B] text-center">
+                    <div className="px-2.5 py-2 text-[13px] text-[var(--sc-muted-soft)] text-center">
                       Type in search to browse all {googleFonts.length.toLocaleString()} Google Fonts
                     </div>
                   )}

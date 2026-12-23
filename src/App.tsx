@@ -15,13 +15,12 @@ import {
   SEED_SCRIPTS,
   SEED_TEMPLATES,
 } from './data/seedData';
-import { generateDocxBlobInBackground } from './services/export/docxWorkerClient';
 import {
   applyDualFontCSS,
   getSystemFontFamilies,
-  resolveEffectiveScriptFonts,
   restoreCustomFonts,
 } from './services/fonts/fontLoader';
+import { type AppThemeMode } from './types/scripty';
 import { parseDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
 import { storageService } from './services/storage/StorageService';
@@ -163,6 +162,11 @@ function templateToEditableDocument(tpl: ScriptTemplate, defaultSpaceId: string)
 export function App() {
   const [loading, setLoading] = useState(true);
   const [index, setIndex] = useState<WorkspaceIndex | null>(null);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  );
   const [templates, setTemplates] = useState<ScriptTemplate[]>([]);
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
@@ -193,8 +197,10 @@ export function App() {
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveMaxWaitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const indexPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const docxSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingDocxArgsRef = useRef<{ doc: ScriptDocument; index: WorkspaceIndex } | null>(null);
+  const indexFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hydratingRef = useRef<{ scriptId: string; cancelled: boolean; promise: Promise<void> } | null>(
+    null
+  );
   const pendingDocRef = useRef<ScriptDocument | null>(null);
   const pendingIndexRef = useRef<WorkspaceIndex | null>(null);
   const saveInFlightRef = useRef<Promise<void> | null>(null);
@@ -711,7 +717,12 @@ export function App() {
 
   const handleOpenScript = async (scriptId: string) => {
     await flushPendingSave();
-    const res = await storageService.loadScriptStatus(scriptId);
+    if (hydratingRef.current) {
+      hydratingRef.current.cancelled = true;
+      hydratingRef.current = null;
+    }
+
+    const res = await storageService.loadScriptHeadStatus(scriptId, 2);
     if (!res.data) {
       const meta = indexRef.current?.scripts.find((s) => s.id === scriptId);
       const snapshots = await storageService.listSnapshots();
@@ -726,35 +737,89 @@ export function App() {
       return;
     }
 
-    const doc = res.data;
-    const hadInlineInfo = doc.blocks.some((b) => b.type === 'infotable');
-    const migratedInfo = doc.metadata.infoTable ?? extractInfoTable(doc.blocks);
+    const head = res.data;
+    const rawMeta = head.metadata as ScriptMetadata;
+    const headBlocks = (head.blocks || []) as ScriptBlock[];
+    const hasMoreChunks =
+      head.isSegmented && head.chunkIds.length > head.loadedChunkIds.length;
+
+    const hadInlineInfo = headBlocks.some((b) => b.type === 'infotable');
+    const migratedInfo = rawMeta.infoTable ?? extractInfoTable(headBlocks);
     const strippedBlocks = hadInlineInfo
-      ? doc.blocks.filter((b) => b.type !== 'infotable')
-      : doc.blocks;
-    const normalizedBlocks = ensureTrailingParagraph(strippedBlocks);
-    const normalizedDoc: ScriptDocument = {
-      ...doc,
+      ? headBlocks.filter((b) => b.type !== 'infotable')
+      : headBlocks;
+    // Defer trailing empty paragraph check until all chunks finish loading for segmented scripts
+    const initialBlocks = hasMoreChunks
+      ? strippedBlocks
+      : ensureTrailingParagraph(strippedBlocks);
+    const initialDoc: ScriptDocument = {
       metadata: {
-        ...doc.metadata,
+        ...rawMeta,
         infoTable: migratedInfo,
       },
-      blocks: normalizedBlocks,
+      blocks: initialBlocks,
     };
+
     if (
-      (hadInlineInfo || normalizedBlocks !== doc.blocks) &&
+      !hasMoreChunks &&
+      (hadInlineInfo || initialBlocks !== headBlocks) &&
       !folderStatus.downgradeLock
     ) {
-      void storageService.saveScript(
-        normalizedDoc,
-        undefined,
+      void storageService.saveScriptDelta(
+        initialDoc,
         indexRef.current?.settings.backupDebounceMs
       );
     }
-    setActiveScript(normalizedDoc);
+
+    setActiveScript(initialDoc);
     setSaveStatus('saved');
-    setActiveSpaceId(normalizedDoc.metadata.spaceId);
+    setActiveSpaceId(initialDoc.metadata.spaceId);
     setActiveView('editor');
+
+    if (hasMoreChunks) {
+      const remainingChunkIds = head.chunkIds.slice(head.loadedChunkIds.length);
+      const tracker = {
+        scriptId,
+        cancelled: false,
+        promise: Promise.resolve(),
+      };
+      tracker.promise = (async () => {
+        const BATCH_SIZE = 4;
+        for (let i = 0; i < remainingChunkIds.length; i += BATCH_SIZE) {
+          if (tracker.cancelled) return;
+          const batchIds = remainingChunkIds.slice(i, i + BATCH_SIZE);
+          const loadedMap = await storageService.loadScriptChunks(scriptId, batchIds);
+          if (tracker.cancelled) return;
+
+          const appendedBlocks: ScriptBlock[] = [];
+          for (const cid of batchIds) {
+            const chunkBlocks = loadedMap[cid];
+            if (Array.isArray(chunkBlocks)) {
+              appendedBlocks.push(...chunkBlocks);
+            }
+          }
+          const isFinalBatch = i + BATCH_SIZE >= remainingChunkIds.length;
+          if (appendedBlocks.length > 0 || isFinalBatch) {
+            setActiveScript((prev) => {
+              if (!prev || prev.metadata.id !== scriptId) return prev;
+              const combined = [...prev.blocks, ...appendedBlocks];
+              return {
+                ...prev,
+                blocks: isFinalBatch ? ensureTrailingParagraph(combined) : combined,
+              };
+            });
+            if (pendingDocRef.current?.metadata.id === scriptId) {
+              const combined = [...pendingDocRef.current.blocks, ...appendedBlocks];
+              pendingDocRef.current = {
+                ...pendingDocRef.current,
+                blocks: isFinalBatch ? ensureTrailingParagraph(combined) : combined,
+              };
+            }
+          }
+        }
+      })();
+      hydratingRef.current = tracker;
+    }
   };
 
   const handleCreateScript = async (
@@ -1018,50 +1083,8 @@ export function App() {
     }
   };
 
-  const runDocxSyncNow = useCallback(async (docSnapshot: ScriptDocument, idxSnapshot: WorkspaceIndex) => {
-    try {
-      const spaceMode =
-        idxSnapshot.spaces.find((sp) => sp.id === docSnapshot.metadata.spaceId)
-          ?.displayMode || idxSnapshot.settings.defaultDisplayMode;
-      const resolvedFonts = resolveEffectiveScriptFonts({
-        scriptTypography: docSnapshot.metadata.typography,
-        appPrimaryFont: idxSnapshot.settings.englishFont,
-        appSecondaryFont: idxSnapshot.settings.banglaFont,
-        customFonts: idxSnapshot.settings.customFonts,
-      });
-      const docxBlob = await generateDocxBlobInBackground(
-        docSnapshot,
-        resolvedFonts.primaryFont,
-        spaceMode,
-        resolvedFonts.secondaryFont
-      );
-      await storageService.saveScript(
-        docSnapshot,
-        docxBlob,
-        idxSnapshot.settings.backupDebounceMs
-      );
-    } catch (err) {
-      console.error('Background DOCX sync warning:', err);
-    }
-  }, []);
-
-  const scheduleDocxSync = useCallback(
-    (docSnapshot: ScriptDocument, idxSnapshot: WorkspaceIndex) => {
-      pendingDocxArgsRef.current = { doc: docSnapshot, index: idxSnapshot };
-      if (docxSyncTimerRef.current) clearTimeout(docxSyncTimerRef.current);
-      docxSyncTimerRef.current = setTimeout(() => {
-        docxSyncTimerRef.current = null;
-        const args = pendingDocxArgsRef.current;
-        pendingDocxArgsRef.current = null;
-        if (args) {
-          void runDocxSyncNow(args.doc, args.index);
-        }
-      }, 3000);
-    },
-    [runDocxSyncNow]
-  );
-
-  const flushPendingSave = useCallback(async () => {
+  const flushPendingSave = useCallback(async (options?: { flushIndex?: boolean }) => {
+    const flushIndex = options?.flushIndex !== false;
     if (saveDebounceRef.current) {
       clearTimeout(saveDebounceRef.current);
       saveDebounceRef.current = null;
@@ -1069,6 +1092,10 @@ export function App() {
     if (saveMaxWaitRef.current) {
       clearTimeout(saveMaxWaitRef.current);
       saveMaxWaitRef.current = null;
+    }
+    if (flushIndex && indexFlushTimerRef.current) {
+      clearTimeout(indexFlushTimerRef.current);
+      indexFlushTimerRef.current = null;
     }
     if (indexPushTimerRef.current) {
       clearTimeout(indexPushTimerRef.current);
@@ -1082,38 +1109,47 @@ export function App() {
       await saveInFlightRef.current;
     }
 
-    if (!pendingDocRef.current && !pendingIndexRef.current) return;
+    if (!pendingDocRef.current && !(flushIndex && pendingIndexRef.current)) return;
 
     const drain = (async () => {
       let failed = false;
-      while (pendingDocRef.current || pendingIndexRef.current) {
+      while (pendingDocRef.current || (flushIndex && pendingIndexRef.current)) {
         const docSnapshot = pendingDocRef.current;
-        const idxSnapshot = pendingIndexRef.current;
+        const idxSnapshot = flushIndex ? pendingIndexRef.current : null;
         const batchEpoch = saveEpochRef.current;
         pendingDocRef.current = null;
-        pendingIndexRef.current = null;
+        if (flushIndex) {
+          pendingIndexRef.current = null;
+        }
 
         try {
+          if (docSnapshot) {
+            if (hydratingRef.current?.scriptId === docSnapshot.metadata.id) {
+              await hydratingRef.current.promise;
+            }
+            const queuedWhileHydrating = pendingDocRef.current as ScriptDocument | null;
+            const latestDoc =
+              queuedWhileHydrating?.metadata.id === docSnapshot.metadata.id
+                ? queuedWhileHydrating
+                : docSnapshot;
+            if (latestDoc !== docSnapshot) {
+              pendingDocRef.current = null;
+            }
+            await storageService.saveScriptDelta(
+              latestDoc,
+              (idxSnapshot ?? indexRef.current)?.settings.backupDebounceMs
+            );
+          }
           if (idxSnapshot) {
             await storageService.saveIndex(
               idxSnapshot,
               idxSnapshot.settings.backupDebounceMs
             );
           }
-          if (docSnapshot) {
-            await storageService.saveScript(
-              docSnapshot,
-              undefined,
-              idxSnapshot?.settings.backupDebounceMs
-            );
-            if (idxSnapshot) {
-              scheduleDocxSync(docSnapshot, idxSnapshot);
-            }
-          }
           if (
             saveEpochRef.current === batchEpoch &&
             !pendingDocRef.current &&
-            !pendingIndexRef.current
+            (!flushIndex || !pendingIndexRef.current)
           ) {
             setSaveStatus('saved');
           }
@@ -1130,7 +1166,7 @@ export function App() {
           break;
         }
       }
-      if (!failed && !pendingDocRef.current && !pendingIndexRef.current) {
+      if (!failed && !pendingDocRef.current) {
         setSaveStatus('saved');
       }
     })();
@@ -1143,20 +1179,20 @@ export function App() {
         saveInFlightRef.current = null;
       }
     }
-  }, [scheduleDocxSync]);
+  }, []);
 
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        void flushPendingSave();
+        void flushPendingSave({ flushIndex: true });
       }
     };
     const handlePageHide = () => {
-      void flushPendingSave();
+      void flushPendingSave({ flushIndex: true });
     };
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (pendingDocRef.current || pendingIndexRef.current || saveInFlightRef.current) {
-        void flushPendingSave();
+        void flushPendingSave({ flushIndex: true });
         e.preventDefault();
         e.returnValue = '';
       }
@@ -1168,16 +1204,11 @@ export function App() {
     const unsubFinalFlush = window.scriptyDesktop?.onRequestFinalFlush?.(() => {
       void (async () => {
         try {
-          await flushPendingSave();
-          if (docxSyncTimerRef.current) {
-            clearTimeout(docxSyncTimerRef.current);
-            docxSyncTimerRef.current = null;
+          if (pendingDocRef.current) {
+            // Fast <5ms crash-safe oplog safety net before compacting chunks on quit
+            await storageService.appendOpLog(pendingDocRef.current).catch(() => {});
           }
-          const pendingDocx = pendingDocxArgsRef.current;
-          pendingDocxArgsRef.current = null;
-          if (pendingDocx) {
-            await runDocxSyncNow(pendingDocx.doc, pendingDocx.index);
-          }
+          await flushPendingSave({ flushIndex: true });
           await storageService.drainPendingWrites();
         } finally {
           window.scriptyDesktop?.notifyFinalFlushDone?.();
@@ -1190,7 +1221,7 @@ export function App() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       unsubFinalFlush?.();
     };
-  }, [flushPendingSave, runDocxSyncNow]);
+  }, [flushPendingSave]);
 
   const handleEditorChange = (updatedDoc: ScriptDocument) => {
     const normalizedBlocks = ensureTrailingParagraph(updatedDoc.blocks);
@@ -1236,15 +1267,24 @@ export function App() {
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
     saveDebounceRef.current = setTimeout(() => {
       saveDebounceRef.current = null;
-      void flushPendingSave();
+      void flushPendingSave({ flushIndex: false });
     }, 250);
 
     if (!saveMaxWaitRef.current) {
       saveMaxWaitRef.current = setTimeout(() => {
         saveMaxWaitRef.current = null;
-        void flushPendingSave();
+        void flushPendingSave({ flushIndex: false });
       }, 1500);
     }
+
+    // Throttle full scripty-index.json disk writes to 4000ms idle (flushed immediately on quit/blur/nav)
+    if (indexFlushTimerRef.current) clearTimeout(indexFlushTimerRef.current);
+    indexFlushTimerRef.current = setTimeout(() => {
+      indexFlushTimerRef.current = null;
+      if (pendingIndexRef.current) {
+        void flushPendingSave({ flushIndex: true });
+      }
+    }, 4000);
   };
 
   const patchScriptById = useCallback(
@@ -1572,6 +1612,24 @@ export function App() {
     });
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const themePreference: AppThemeMode = index?.settings?.theme ?? 'light';
+  const isAppDark =
+    themePreference === 'dark' || (themePreference === 'system' && systemPrefersDark);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.theme = isAppDark ? 'dark' : 'light';
+    }
+  }, [isAppDark]);
+
   const editorDocForTheme = editingTemplate ? editingTemplateDraft : activeScript;
   const isNightWriterShell =
     !loading &&
@@ -1581,12 +1639,17 @@ export function App() {
     writerMode === 'night';
 
   useEffect(() => {
-    void window.scriptyDesktop?.setTitleBarTheme?.(isNightWriterShell);
-  }, [isNightWriterShell]);
+    const titleBarMode = isNightWriterShell
+      ? 'dark-night'
+      : isAppDark
+        ? 'dark-app'
+        : 'light';
+    void window.scriptyDesktop?.setTitleBarTheme?.(titleBarMode, isAppDark);
+  }, [isNightWriterShell, isAppDark]);
 
   if (loading) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#6E6E73] text-[15px]">
+      <div className="h-screen w-screen flex items-center justify-center bg-[var(--sc-bg)] text-[var(--sc-muted)] text-[15px]">
         Loading Scripty workspace...
       </div>
     );
@@ -1594,16 +1657,16 @@ export function App() {
 
   if (folderStatus.mainFolderUnavailable) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#1D1D1F] p-6">
-        <div className="w-full max-w-lg bg-[#F5EEDB] border border-[#800020]/[0.14] sq-lg p-7 space-y-4 shadow-lg">
-          <h1 className="text-[24px] font-bold text-[#1D1D1F]">Main Folder Unavailable</h1>
-          <p className="text-[14.5px] text-[#3A3A3C] leading-relaxed">
+      <div className="h-screen w-screen flex items-center justify-center bg-[var(--sc-bg)] text-[var(--sc-text)] p-6">
+        <div className="w-full max-w-lg bg-[var(--sc-card)] border border-[var(--sc-border-strong)] sq-lg p-7 space-y-4 shadow-lg">
+          <h1 className="text-[24px] font-bold text-[var(--sc-text)]">Main Folder Unavailable</h1>
+          <p className="text-[14.5px] text-[var(--sc-text-secondary)] leading-relaxed">
             Scripty could not find your configured workspace folder:
           </p>
-          <div className="px-3.5 py-2.5 sq-sm bg-[#FFF9F2] border border-black/[0.08] text-[14px] font-medium text-[#800020] break-all">
+          <div className="px-3.5 py-2.5 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] text-[14px] font-medium text-[var(--sc-accent)] break-all">
             {folderStatus.missingMainFolderPath}
           </div>
-          <p className="text-[14px] text-[#6E6E73]">
+          <p className="text-[14px] text-[var(--sc-muted)]">
             Reconnect the drive or choose another folder. Scripty will not overwrite anything
             until you decide.
           </p>
@@ -1616,7 +1679,7 @@ export function App() {
                   await reloadWorkspaceFromStorage();
                 })();
               }}
-              className="px-4 py-2 sq-sm bg-[#FFF9F2] border border-black/[0.1] hover:bg-white text-[14px] font-medium text-[#1D1D1F]"
+              className="px-4 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] text-[14px] font-medium text-[var(--sc-text)]"
             >
               Use Default App Storage
             </button>
@@ -1630,7 +1693,7 @@ export function App() {
                   await reloadWorkspaceFromStorage();
                 })();
               }}
-              className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold"
+              className="px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold"
             >
               Locate / Choose Folder
             </button>
@@ -1642,7 +1705,7 @@ export function App() {
 
   if (!index) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[#FFF9F2] text-[#6E6E73] text-[15px]">
+      <div className="h-screen w-screen flex items-center justify-center bg-[var(--sc-bg)] text-[var(--sc-muted)] text-[15px]">
         Loading Scripty workspace...
       </div>
     );
@@ -1675,7 +1738,7 @@ export function App() {
       className={`h-screen w-screen flex overflow-hidden scripty-font transition-colors duration-300 ${
         isNightWriterShell
           ? 'bg-[#0E0C0C] text-[#F5EFE6]'
-          : 'bg-[#FFF9F2] text-[#1D1D1F]'
+          : 'bg-[var(--sc-bg)] text-[var(--sc-text)]'
       }`}
     >
       <Sidebar
@@ -1728,15 +1791,15 @@ export function App() {
           <div
             aria-hidden="true"
             className={`h-[36px] w-full shrink-0 window-drag-region transition-colors duration-300 ${
-              isNightWriterShell ? 'bg-[#0E0C0C]' : 'bg-[#FFF9F2]'
+              isNightWriterShell ? 'bg-[#0E0C0C]' : 'bg-[var(--sc-bg)]'
             }`}
           />
         )}
 
         {folderStatus.downgradeLock && (
-          <div className="px-6 py-2.5 bg-[#F5EEDB] border-b border-[#800020]/15 flex flex-wrap items-center justify-between gap-3 text-[14px] text-[#1D1D1F]">
+          <div className="px-6 py-2.5 bg-[var(--sc-card)] border-b border-[var(--sc-border-strong)] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[var(--sc-text)]">
             <span>
-              <strong className="text-[#800020]">Read-Only Downgrade Protection:</strong> This
+              <strong className="text-[var(--sc-accent)]">Read-Only Downgrade Protection:</strong> This
               workspace was saved by a newer schema (v
               {folderStatus.downgradeLock.detectedSchemaVersion},{' '}
               {folderStatus.downgradeLock.writtenByAppVersion}). Edits are paused to prevent
@@ -1750,7 +1813,7 @@ export function App() {
                   setFolderStatus(next);
                 })();
               }}
-              className="px-3.5 py-1.5 sq-xs bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-medium shrink-0"
+              className="px-3.5 py-1.5 sq-xs bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-medium shrink-0"
             >
               Create Snapshot &amp; Unlock Editing
             </button>
@@ -1952,13 +2015,13 @@ export function App() {
       {recoveryNotice && (
         <div
           role="status"
-          className="fixed bottom-4 right-4 z-50 max-w-sm apple-popover border border-[#800020]/25 bg-[#FFF9F2] px-4 py-3 shadow-lg flex items-start justify-between gap-3"
+          className="fixed bottom-4 right-4 z-50 max-w-sm apple-popover border border-[var(--sc-border-strong)] bg-[var(--sc-bg)] px-4 py-3 shadow-lg flex items-start justify-between gap-3"
         >
-          <div className="text-[14px] text-[#241B16]">{recoveryNotice}</div>
+          <div className="text-[14px] text-[var(--sc-text)]">{recoveryNotice}</div>
           <button
             type="button"
             onClick={() => setRecoveryNotice(null)}
-            className="text-[14px] font-semibold text-[#800020] hover:text-[#D45060] shrink-0"
+            className="text-[14px] font-semibold text-[var(--sc-accent)] hover:opacity-80 shrink-0"
           >
             Dismiss
           </button>
@@ -1980,28 +2043,28 @@ export function App() {
       {/* Safe Corrupt / Missing Script Recovery Modal (Never Auto-Overwrites) */}
       {corruptRecovery && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
           onClick={() => setCorruptRecovery(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-lg bg-[#FFF9F2] border border-[#800020]/[0.16] sq-lg shadow-2xl p-6 space-y-4"
+            className="w-full max-w-lg bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h3 className="text-[20px] font-bold text-[#1D1D1F]">
+              <h3 className="text-[20px] font-bold text-[var(--sc-text)]">
                 {corruptRecovery.status === 'corrupt'
                   ? 'Script Recovery Needed'
                   : 'Script File Missing'}
               </h3>
-              <p className="text-[14px] text-[#6E6E73] mt-1">
+              <p className="text-[14px] text-[var(--sc-muted)] mt-1">
                 <strong>{corruptRecovery.title}</strong> could not be loaded safely (
                 {corruptRecovery.error || 'primary file and .bak copy unavailable'}). Scripty kept
                 your disk files untouched so nothing gets overwritten.
               </p>
               {corruptRecovery.quarantinePath && (
-                <p className="text-[14px] text-[#800020] mt-2 break-all">
+                <p className="text-[14px] text-[var(--sc-accent)] mt-2 break-all">
                   Raw file preserved in quarantine: {corruptRecovery.quarantinePath}
                 </p>
               )}
@@ -2009,7 +2072,7 @@ export function App() {
 
             {corruptRecovery.snapshots.length > 0 && (
               <div className="space-y-2">
-                <div className="text-[14px] font-semibold text-[#1D1D1F]">
+                <div className="text-[14px] font-semibold text-[var(--sc-text)]">
                   Restore From Snapshot:
                 </div>
                 <div className="max-h-44 overflow-y-auto space-y-1.5">
@@ -2034,10 +2097,10 @@ export function App() {
                           }
                         })();
                       }}
-                      className="w-full px-3.5 py-2 sq-sm bg-[#F5EEDB] hover:bg-[#EFE3CC] border border-[#800020]/[0.08] flex items-center justify-between text-left text-[14px]"
+                      className="w-full px-3.5 py-2 sq-sm bg-[var(--sc-card)] hover:bg-[var(--sc-card-hover)] border border-[var(--sc-border)] flex items-center justify-between text-left text-[14px]"
                     >
-                      <span className="font-medium text-[#1D1D1F] truncate">{snap.name}</span>
-                      <span className="text-[#800020] font-semibold shrink-0 ml-2">Restore</span>
+                      <span className="font-medium text-[var(--sc-text)] truncate">{snap.name}</span>
+                      <span className="text-[var(--sc-accent)] font-semibold shrink-0 ml-2">Restore</span>
                     </button>
                   ))}
                 </div>
@@ -2048,7 +2111,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setCorruptRecovery(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.04]"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)]"
               >
                 Close
               </button>
@@ -2059,7 +2122,7 @@ export function App() {
                   setCorruptRecovery(null);
                   if (spaceId) void handleCreateScript(spaceId);
                 }}
-                className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold"
+                className="px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold"
               >
                 Create Blank Copy (New ID)
               </button>
@@ -2071,20 +2134,20 @@ export function App() {
       {/* Main Folder Conflict Modal (Never Silently Overwrites Newer Data) */}
       {pendingFolderConflict && pendingFolderConflict.targetPath && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
           onClick={() => !switchingFolder && setPendingFolderConflict(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-lg bg-[#FFF9F2] border border-[#800020]/[0.16] sq-lg shadow-2xl p-6 space-y-4"
+            className="w-full max-w-lg bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <h3 className="text-[20px] font-bold text-[#1D1D1F]">
+              <h3 className="text-[20px] font-bold text-[var(--sc-text)]">
                 Existing Workspace Found in Folder
               </h3>
-              <p className="text-[14px] text-[#6E6E73] mt-1">
+              <p className="text-[14px] text-[var(--sc-muted)] mt-1">
                 <strong>{pendingFolderConflict.targetName}</strong> already contains a Scripty
                 workspace ({pendingFolderConflict.targetScriptCount ?? 0} scripts). Current
                 workspace has {pendingFolderConflict.currentScriptCount ?? 0} scripts.
@@ -2107,7 +2170,7 @@ export function App() {
                     setSwitchingFolder(false);
                   })();
                 }}
-                className="w-full px-4 py-2.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-left"
+                className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-left"
               >
                 <div className="text-[14.5px] font-semibold">Merge Newer Scripts (Recommended)</div>
                 <div className="text-[13.5px] opacity-90">
@@ -2130,12 +2193,12 @@ export function App() {
                     setSwitchingFolder(false);
                   })();
                 }}
-                className="w-full px-4 py-2.5 sq-sm bg-[#F5EEDB] hover:bg-[#EFE3CC] border border-[#800020]/[0.1] text-left"
+                className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-card)] hover:bg-[var(--sc-card-hover)] border border-[var(--sc-border)] text-left"
               >
-                <div className="text-[14.5px] font-semibold text-[#1D1D1F]">
+                <div className="text-[14.5px] font-semibold text-[var(--sc-text)]">
                   Switch &amp; Load Target Folder
                 </div>
-                <div className="text-[13.5px] text-[#6E6E73]">
+                <div className="text-[13.5px] text-[var(--sc-muted)]">
                   Creates a safety snapshot of your current workspace first, then opens the target.
                 </div>
               </button>
@@ -2155,12 +2218,12 @@ export function App() {
                     setSwitchingFolder(false);
                   })();
                 }}
-                className="w-full px-4 py-2.5 sq-sm bg-white hover:bg-[#F5EEDB]/60 border border-black/[0.08] text-left"
+                className="w-full px-4 py-2.5 sq-sm bg-[var(--sc-surface)] hover:bg-[var(--sc-card)] border border-[var(--sc-border-neutral)] text-left"
               >
-                <div className="text-[14.5px] font-semibold text-[#1D1D1F]">
+                <div className="text-[14.5px] font-semibold text-[var(--sc-text)]">
                   Replace Target With Current Workspace
                 </div>
-                <div className="text-[13.5px] text-[#6E6E73]">
+                <div className="text-[13.5px] text-[var(--sc-muted)]">
                   Snapshots the target folder first, then writes your current scripts there.
                 </div>
               </button>
@@ -2171,7 +2234,7 @@ export function App() {
                 type="button"
                 disabled={switchingFolder}
                 onClick={() => setPendingFolderConflict(null)}
-                className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-black/[0.04]"
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)]"
               >
                 Cancel
               </button>

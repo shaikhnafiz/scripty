@@ -81,19 +81,19 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       {/* Header + Default Retention Control */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-[32px] font-bold tracking-tight text-[#1D1D1F] leading-tight">
+          <h1 className="text-[32px] font-bold tracking-tight text-[var(--sc-text)] leading-tight">
             Archive
           </h1>
-          <p className="text-[14.5px] text-[#6E6E73] mt-0.5">
+          <p className="text-[14.5px] text-[var(--sc-muted)] mt-0.5">
             Archived scripts stay here until their timer ends, then they are deleted
             automatically.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 bg-[#F3E6D5]/75 sq-md border border-[#800020]/[0.1] px-3.5 py-2 text-[14px] font-medium text-[#1D1D1F] shadow-2xs whitespace-nowrap">
-          <CalendarClock className="w-4 h-4 text-[#800020] shrink-0" />
+        <div className="inline-flex items-center gap-2 bg-[var(--sc-inset)] sq-md border border-[var(--sc-border)] px-3.5 py-2 text-[14px] font-medium text-[var(--sc-text)] shadow-2xs whitespace-nowrap">
+          <CalendarClock className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
           <span>
-            Auto-delete: <strong className="text-[#800020]">{normalizedDefault} days</strong>
+            Auto-delete: <strong className="text-[var(--sc-accent)]">{normalizedDefault} days</strong>
           </span>
         </div>
       </div>
@@ -101,9 +101,9 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       {/* Archived Scripts List */}
       {sortedArchived.length === 0 ? (
         <div className="apple-card sq-lg p-14 text-center">
-          <Archive className="w-10 h-10 text-[#AEAEB2] mx-auto mb-3" />
-          <p className="text-[17px] font-semibold text-[#1D1D1F]">Archive is empty</p>
-          <p className="text-[14px] text-[#6E6E73] mt-1">
+          <Archive className="w-10 h-10 text-[var(--sc-muted-soft)] mx-auto mb-3" />
+          <p className="text-[17px] font-semibold text-[var(--sc-text)]">Archive is empty</p>
+          <p className="text-[14px] text-[var(--sc-muted)] mt-1">
             Deleted scripts move here first and stay until their timer ends.
           </p>
         </div>
@@ -128,7 +128,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 className="apple-card sq-lg p-0 overflow-hidden flex flex-col sm:flex-row items-stretch"
               >
                 {/* Full-Height Left Thumbnail Column */}
-                <div className="w-full h-44 sm:w-52 md:w-60 sm:h-auto shrink-0 bg-black/[0.03] border-b sm:border-b-0 sm:border-r border-black/[0.07] flex items-center justify-center overflow-hidden">
+                <div className="w-full h-44 sm:w-52 md:w-60 sm:h-auto shrink-0 bg-[var(--sc-inset-deep)] border-b sm:border-b-0 sm:border-r border-[var(--sc-border-neutral)] flex items-center justify-center overflow-hidden">
                   <MediaImage
                     mediaId={previewId}
                     alt={sc.title || 'Preview'}
@@ -143,11 +143,11 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 <div className="flex-1 min-w-0 p-5 flex flex-col justify-between gap-3">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-[17px] font-semibold text-[#1D1D1F] leading-snug line-clamp-2">
+                      <h3 className="text-[17px] font-semibold text-[var(--sc-text)] leading-snug line-clamp-2">
                         {sc.title || 'Untitled Script'}
                       </h3>
                       {originSpace && (
-                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 sq-xs bg-[#F3E6D5]/85 text-[13px] font-medium text-[#3A3A3C] shrink-0">
+                        <span className="inline-flex items-center gap-1.5 h-6 px-2.5 sq-xs bg-[var(--sc-inset)] text-[13px] font-medium text-[var(--sc-text-secondary)] shrink-0">
                           <span
                             className="w-2 h-2 rounded-[3px]"
                             style={{ backgroundColor: originSpace.color }}
@@ -157,25 +157,25 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[#6E6E73] tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-[var(--sc-muted)] tabular-nums">
                       <span>{sc.wordCount} words</span>
                       <span>·</span>
                       <span>{formatFullDuration(sc.durationMinutes)}</span>
                     </div>
                   </div>
 
-                  <div className="text-[13.5px] text-[#D45060] font-medium tabular-nums">
+                  <div className="text-[13.5px] text-[var(--sc-accent-soft)] font-medium tabular-nums">
                     {formatRemainingRetention(sc.purgeAt)} · Deletes on {purgeDateFormatted}
                   </div>
                 </div>
 
                 {/* Clean Vertical Stacked Action Column */}
-                <div className="sm:w-[220px] sm:min-w-[216px] shrink-0 p-4 sm:border-l border-t sm:border-t-0 border-black/[0.06] bg-[#FFF9F2]/65 flex flex-col justify-center gap-2">
+                <div className="sm:w-[220px] sm:min-w-[216px] shrink-0 p-4 sm:border-l border-t sm:border-t-0 border-[var(--sc-border-neutral)] bg-[var(--sc-bg)] flex flex-col justify-center gap-2">
                   <AppleSelect
                     ariaLabel="Auto-delete timer"
                     align="right"
                     menuMinWidth={192}
-                    triggerClassName="w-full h-[38px] !py-0 !px-3.5 bg-white border border-black/[0.08] whitespace-nowrap"
+                    triggerClassName="w-full h-[38px] !py-0 !px-3.5 whitespace-nowrap"
                     value={isPreset ? String(daysVal) : 'custom'}
                     onChange={(val) => {
                       if (val === 'custom') {
@@ -202,7 +202,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onRestoreScript(sc.id)}
-                    className="w-full inline-flex items-center justify-center gap-2 h-[38px] px-3.5 sq-sm whitespace-nowrap bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-2xs transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 h-[38px] px-3.5 sq-sm whitespace-nowrap bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold shadow-2xs transition-colors"
                   >
                     <RotateCcw className="w-4 h-4 shrink-0" />
                     <span>Restore</span>
@@ -211,7 +211,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => openPermanentPurgeDialog(sc)}
-                    className="w-full inline-flex items-center justify-center gap-2 h-[38px] px-3.5 sq-sm whitespace-nowrap bg-white border border-[#D45060]/35 text-[#800020] hover:bg-[#D45060]/10 text-[14px] font-semibold transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 h-[38px] px-3.5 sq-sm whitespace-nowrap bg-[var(--sc-surface)] border border-[var(--sc-border-strong)] text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)] text-[14px] font-semibold transition-colors"
                   >
                     <Trash2 className="w-4 h-4 shrink-0" />
                     <span>Delete Permanently</span>
@@ -226,23 +226,23 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       {/* Custom Retention Days Modal */}
       {customModalTarget && (
         <div
-          className="fixed inset-0 bg-black/25 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setCustomModalTarget(null);
           }}
         >
-          <div className="w-full max-w-sm sq-lg bg-white p-6 shadow-2xl border border-black/[0.08] animate-apple-popover">
+          <div className="w-full max-w-sm sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-[18px] font-bold text-[#1D1D1F]">Custom Auto-Delete Timer</h3>
+              <h3 className="text-[18px] font-bold text-[var(--sc-text)]">Custom Auto-Delete Timer</h3>
               <button
                 type="button"
                 onClick={() => setCustomModalTarget(null)}
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-black/[0.05]"
+                className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[14px] text-[#6E6E73]">
+            <p className="text-[14px] text-[var(--sc-muted)]">
               Choose how many days ({MIN_RETENTION_DAYS}–{MAX_RETENTION_DAYS}) before automatic
               deletion runs.
             </p>
@@ -269,22 +269,22 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   onChange={(e) =>
                     setCustomModalTarget({ ...customModalTarget, days: e.target.value })
                   }
-                  className="w-28 px-3.5 py-2 sq-sm bg-[#F3E6D5]/60 border border-black/[0.08] text-[15px] font-semibold tabular-nums outline-none focus:bg-white focus:ring-2 focus:ring-[#D45060]/30"
+                  className="w-28 px-3.5 py-2 sq-sm bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] text-[var(--sc-text)] text-[15px] font-semibold tabular-nums outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[#D45060]/30"
                 />
-                <span className="text-[14px] text-[#6E6E73]">days</span>
+                <span className="text-[14px] text-[var(--sc-muted)]">days</span>
               </div>
 
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setCustomModalTarget(null)}
-                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[#6E6E73] hover:bg-[#F3E6D5]/70"
+                  className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors"
+                  className="px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
                 >
                   Apply
                 </button>
@@ -297,7 +297,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
       {/* Clean, Scannable Delete Permanently Confirmation Modal */}
       {purgeCandidate && (
         <div
-          className="fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setPurgeCandidate(null);
           }}
@@ -306,18 +306,18 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="purge-modal-title"
-            className="w-full max-w-[500px] sq-lg bg-white p-6 sm:p-7 shadow-2xl border border-black/[0.08] animate-apple-popover space-y-5"
+            className="w-full max-w-[500px] sq-lg bg-[var(--sc-surface)] p-6 sm:p-7 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-5"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <span className="w-10 h-10 sq-sm bg-[#D45060]/12 text-[#800020] flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 sq-sm bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 id="purge-modal-title" className="text-[19px] font-bold text-[#1D1D1F]">
+                  <h3 id="purge-modal-title" className="text-[19px] font-bold text-[var(--sc-text)]">
                     Delete Permanently?
                   </h3>
-                  <p className="text-[14px] text-[#6E6E73] mt-0.5">
+                  <p className="text-[14px] text-[var(--sc-muted)] mt-0.5">
                     This script will be permanently deleted and cannot be recovered.
                   </p>
                 </div>
@@ -326,32 +326,32 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 type="button"
                 onClick={() => setPurgeCandidate(null)}
                 aria-label="Close confirmation dialog"
-                className="p-1.5 sq-xs text-[#6E6E73] hover:bg-[#F3E6D5]/70 shrink-0"
+                className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-inset)] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="sq-md bg-[#FFF9F2] border border-[#E8DFD3] px-4 py-3.5 space-y-2.5 text-[14px]">
+            <div className="sq-md bg-[var(--sc-bg)] border border-[var(--sc-border)] px-4 py-3.5 space-y-2.5 text-[14px]">
               <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[#86868B] shrink-0">Script</span>
-                <span className="font-semibold text-[#1D1D1F] text-right truncate min-w-0">
+                <span className="text-[var(--sc-muted-soft)] shrink-0">Script</span>
+                <span className="font-semibold text-[var(--sc-text)] text-right truncate min-w-0">
                   {purgeCandidate.title || 'Untitled Script'}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[#86868B] shrink-0">Space</span>
-                <span className="font-medium text-[#3A3A3C] text-right truncate min-w-0">
+                <span className="text-[var(--sc-muted-soft)] shrink-0">Space</span>
+                <span className="font-medium text-[var(--sc-text-secondary)] text-right truncate min-w-0">
                   {spaceMap.get(purgeCandidate.spaceId)?.name || 'Deleted Space'}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-4">
-                <span className="text-[#86868B] shrink-0">Summary</span>
-                <span className="font-medium text-[#3A3A3C] tabular-nums text-right whitespace-nowrap">
+                <span className="text-[var(--sc-muted-soft)] shrink-0">Summary</span>
+                <span className="font-medium text-[var(--sc-text-secondary)] tabular-nums text-right whitespace-nowrap">
                   {purgeCandidate.wordCount} words · {formatFullDuration(purgeCandidate.durationMinutes)}
                 </span>
               </div>
-              <div className="pt-2 border-t border-[#E8DFD3]/75 text-[13.5px] leading-relaxed text-[#800020]">
+              <div className="pt-2 border-t border-[var(--sc-border)] text-[13.5px] leading-relaxed text-[var(--sc-accent)]">
                 Thumbnails, posters, and images used only in this script will also be deleted.
               </div>
             </div>
@@ -361,7 +361,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                 type="button"
                 autoFocus
                 onClick={() => setPurgeCandidate(null)}
-                className="inline-flex items-center justify-center h-[38px] px-4 sq-sm whitespace-nowrap text-[14px] font-medium text-[#5A4D41] hover:bg-[#F3E6D5]/70 transition-colors"
+                className="inline-flex items-center justify-center h-[38px] px-4 sq-sm whitespace-nowrap text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)] transition-colors"
               >
                 Cancel
               </button>
@@ -372,7 +372,7 @@ export const ArchiveView: React.FC<ArchiveViewProps> = ({
                   setPurgeCandidate(null);
                   onPermanentlyDeleteScript(id);
                 }}
-                className="inline-flex items-center justify-center gap-2 h-[38px] px-5 sq-sm whitespace-nowrap bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold shadow-sm transition-colors"
+                className="inline-flex items-center justify-center gap-2 h-[38px] px-5 sq-sm whitespace-nowrap bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold shadow-sm transition-colors"
               >
                 <Trash2 className="w-4 h-4 shrink-0" />
                 <span>Delete Permanently</span>

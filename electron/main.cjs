@@ -8,9 +8,11 @@ const {
   session,
   shell,
 } = require('electron');
+const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { Readable } = require('node:stream');
 const { autoUpdater } = require('electron-updater');
 const { createWorkspaceStorage } = require('./workspaceStorage.cjs');
 
@@ -38,6 +40,7 @@ let updaterInitialized = false;
 let workspaceStorage = null;
 let allowWindowClose = false;
 let pendingFlushPromise = null;
+const pendingPrintHtmlJobs = new Map();
 let lastUpdateStatus = {
   state: 'idle',
   currentVersion: app.getVersion(),
@@ -66,7 +69,7 @@ function requestRendererFinalFlush() {
       resolve();
     };
     const onDone = () => finish();
-    const timer = setTimeout(finish, 2500);
+    const timer = setTimeout(finish, 4000);
     ipcMain.once('scripty:final-flush-done', onDone);
     try {
       mainWindow.webContents.send('scripty:request-final-flush');
@@ -402,8 +405,20 @@ function isLocalAppUrl(targetUrl) {
   }
 }
 
+function readBootDarkThemeHint() {
+  try {
+    const cfgPath = path.join(app.getPath('userData'), 'workspace-config.json');
+    const raw = fs.readFileSync(cfgPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed && parsed.lastResolvedDark);
+  } catch {
+    return false;
+  }
+}
+
 function createMainWindow() {
   const windowIcon = resolveAppIcon();
+  const bootDark = readBootDarkThemeHint();
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -411,16 +426,14 @@ function createMainWindow() {
     minHeight: 640,
     title: 'Scripty',
     ...(windowIcon ? { icon: windowIcon } : {}),
-    backgroundColor: '#FFF9F2',
+    backgroundColor: bootDark ? '#161211' : '#FFF9F2',
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
     ...(process.platform !== 'darwin'
       ? {
-          titleBarOverlay: {
-            color: '#FFF9F2',
-            symbolColor: '#1D1D1F',
-            height: 36,
-          },
+          titleBarOverlay: bootDark
+            ? { color: '#161211', symbolColor: '#EDE4D8', height: 36 }
+            : { color: '#FFF9F2', symbolColor: '#1D1D1F', height: 36 },
         }
       : {}),
     show: false,
@@ -543,40 +556,68 @@ app.setName('Scripty');
 app.whenReady().then(() => {
   initAutoUpdater();
 
-  // Serve locally stored media and pre-generated thumbnails cleanly via scripty-media://
+  // Serve locally stored media (streaming + Range 206), derivatives, and sandboxed print jobs
   protocol.handle('scripty-media', async (request) => {
     try {
       const url = new URL(request.url);
-      const kind = url.hostname; // 'thumb' | 'media'
-      const mediaId = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+      const kind = url.hostname; // 'thumb' | 'display' | 'media' | 'print'
+      const rawId = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+
+      if (kind === 'print') {
+        const jobId = rawId.replace(/\.html$/i, '');
+        const html = pendingPrintHtmlJobs.get(jobId);
+        if (!html) return new Response('Not found', { status: 404 });
+        return new Response(html, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
       const storage = getWorkspaceStorage();
-      let buf = null;
-      if (kind === 'thumb') {
-        buf = await storage.loadThumbMedia(mediaId);
-      }
-      if (!buf) {
-        buf = await storage.loadMedia(mediaId);
-      }
-      if (!buf) {
+      const resolved = await storage.resolveMediaFile(kind, rawId);
+      if (!resolved) {
         return new Response('Not found', { status: 404 });
       }
-      const isWebp =
-        buf.length >= 12 &&
-        buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-        buf.subarray(8, 12).toString('ascii') === 'WEBP';
-      const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50;
-      const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8;
-      const mime = isWebp
-        ? 'image/webp'
-        : isPng
-          ? 'image/png'
-          : isJpeg
-            ? 'image/jpeg'
-            : 'application/octet-stream';
-      return new Response(buf, {
+
+      const { filePath, size, mime } = resolved;
+      const rangeHeader = request.headers.get('range');
+      if (rangeHeader && size > 0) {
+        const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+        if (m) {
+          let start = m[1] ? Number.parseInt(m[1], 10) : 0;
+          let end = m[2] ? Number.parseInt(m[2], 10) : size - 1;
+          if (!m[1] && m[2]) {
+            const suffixLen = Number.parseInt(m[2], 10);
+            start = Math.max(0, size - suffixLen);
+            end = size - 1;
+          }
+          start = Math.max(0, Math.min(start, size - 1));
+          end = Math.max(start, Math.min(end, size - 1));
+          const chunkSize = end - start + 1;
+          const webStream = Readable.toWeb(fs.createReadStream(filePath, { start, end }));
+          return new Response(webStream, {
+            status: 206,
+            headers: {
+              'Content-Type': mime,
+              'Content-Range': `bytes ${start}-${end}/${size}`,
+              'Accept-Ranges': 'bytes',
+              'Content-Length': String(chunkSize),
+              'Cache-Control': 'private, max-age=3600',
+            },
+          });
+        }
+      }
+
+      const webStream = Readable.toWeb(fs.createReadStream(filePath));
+      return new Response(webStream, {
         status: 200,
         headers: {
           'Content-Type': mime,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(size),
           'Cache-Control': 'private, max-age=3600',
         },
       });
@@ -595,10 +636,22 @@ app.whenReady().then(() => {
   ipcMain.handle('scripty:storage:load-script', async (_e, scriptId) =>
     getWorkspaceStorage().loadScript(scriptId)
   );
+  ipcMain.handle('scripty:storage:load-script-head', async (_e, scriptId, initialChunkCount) =>
+    getWorkspaceStorage().loadScriptHead(scriptId, initialChunkCount)
+  );
+  ipcMain.handle('scripty:storage:load-script-chunks', async (_e, scriptId, chunkIds) =>
+    getWorkspaceStorage().loadScriptChunks(scriptId, chunkIds)
+  );
   ipcMain.handle('scripty:storage:save-script', async (_e, doc, docxBytes, docxFileName) => {
     await getWorkspaceStorage().saveScript(doc, docxBytes, docxFileName);
     return true;
   });
+  ipcMain.handle('scripty:storage:save-script-delta', async (_e, delta) =>
+    getWorkspaceStorage().saveScriptDelta(delta)
+  );
+  ipcMain.handle('scripty:storage:append-oplog', async (_e, scriptId, entry) =>
+    getWorkspaceStorage().appendScriptOpLog(scriptId, entry)
+  );
   ipcMain.handle('scripty:storage:delete-script', async (_e, scriptId, docxFileName) => {
     await getWorkspaceStorage().deleteScript(scriptId, docxFileName);
     return true;
@@ -624,6 +677,42 @@ app.whenReady().then(() => {
   ipcMain.handle('scripty:storage:save-thumb', async (_e, mediaId, bytes) => {
     await getWorkspaceStorage().saveThumbMedia(mediaId, bytes);
     return true;
+  });
+  ipcMain.handle('scripty:storage:save-display', async (_e, mediaId, bytes) => {
+    await getWorkspaceStorage().saveDisplayMedia(mediaId, bytes);
+    return true;
+  });
+  ipcMain.handle('scripty:export:print-pdf', async (_e, htmlContent) => {
+    const jobId = crypto.randomUUID();
+    pendingPrintHtmlJobs.set(jobId, String(htmlContent || ''));
+    const printWin = new BrowserWindow({
+      show: false,
+      width: 794,
+      height: 1123,
+      backgroundColor: '#ffffff',
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    try {
+      await printWin.loadURL(`scripty-media://print/${jobId}.html`);
+      await printWin.webContents.executeJavaScript(
+        '(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images).map(img => img.complete ? null : new Promise(r => { img.onload = r; img.onerror = r; }))); })()'
+      );
+      const pdfBuf = await printWin.webContents.printToPDF({
+        printBackground: true,
+        pageSize: 'A4',
+        margins: { top: 0.48, bottom: 0.48, left: 0.5, right: 0.5 },
+      });
+      return new Uint8Array(pdfBuf);
+    } finally {
+      pendingPrintHtmlJobs.delete(jobId);
+      if (!printWin.isDestroyed()) {
+        printWin.destroy();
+      }
+    }
   });
   ipcMain.handle('scripty:storage:save-font', async (_e, fontId, bytes, fileName) => {
     await getWorkspaceStorage().saveFontFile(fontId, bytes, fileName);
@@ -747,17 +836,32 @@ app.whenReady().then(() => {
     return false;
   });
 
-  ipcMain.handle('scripty:set-titlebar-theme', (_event, isDark) => {
+  ipcMain.handle('scripty:set-titlebar-theme', (_event, themeArg, persistAppDark) => {
+    const mode =
+      themeArg === 'dark-night' || themeArg === true
+        ? 'dark-night'
+        : themeArg === 'dark-app'
+          ? 'dark-app'
+          : 'light';
+
+    if (typeof persistAppDark === 'boolean') {
+      void getWorkspaceStorage().setThemeHint(persistAppDark);
+    } else if (mode === 'dark-app' || mode === 'light') {
+      void getWorkspaceStorage().setThemeHint(mode === 'dark-app');
+    }
+
     if (
       mainWindow &&
       !mainWindow.isDestroyed() &&
       typeof mainWindow.setTitleBarOverlay === 'function'
     ) {
-      mainWindow.setTitleBarOverlay(
-        isDark
+      const overlay =
+        mode === 'dark-night'
           ? { color: '#0E0C0C', symbolColor: '#D8CEC0', height: 36 }
-          : { color: '#FFF9F2', symbolColor: '#1D1D1F', height: 36 }
-      );
+          : mode === 'dark-app'
+            ? { color: '#161211', symbolColor: '#EDE4D8', height: 36 }
+            : { color: '#FFF9F2', symbolColor: '#1D1D1F', height: 36 };
+      mainWindow.setTitleBarOverlay(overlay);
       return true;
     }
     return false;

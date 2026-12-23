@@ -230,7 +230,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
       style={{ position: 'fixed', top, left, zIndex: 9998 }}
       className="max-w-[calc(100vw-24px)] animate-apple-popover space-y-2"
     >
-      <div className="rounded-[16px] bg-white/95 backdrop-blur-xl border border-[#800020]/[0.14] shadow-[0_14px_38px_rgba(128,0,32,0.16)] px-2.5 py-2 flex flex-wrap items-center gap-1">
+      <div className="rounded-[16px] bg-[var(--sc-surface)]/95 backdrop-blur-xl border border-[var(--sc-border-strong)] shadow-[0_14px_38px_rgba(0,0,0,0.22)] px-2.5 py-2 flex flex-wrap items-center gap-1">
         {/* Bold */}
         <Tooltip content="Bold (Cmd/Ctrl+B)" side="top">
           <button
@@ -240,8 +240,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Bold"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               selection.bold
-                ? 'bg-[#800020] text-white'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-accent-cta)] text-white'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Bold className="w-4 h-4" />
@@ -257,8 +257,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Italic"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               selection.italic
-                ? 'bg-[#800020] text-white'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-accent-cta)] text-white'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Italic className="w-4 h-4" />
@@ -274,8 +274,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Underline"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               selection.underline
-                ? 'bg-[#800020] text-white'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-accent-cta)] text-white'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Underline className="w-4 h-4" />
@@ -291,8 +291,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Strikethrough"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               selection.strike
-                ? 'bg-[#800020] text-white'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-accent-cta)] text-white'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Strikethrough className="w-4 h-4" />
@@ -308,15 +308,15 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Inline Code"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               selection.code
-                ? 'bg-[#800020] text-white'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-accent-cta)] text-white'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Code className="w-4 h-4" />
           </button>
         </Tooltip>
 
-        <span className="w-px h-5 bg-[#800020]/[0.12] mx-0.5" />
+        <span className="w-px h-5 bg-[var(--sc-border-strong)] mx-0.5" />
 
         {/* Inline Text Color */}
         <Tooltip content="Text Color" side="top">
@@ -329,8 +329,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Inline Text Color"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               subPanel === 'text-color'
-                ? 'bg-[#F3E6D5] text-[#800020]'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Palette className="w-4 h-4" />
@@ -348,8 +348,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Highlight Selection"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               subPanel === 'highlight'
-                ? 'bg-[#F3E6D5] text-[#800020]'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-inset)] text-[var(--sc-accent)]'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Highlighter className="w-4 h-4" />
@@ -368,8 +368,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             aria-label="Hyperlink"
             className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
               selection.href || subPanel === 'link'
-                ? 'bg-[#800020] text-white'
-                : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                ? 'bg-[var(--sc-accent-cta)] text-white'
+                : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
             }`}
           >
             <Link2 className="w-4 h-4" />
@@ -383,7 +383,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             onMouseDown={(e) => e.preventDefault()}
             onClick={clearInlineFormatting}
             aria-label="Clear Formatting"
-            className="w-8 h-8 sq-xs flex items-center justify-center text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/75 transition-colors"
+            className="w-8 h-8 sq-xs flex items-center justify-center text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/75 transition-colors"
           >
             <RemoveFormatting className="w-4 h-4" />
           </button>
@@ -391,7 +391,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
 
         {onChangeTextAlign && (
           <>
-            <span className="w-px h-5 bg-[#800020]/[0.12] mx-0.5" />
+            <span className="w-px h-5 bg-[var(--sc-border-strong)] mx-0.5" />
             {(
               [
                 { id: 'left', label: 'Align Left', Icon: AlignLeft },
@@ -411,8 +411,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
                     aria-pressed={active}
                     className={`w-8 h-8 sq-xs flex items-center justify-center transition-colors ${
                       active
-                        ? 'bg-[#800020] text-white'
-                        : 'text-[#1D1D1F] hover:bg-[#F3E6D5]/75'
+                        ? 'bg-[var(--sc-accent-cta)] text-white'
+                        : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -423,18 +423,18 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
           </>
         )}
 
-        <span className="w-px h-5 bg-[#800020]/[0.12] mx-0.5" />
+        <span className="w-px h-5 bg-[var(--sc-border-strong)] mx-0.5" />
 
         {/* Live Selection Metrics */}
-        <span className="px-2 text-[14px] font-medium text-[#6E6E73] tabular-nums whitespace-nowrap select-none">
+        <span className="px-2 text-[14px] font-medium text-[var(--sc-muted)] tabular-nums whitespace-nowrap select-none">
           {selection.words} {selection.words === 1 ? 'word' : 'words'} · {selection.chars} chars
         </span>
       </div>
 
       {/* Sub-panel: Inline Text Color */}
       {subPanel === 'text-color' && (
-        <div className="rounded-[14px] bg-[#FFF9F2]/95 backdrop-blur-xl border border-[#F3E6D5] shadow-xl p-3 flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-medium text-[#6E6E73] mr-1">Text</span>
+        <div className="rounded-[14px] bg-[var(--sc-surface)]/95 backdrop-blur-xl border border-[var(--sc-border-neutral)] shadow-xl p-3 flex flex-wrap items-center gap-2">
+          <span className="text-[14px] font-medium text-[var(--sc-muted)] mr-1">Text</span>
           {INLINE_TEXT_COLORS.map((item) => (
             <Tooltip key={item.color} content={item.label} side="top">
               <button
@@ -450,7 +450,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
               />
             </Tooltip>
           ))}
-          <label className="inline-flex items-center gap-1.5 ml-1 px-2 py-1 sq-xs bg-white border border-black/[0.08] cursor-pointer text-[14px] text-[#800020] font-medium">
+          <label className="inline-flex items-center gap-1.5 ml-1 px-2 py-1 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] cursor-pointer text-[14px] text-[var(--sc-accent)] font-medium">
             <input
               type="color"
               value={customHex}
@@ -467,8 +467,8 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
 
       {/* Sub-panel: Inline Highlight */}
       {subPanel === 'highlight' && (
-        <div className="rounded-[14px] bg-[#FFF9F2]/95 backdrop-blur-xl border border-[#F3E6D5] shadow-xl p-3 flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-medium text-[#6E6E73] mr-1">Highlight</span>
+        <div className="rounded-[14px] bg-[var(--sc-surface)]/95 backdrop-blur-xl border border-[var(--sc-border-neutral)] shadow-xl p-3 flex flex-wrap items-center gap-2">
+          <span className="text-[14px] font-medium text-[var(--sc-muted)] mr-1">Highlight</span>
           {INLINE_HIGHLIGHTS.map((item) => (
             <Tooltip key={item.label} content={item.label} side="top">
               <button
@@ -483,7 +483,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
               </button>
             </Tooltip>
           ))}
-          <label className="inline-flex items-center gap-1.5 ml-1 px-2 py-1 sq-xs bg-white border border-black/[0.08] cursor-pointer text-[14px] text-[#D45060] font-medium">
+          <label className="inline-flex items-center gap-1.5 ml-1 px-2 py-1 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] cursor-pointer text-[14px] text-[var(--sc-accent-soft)] font-medium">
             <input
               type="color"
               value={customHex}
@@ -505,18 +505,18 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             e.preventDefault();
             applyLink();
           }}
-          className="rounded-[14px] bg-[#FFF9F2]/95 backdrop-blur-xl border border-[#F3E6D5] shadow-xl p-3 flex flex-wrap items-center gap-2"
+          className="rounded-[14px] bg-[var(--sc-surface)]/95 backdrop-blur-xl border border-[var(--sc-border-neutral)] shadow-xl p-3 flex flex-wrap items-center gap-2"
         >
           <input
             autoFocus
             value={linkUrl}
             onChange={(e) => setLinkUrl(e.target.value)}
             placeholder="https://example.com"
-            className="min-w-[210px] flex-1 px-3 py-1.5 sq-xs bg-white border border-black/[0.1] text-[14px] text-[#1D1D1F] outline-none focus:ring-2 focus:ring-[#D45060]/30"
+            className="min-w-[210px] flex-1 px-3 py-1.5 sq-xs bg-[var(--sc-inset-soft)] border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
           />
           <button
             type="submit"
-            className="px-3.5 py-1.5 sq-xs bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-medium transition-colors"
+            className="px-3.5 py-1.5 sq-xs bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-medium transition-colors"
           >
             Apply
           </button>
@@ -528,7 +528,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Open link in new tab"
-                  className="p-2 sq-xs bg-white border border-black/[0.08] text-[#800020] hover:bg-[#F3E6D5]"
+                  className="p-2 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] text-[var(--sc-accent)] hover:bg-[var(--sc-inset-deep)]"
                 >
                   <ExternalLink className="w-4 h-4" />
                 </a>
@@ -538,7 +538,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
                   type="button"
                   onClick={removeLink}
                   aria-label="Remove link"
-                  className="p-2 sq-xs bg-white border border-black/[0.08] text-[#D45060] hover:bg-[#D45060]/12"
+                  className="p-2 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] text-[var(--sc-accent-soft)] hover:bg-[var(--sc-accent-tint)]"
                 >
                   <Unlink className="w-4 h-4" />
                 </button>
@@ -549,7 +549,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
             type="button"
             onClick={() => setSubPanel('none')}
             aria-label="Close link editor"
-            className="p-1.5 sq-xs text-[#6E6E73] hover:text-[#800020]"
+            className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)]"
           >
             <X className="w-4 h-4" />
           </button>

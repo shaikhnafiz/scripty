@@ -244,7 +244,10 @@ export interface FutureCloudSyncHook {
   note: string;
 }
 
+export type AppThemeMode = 'light' | 'dark' | 'system';
+
 export interface AppSettings {
+  theme?: AppThemeMode;
   mainFolderName?: string;
   backupFolderName?: string;
   defaultDisplayMode: CardDisplayMode;

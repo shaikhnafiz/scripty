@@ -214,10 +214,10 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
         maxHeight: pos.maxHeight,
         zIndex: 9999,
       }}
-      className="w-[288px] rounded-[16px] bg-[#FFF9F2] backdrop-blur-2xl border border-[#F3E6D5] shadow-[0_14px_40px_rgba(128,0,32,0.16)] p-4 animate-apple-popover space-y-3.5 overflow-y-auto select-none"
+      className="w-[288px] rounded-[16px] bg-[var(--sc-surface)] backdrop-blur-2xl border border-[var(--sc-border-strong)] shadow-[0_14px_40px_rgba(0,0,0,0.28)] p-4 animate-apple-popover space-y-3.5 overflow-y-auto select-none"
     >
       <div className="flex items-center justify-between">
-        <span className="text-[14px] font-semibold text-[#1D1D1F]">
+        <span className="text-[14px] font-semibold text-[var(--sc-text)]">
           {target === 'text' ? 'Text Color' : 'Highlight Fill'}
         </span>
         <div className="flex items-center gap-2">
@@ -227,7 +227,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
               onChangeColor(undefined);
               onClose();
             }}
-            className="text-[13px] font-medium text-[#D45060] hover:text-[#800020] transition-colors"
+            className="text-[13px] font-medium text-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)] transition-colors"
           >
             Reset
           </button>
@@ -235,7 +235,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
             type="button"
             onClick={onClose}
             aria-label="Close color picker"
-            className="p-1 sq-xs text-[#6E6E73] hover:text-[#800020] hover:bg-[#F3E6D5]/70 transition-colors"
+            className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)] transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -246,7 +246,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
       <div
         ref={svPadRef}
         onPointerDown={startSvDrag}
-        className="relative w-full h-36 sq-md overflow-hidden cursor-crosshair border border-black/10 shadow-inner touch-none"
+        className="relative w-full h-36 sq-md overflow-hidden cursor-crosshair border border-[var(--sc-border-neutral)] shadow-inner touch-none"
         style={{
           backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
           backgroundImage:
@@ -267,7 +267,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
       <div
         ref={hueBarRef}
         onPointerDown={startHueDrag}
-        className="relative w-full h-4 sq-sm cursor-ew-resize border border-black/10 shadow-inner touch-none"
+        className="relative w-full h-4 sq-sm cursor-ew-resize border border-[var(--sc-border-neutral)] shadow-inner touch-none"
         style={{
           background:
             'linear-gradient(to right, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%)',
@@ -281,7 +281,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
 
       {/* Curated Brand-Aligned Swatches */}
       <div>
-        <div className="text-[13px] font-medium text-[#6E6E73] mb-1.5">Curated</div>
+        <div className="text-[13px] font-medium text-[var(--sc-muted)] mb-1.5">Curated</div>
         <div className="grid grid-cols-8 gap-1.5">
           {curatedSwatches.map((hex) => {
             const active = activeHex === hex;
@@ -296,8 +296,8 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
                     setHexDraft(hex);
                     onChangeColor(hex);
                   }}
-                  className={`w-6 h-6 sq-xs border border-black/15 transition-transform ${
-                    active ? 'scale-115 ring-2 ring-[#800020]' : 'hover:scale-110'
+                  className={`w-6 h-6 sq-xs border border-[var(--sc-border-neutral)] transition-transform ${
+                    active ? 'scale-115 ring-2 ring-[var(--sc-accent)]' : 'hover:scale-110'
                   }`}
                   style={{ backgroundColor: hex }}
                 />
@@ -310,7 +310,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
       {/* Hex Input + Preview + Done */}
       <div className="flex items-center gap-2 pt-1">
         <span
-          className="w-9 h-9 sq-sm border border-black/15 shrink-0 shadow-2xs"
+          className="w-9 h-9 sq-sm border border-[var(--sc-border-neutral)] shrink-0 shadow-2xs"
           style={{ backgroundColor: activeHex }}
         />
         <input
@@ -327,12 +327,12 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
           }}
           placeholder="#800020"
           aria-label="Hex color code"
-          className="flex-1 min-w-0 px-3 py-1.5 sq-sm bg-white border border-[#F3E6D5] font-mono text-[14px] uppercase text-[#1D1D1F] outline-none focus:border-[#D45060]/60 focus:ring-2 focus:ring-[#D45060]/25"
+          className="flex-1 min-w-0 px-3 py-1.5 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border)] font-mono text-[14px] uppercase text-[var(--sc-text)] outline-none focus:border-[var(--sc-accent-soft)] focus:ring-2 focus:ring-[#D45060]/25"
         />
         <button
           type="button"
           onClick={onClose}
-          className="px-3.5 py-1.5 sq-sm bg-[#800020] hover:bg-[#D45060] text-white text-[14px] font-semibold transition-colors shrink-0"
+          className="px-3.5 py-1.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors shrink-0"
         >
           Done
         </button>

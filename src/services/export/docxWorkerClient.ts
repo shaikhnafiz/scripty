@@ -107,6 +107,22 @@ export async function generateDocxBlobInBackground(
   }
 
   try {
+    // In Electron desktop, fetch scripty-media:// sequentially inside worker instead of preloading all images into RAM
+    if (storageService.isDesktopStorage) {
+      return await new Promise<Blob>((resolve, reject) => {
+        const id = nextRequestId++;
+        pendingRequests.set(id, { resolve, reject });
+        worker.postMessage({
+          id,
+          doc,
+          primaryFontName,
+          defaultDisplayMode,
+          banglaFontName,
+          desktopMediaDirect: true,
+        });
+      });
+    }
+
     const { media, transfers } = await preloadDocxMedia(doc);
     return await new Promise<Blob>((resolve, reject) => {
       const id = nextRequestId++;
