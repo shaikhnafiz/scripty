@@ -396,20 +396,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             Appearance, workspace folders, backups, app typography, archive retention, and desktop updates.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <span className="inline-flex items-center px-3 py-1 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border)] text-[14px] font-semibold text-[var(--sc-accent)] tabular-nums">
             v{appVersion}
           </span>
-          <Tooltip content="Developer Info — Open GitHub Profile" side="left">
+          <Tooltip content="Open GitHub Profile" side="left">
             <a
               href={DEVELOPER_GITHUB_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Developer Info — Open GitHub Profile"
               onClick={handleOpenDeveloperGithub}
-              className="inline-flex items-center justify-center w-8 h-8 sq-xs bg-[var(--sc-card)] border border-[var(--sc-border)] text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-card-hover)] transition-colors"
+              className="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--sc-card)] border border-[var(--sc-border)] text-[14px] font-medium text-[var(--sc-text-secondary)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-card-hover)] hover:border-[var(--sc-border-strong)] transition-colors whitespace-nowrap"
             >
-              <Info className="w-4 h-4" strokeWidth={1.8} />
+              <Info
+                className="w-4 h-4 text-[var(--sc-muted)] group-hover:text-[var(--sc-accent)] shrink-0 transition-colors"
+                strokeWidth={1.8}
+              />
+              <span>Developer Info</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 shrink-0 transition-opacity" />
             </a>
           </Tooltip>
         </div>
