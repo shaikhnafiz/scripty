@@ -20,6 +20,7 @@ export interface AppUpdateStatus {
   progressPercent?: number;
   message?: string;
   canAutoDownload?: boolean;
+  autoUpdate?: boolean;
 }
 
 export interface DesktopFolderStatus {
@@ -150,7 +151,11 @@ declare global {
       getAppVersion?: () => Promise<string>;
       getSystemFonts?: () => Promise<string[]>;
       getUpdateStatus?: () => Promise<AppUpdateStatus>;
-      checkForUpdates?: () => Promise<AppUpdateStatus>;
+      setAutoUpdateEnabled?: (enabled: boolean) => Promise<boolean>;
+      checkForUpdates?: (options?: {
+        autoUpdate?: boolean;
+        silent?: boolean;
+      }) => Promise<AppUpdateStatus>;
       downloadUpdate?: () => Promise<AppUpdateStatus>;
       installUpdate?: () => Promise<boolean>;
       openExternal?: (url: string) => Promise<boolean>;

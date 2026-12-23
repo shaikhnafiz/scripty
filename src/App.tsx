@@ -218,6 +218,8 @@ export function App() {
   const saveEpochRef = useRef(0);
   const indexRef = useRef<WorkspaceIndex | null>(null);
   const templatesRef = useRef<ScriptTemplate[]>([]);
+  const startupUpdateRanRef = useRef(false);
+  const notifiedUpdateKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     indexRef.current = index;
@@ -462,6 +464,49 @@ export function App() {
       applyDualFontCSS(index.settings.englishFont, index.settings.banglaFont);
     }
   }, [index?.settings.englishFont, index?.settings.banglaFont]);
+
+  useEffect(() => {
+    if (!index || startupUpdateRanRef.current) return;
+    const desktop = window.scriptyDesktop;
+    if (!desktop?.isDesktop) return;
+    startupUpdateRanRef.current = true;
+
+    const autoEnabled = Boolean(index.settings.autoUpdate);
+    void desktop.setAutoUpdateEnabled?.(autoEnabled);
+
+    const unsubscribe = desktop.onUpdateStatus?.((status) => {
+      const ver = status.latestVersion || '';
+      if (!ver) return;
+      if (status.state === 'downloaded') {
+        const key = `downloaded:${ver}`;
+        if (notifiedUpdateKeyRef.current !== key) {
+          notifiedUpdateKeyRef.current = key;
+          setRecoveryNotice(
+            indexRef.current?.settings.autoUpdate
+              ? `Scripty v${ver} downloaded — will apply automatically when you close Scripty.`
+              : `Scripty v${ver} is downloaded and ready in Settings → Updates.`
+          );
+        }
+      } else if (status.state === 'available' && !indexRef.current?.settings.autoUpdate) {
+        const key = `available:${ver}`;
+        if (notifiedUpdateKeyRef.current !== key) {
+          notifiedUpdateKeyRef.current = key;
+          setRecoveryNotice(
+            `Scripty v${ver} is available. Open Settings → Updates to download.`
+          );
+        }
+      }
+    });
+
+    const timer = setTimeout(() => {
+      void desktop.checkForUpdates?.({ autoUpdate: autoEnabled, silent: true });
+    }, 2500);
+
+    return () => {
+      clearTimeout(timer);
+      unsubscribe?.();
+    };
+  }, [index]);
 
   const persistIndex = (nextIndex: WorkspaceIndex) => {
     indexRef.current = nextIndex;

@@ -4,6 +4,7 @@ const {
   dialog,
   ipcMain,
   nativeImage,
+  Notification,
   protocol,
   session,
   shell,
@@ -60,6 +61,9 @@ const GITHUB_LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_OWNER}/
 let mainWindow = null;
 let cachedSystemFonts = null;
 let updaterInitialized = false;
+let autoUpdateEnabled = false;
+let checkInFlightPromise = null;
+let lastNotifiedVersion = null;
 let workspaceStorage = null;
 let allowWindowClose = false;
 let pendingFlushPromise = null;
@@ -187,11 +191,58 @@ function formatReleaseNotes(notes) {
 }
 
 function formatUpdaterError(err) {
-  const raw = err instanceof Error ? err.message : String(err || 'Unknown update error');
-  if (/net::|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|fetch failed/i.test(raw)) {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const stripped = raw
+    .replace(/Headers\s*:[\s\S]*/i, '')
+    .replace(/Body\s*:[\s\S]*/i, '')
+    .replace(/<[^>]+>/g, ' ')
+    .trim();
+
+  if (
+    /net::|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|fetch failed/i.test(raw)
+  ) {
     return 'Could not reach GitHub Releases. Check your internet connection and try again.';
   }
-  return raw;
+  if (/429|rate limit|Too Many Requests/i.test(raw)) {
+    return 'GitHub update check rate limit reached. Please try again in a few minutes.';
+  }
+  if (
+    /404|Cannot find latest\.yml|latest\.yml|releases\.atom|HttpError:\s*404|ENOENT/i.test(
+      stripped || raw
+    )
+  ) {
+    return 'Update metadata could not be loaded automatically from GitHub Releases right now. Check your connection or view releases on GitHub.';
+  }
+  if (/CERT_|ERR_SSL|SSL|SELF_SIGNED/i.test(raw)) {
+    return 'Could not verify a secure connection to GitHub Releases. Check your network settings or system clock.';
+  }
+  if (/sha512|checksum|signature|integrity/i.test(raw)) {
+    return 'Update file verification failed. Please retry or download manually from GitHub Releases.';
+  }
+  if (/403|401|500|502|503|504|HttpError/i.test(raw)) {
+    return 'GitHub Releases is temporarily unavailable. Please try again later.';
+  }
+  return 'Unable to check for updates right now. Please try again later or open GitHub Releases.';
+}
+
+function showDesktopUpdateNotification(title, body) {
+  try {
+    if (typeof Notification?.isSupported !== 'function' || !Notification.isSupported()) return;
+    const notif = new Notification({
+      title,
+      body,
+      silent: true,
+    });
+    notif.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+      }
+    });
+    notif.show();
+  } catch {
+    // Non-fatal notification failure
+  }
 }
 
 function broadcastUpdateStatus(nextStatus) {
@@ -199,6 +250,7 @@ function broadcastUpdateStatus(nextStatus) {
     ...nextStatus,
     currentVersion: resolveScriptyAppVersion(),
     canAutoDownload: app.isPackaged,
+    autoUpdate: autoUpdateEnabled,
   };
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('scripty:update-status', lastUpdateStatus);
@@ -206,12 +258,25 @@ function broadcastUpdateStatus(nextStatus) {
   return lastUpdateStatus;
 }
 
+function setAutoUpdatePreference(enabled) {
+  autoUpdateEnabled = Boolean(enabled);
+  autoUpdater.autoDownload = autoUpdateEnabled;
+  autoUpdater.autoInstallOnAppQuit = true;
+  if (lastUpdateStatus) {
+    broadcastUpdateStatus(lastUpdateStatus);
+  }
+  return autoUpdateEnabled;
+}
+
 function initAutoUpdater() {
   if (updaterInitialized) return;
   updaterInitialized = true;
 
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = autoUpdateEnabled;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.requestHeaders = {
+    'User-Agent': `Scripty/${resolveScriptyAppVersion()}`,
+  };
 
   if (!app.isPackaged) return;
 
@@ -239,6 +304,13 @@ function initAutoUpdater() {
       releaseUrl: version ? `${GITHUB_RELEASES_URL}/tag/v${version}` : GITHUB_RELEASES_URL,
       publishedAt: info?.releaseDate || undefined,
     });
+    if (!autoUpdateEnabled && version && lastNotifiedVersion !== version) {
+      lastNotifiedVersion = version;
+      showDesktopUpdateNotification(
+        `Scripty v${version} available`,
+        'Open Settings → Updates to download and install.'
+      );
+    }
   });
 
   autoUpdater.on('update-not-available', (info) => {
@@ -264,14 +336,28 @@ function initAutoUpdater() {
       /^v/i,
       ''
     );
+    const resolvedVer = version || lastUpdateStatus.latestVersion || '';
     broadcastUpdateStatus({
       ...lastUpdateStatus,
       state: 'downloaded',
-      latestVersion: version || lastUpdateStatus.latestVersion,
+      latestVersion: resolvedVer,
+      releaseName: lastUpdateStatus.releaseName || (resolvedVer ? `v${resolvedVer}` : undefined),
       releaseNotes: formatReleaseNotes(info?.releaseNotes) || lastUpdateStatus.releaseNotes,
-      releaseUrl: version ? `${GITHUB_RELEASES_URL}/tag/v${version}` : GITHUB_RELEASES_URL,
+      releaseUrl: resolvedVer ? `${GITHUB_RELEASES_URL}/tag/v${resolvedVer}` : GITHUB_RELEASES_URL,
       progressPercent: 100,
     });
+    void getWorkspaceStorage()
+      .createSnapshot(`pre-update-v${resolveScriptyAppVersion()}`)
+      .catch(() => {});
+    if (resolvedVer && lastNotifiedVersion !== `downloaded:${resolvedVer}`) {
+      lastNotifiedVersion = `downloaded:${resolvedVer}`;
+      showDesktopUpdateNotification(
+        `Scripty v${resolvedVer} ready`,
+        autoUpdateEnabled
+          ? 'Downloaded in background and will install automatically when you close Scripty.'
+          : 'Downloaded and ready to install from Settings → Updates.'
+      );
+    }
   });
 
   autoUpdater.on('error', (err) => {
@@ -283,15 +369,104 @@ function initAutoUpdater() {
   });
 }
 
-async function checkForGitHubUpdates() {
-  initAutoUpdater();
-  const currentVersion = resolveScriptyAppVersion();
-  broadcastUpdateStatus({ state: 'checking' });
+async function checkGitHubRestFallback(currentVersion) {
+  const response = await fetch(GITHUB_LATEST_RELEASE_API, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': `Scripty/${currentVersion}`,
+    },
+  });
 
-  if (app.isPackaged) {
+  if (response.status === 404) {
+    return broadcastUpdateStatus({
+      state: 'up-to-date',
+      latestVersion: currentVersion,
+      releaseUrl: GITHUB_RELEASES_URL,
+      message: 'You are up to date (no GitHub releases published yet).',
+    });
+  }
+
+  if (!response.ok) {
+    throw new Error(`GitHub API HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+  const rawTag = String(data?.tag_name || '').trim();
+  const latestVersion = rawTag.replace(/^v/i, '') || currentVersion;
+  const releaseUrl =
+    typeof data?.html_url === 'string' && data.html_url ? data.html_url : GITHUB_RELEASES_URL;
+
+  if (compareSemver(latestVersion, currentVersion) > 0) {
+    const status = {
+      state: 'available',
+      latestVersion,
+      releaseName: data?.name || rawTag || `v${latestVersion}`,
+      releaseNotes: formatReleaseNotes(data?.body),
+      releaseUrl,
+      publishedAt: data?.published_at || undefined,
+      canAutoDownload: false,
+      autoUpdate: autoUpdateEnabled,
+      currentVersion,
+    };
+    lastUpdateStatus = status;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('scripty:update-status', status);
+    }
+    if (latestVersion && lastNotifiedVersion !== latestVersion) {
+      lastNotifiedVersion = latestVersion;
+      showDesktopUpdateNotification(
+        `Scripty v${latestVersion} available`,
+        'Open Settings → Updates to download from GitHub Releases.'
+      );
+    }
+    return status;
+  }
+
+  return broadcastUpdateStatus({
+    state: 'up-to-date',
+    latestVersion,
+    releaseUrl,
+    message: 'You are on the latest version.',
+  });
+}
+
+async function checkForGitHubUpdates(options = {}) {
+  initAutoUpdater();
+  if (typeof options?.autoUpdate === 'boolean') {
+    autoUpdateEnabled = options.autoUpdate;
+    autoUpdater.autoDownload = autoUpdateEnabled;
+  }
+  if (checkInFlightPromise) {
+    return checkInFlightPromise;
+  }
+
+  checkInFlightPromise = (async () => {
+    const currentVersion = resolveScriptyAppVersion();
+    broadcastUpdateStatus({ state: 'checking' });
+
+    if (app.isPackaged) {
+      try {
+        await autoUpdater.checkForUpdates();
+        if (lastUpdateStatus.state !== 'error') {
+          return lastUpdateStatus;
+        }
+      } catch {
+        // Fall through to safe GitHub REST fallback below
+      }
+      try {
+        return await checkGitHubRestFallback(currentVersion);
+      } catch (fallbackErr) {
+        return broadcastUpdateStatus({
+          state: 'error',
+          releaseUrl: GITHUB_RELEASES_URL,
+          message: formatUpdaterError(fallbackErr),
+        });
+      }
+    }
+
+    // Unpackaged dev check against public GitHub Releases API (safe without app-update.yml).
     try {
-      await autoUpdater.checkForUpdates();
-      return lastUpdateStatus;
+      return await checkGitHubRestFallback(currentVersion);
     } catch (err) {
       return broadcastUpdateStatus({
         state: 'error',
@@ -299,60 +474,11 @@ async function checkForGitHubUpdates() {
         message: formatUpdaterError(err),
       });
     }
-  }
+  })().finally(() => {
+    checkInFlightPromise = null;
+  });
 
-  // Unpackaged dev check against public GitHub Releases API (safe without app-update.yml).
-  try {
-    const response = await fetch(GITHUB_LATEST_RELEASE_API, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'Scripty-Desktop',
-      },
-    });
-
-    if (response.status === 404) {
-      return broadcastUpdateStatus({
-        state: 'up-to-date',
-        latestVersion: currentVersion,
-        releaseUrl: GITHUB_RELEASES_URL,
-        message: 'You are up to date (no GitHub releases published yet).',
-      });
-    }
-
-    if (!response.ok) {
-      throw new Error(`GitHub returned status ${response.status}.`);
-    }
-
-    const data = await response.json();
-    const rawTag = String(data?.tag_name || '').trim();
-    const latestVersion = rawTag.replace(/^v/i, '') || currentVersion;
-    const releaseUrl =
-      typeof data?.html_url === 'string' && data.html_url ? data.html_url : GITHUB_RELEASES_URL;
-
-    if (compareSemver(latestVersion, currentVersion) > 0) {
-      return broadcastUpdateStatus({
-        state: 'available',
-        latestVersion,
-        releaseName: data?.name || rawTag || `v${latestVersion}`,
-        releaseNotes: formatReleaseNotes(data?.body),
-        releaseUrl,
-        publishedAt: data?.published_at || undefined,
-      });
-    }
-
-    return broadcastUpdateStatus({
-      state: 'up-to-date',
-      latestVersion,
-      releaseUrl,
-      message: 'You are on the latest version.',
-    });
-  } catch (err) {
-    return broadcastUpdateStatus({
-      state: 'error',
-      releaseUrl: GITHUB_RELEASES_URL,
-      message: formatUpdaterError(err),
-    });
-  }
+  return checkInFlightPromise;
 }
 
 function execFileAsync(command, args) {
@@ -837,7 +963,13 @@ app.whenReady().then(() => {
 
   ipcMain.handle('scripty:get-update-status', () => lastUpdateStatus);
 
-  ipcMain.handle('scripty:check-updates', async () => checkForGitHubUpdates());
+  ipcMain.handle('scripty:set-auto-update-enabled', (_event, enabled) =>
+    setAutoUpdatePreference(enabled)
+  );
+
+  ipcMain.handle('scripty:check-updates', async (_event, options) =>
+    checkForGitHubUpdates(options)
+  );
 
   ipcMain.handle('scripty:download-update', async () => {
     if (!app.isPackaged) {

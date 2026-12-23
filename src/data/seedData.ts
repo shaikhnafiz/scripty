@@ -116,6 +116,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dashboardSectionOrder: DEFAULT_DASHBOARD_SECTION_ORDER,
   backupDebounceMs: 1200,
   defaultArchiveRetentionDays: 30,
+  autoUpdate: false,
   futureCloudSync: {
     enabled: false,
     provider: null,

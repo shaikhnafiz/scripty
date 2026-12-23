@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Archive,
   ArrowUpCircle,
+  Check,
   CheckCircle2,
   CloudOff,
   Download,
@@ -173,13 +174,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [releaseNotesOpen]);
 
+  const autoUpdateEnabled = Boolean(settings.autoUpdate);
+
+  const handleToggleAutoUpdate = async (enabled: boolean) => {
+    onUpdateSettings({
+      ...settings,
+      autoUpdate: enabled,
+    });
+    if (window.scriptyDesktop?.setAutoUpdateEnabled) {
+      await window.scriptyDesktop.setAutoUpdateEnabled(enabled);
+    }
+  };
+
   const handleCheckForUpdates = async () => {
     const desktop = window.scriptyDesktop;
     if (desktop?.checkForUpdates) {
       setUpdateStatus((prev) => ({ ...prev, state: 'checking', message: undefined }));
-      const next = await desktop.checkForUpdates();
+      const next = await desktop.checkForUpdates({ autoUpdate: autoUpdateEnabled });
       setUpdateStatus(next);
-      if (next.state === 'available') {
+      if (next.state === 'available' && !autoUpdateEnabled) {
         setReleaseNotesOpen(true);
       }
       return;
@@ -228,7 +241,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           publishedAt: data.published_at,
           canAutoDownload: false,
         });
-        setReleaseNotesOpen(true);
+        if (!autoUpdateEnabled) {
+          setReleaseNotesOpen(true);
+        }
       } else {
         setUpdateStatus({
           state: 'up-to-date',
@@ -941,37 +956,70 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
+        <label className="px-4 py-3.5 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex items-center justify-between gap-4 cursor-pointer select-none hover:bg-[var(--sc-card-hover)] transition-colors">
+          <div className="min-w-0">
+            <div className="text-[15px] font-semibold text-[var(--sc-text)]">Auto-update</div>
+            <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
+              {autoUpdateEnabled
+                ? 'Automatically downloads new updates in the background and applies them smoothly when you close Scripty—no repeated permission prompts.'
+                : 'Notifies you when a new version is available while keeping downloads and installation manual.'}
+            </p>
+          </div>
+          <span className="relative inline-flex items-center shrink-0">
+            <input
+              type="checkbox"
+              checked={autoUpdateEnabled}
+              onChange={(e) => void handleToggleAutoUpdate(e.target.checked)}
+              className="peer sr-only"
+              aria-label="Auto-update"
+            />
+            <span
+              className={`w-5 h-5 sq-xs border flex items-center justify-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--sc-accent-soft)]/35 ${
+                autoUpdateEnabled
+                  ? 'bg-[var(--sc-accent-cta)] border-[var(--sc-accent-cta)] text-white'
+                  : 'bg-[var(--sc-bg)] border-[var(--sc-border-neutral)] text-transparent'
+              }`}
+            >
+              <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+            </span>
+          </span>
+        </label>
+
         {/* Understated Inline Update Status Strip */}
         {updateStatus.state !== 'idle' && (
-          <div className="px-4 py-3 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex flex-wrap items-center justify-between gap-3 text-[14px]">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="px-4 py-3 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex flex-wrap items-center justify-between gap-3 text-[14px] overflow-hidden">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
               {updateStatus.state === 'checking' && (
                 <>
-                  <RefreshCw className="w-4 h-4 text-[var(--sc-accent)] animate-spin shrink-0" />
-                  <span className="text-[var(--sc-text-secondary)]">Checking GitHub Releases for updates…</span>
+                  <RefreshCw className="w-4 h-4 text-[var(--sc-accent)] animate-spin shrink-0 mt-0.5" />
+                  <span className="min-w-0 flex-1 text-[var(--sc-text-secondary)] break-words [overflow-wrap:anywhere]">
+                    Checking GitHub Releases for updates…
+                  </span>
                 </>
               )}
               {updateStatus.state === 'up-to-date' && (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
-                  <span className="text-[var(--sc-text-secondary)]">
+                  <CheckCircle2 className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+                  <span className="min-w-0 flex-1 text-[var(--sc-text-secondary)] break-words [overflow-wrap:anywhere]">
                     {updateStatus.message || `Scripty v${appVersion} is up to date.`}
                   </span>
                 </>
               )}
               {updateStatus.state === 'available' && (
                 <>
-                  <Sparkles className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
-                  <span className="text-[var(--sc-text)]">
+                  <Sparkles className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+                  <span className="min-w-0 flex-1 text-[var(--sc-text)] break-words [overflow-wrap:anywhere]">
                     <strong className="text-[var(--sc-accent)]">
                       v{updateStatus.latestVersion || 'New version'}
                     </strong>{' '}
-                    is available to download.
+                    {autoUpdateEnabled && updateStatus.canAutoDownload
+                      ? 'found — downloading automatically in the background…'
+                      : 'is available to download.'}
                   </span>
                 </>
               )}
               {updateStatus.state === 'downloading' && (
-                <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-3 w-full">
                   <Download className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
                   <span className="text-[var(--sc-text)] tabular-nums">
                     Downloading update… {updateStatus.progressPercent ?? 0}%
@@ -986,17 +1034,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
               {updateStatus.state === 'downloaded' && (
                 <>
-                  <CheckCircle2 className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
-                  <span className="text-[var(--sc-text)]">
-                    Update <strong>v{updateStatus.latestVersion}</strong> is ready. Restart Scripty
-                    to finish installing.
+                  <CheckCircle2 className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+                  <span className="min-w-0 flex-1 text-[var(--sc-text)] break-words [overflow-wrap:anywhere]">
+                    {autoUpdateEnabled
+                      ? `Update v${updateStatus.latestVersion} downloaded — it will install automatically when you close Scripty.`
+                      : `Update v${updateStatus.latestVersion} is ready. Restart Scripty to finish installing.`}
                   </span>
                 </>
               )}
               {updateStatus.state === 'error' && (
                 <>
-                  <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
-                  <span className="text-[var(--sc-text-secondary)]">
+                  <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+                  <span className="min-w-0 flex-1 text-[var(--sc-text-secondary)] break-words [overflow-wrap:anywhere]">
                     {updateStatus.message || 'Unable to check for updates right now.'}
                   </span>
                 </>

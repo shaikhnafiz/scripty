@@ -262,6 +262,7 @@ export interface AppSettings {
   backupDebounceMs: number;
   lastBackupAt?: string;
   defaultArchiveRetentionDays?: number;
+  autoUpdate?: boolean;
   /** Reserved unused hook for future Google Drive sync; intentionally disabled. */
   futureCloudSync: FutureCloudSyncHook;
 }
