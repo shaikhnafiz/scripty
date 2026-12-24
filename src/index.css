@@ -407,8 +407,35 @@
 }
 
 .rich-inline-content mark {
+  background-color: #fff2cc;
+  color: inherit;
   border-radius: 4px;
   padding: 0 2px;
+}
+
+:root[data-theme='dark']
+  .standard-dark-paper
+  .rich-inline-content
+  :is(mark:not([data-sc-hl='dark-fallback-ink']), span[data-sc-hl='dark-mapped'], font[data-sc-hl='dark-mapped']) {
+  background-color: var(--sc-hl-dark-bg, rgba(186, 134, 34, 0.28)) !important;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+:root[data-theme='dark']
+  .standard-dark-paper
+  .rich-inline-content
+  [data-sc-hl='dark-fallback-ink'] {
+  color: #1c1715 !important;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+:root[data-theme='dark']
+  .standard-dark-paper
+  .rich-inline-content
+  [data-sc-dark-ink='1']:not([data-sc-hl='dark-fallback-ink']) {
+  color: var(--sc-text) !important;
 }
 
 /* Writer Mode: Deep night shell dimming & editorial spotlight paper */

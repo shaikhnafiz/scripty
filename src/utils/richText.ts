@@ -80,10 +80,15 @@ const ALLOWED_INLINE_TAGS = new Set([
 function sanitizeStyleColor(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   const val = raw.trim();
-  if (
-    /^#[0-9a-fA-F]{3,8}$/.test(val) ||
-    /^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+)?\s*\)$/i.test(val)
-  ) {
+  if (/^#[0-9a-fA-F]{3,8}$/.test(val)) {
+    return val;
+  }
+  const rgbaMatch =
+    /^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(val);
+  if (rgbaMatch) {
+    if (rgbaMatch[1] !== undefined && Number.parseFloat(rgbaMatch[1]) <= 0.001) {
+      return undefined;
+    }
     return val;
   }
   return undefined;

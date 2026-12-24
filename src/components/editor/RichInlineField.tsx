@@ -9,6 +9,10 @@ import {
   plainTextToHtml,
   sanitizeInlineHtml,
 } from '../../utils/richText';
+import {
+  isDarkInkColor,
+  resolveDarkHighlightColor,
+} from '../../utils/theme';
 
 export interface RichSelectionInfo {
   blockId: string;
@@ -74,8 +78,70 @@ function getTextLengthInNode(root: Node): number {
   return len;
 }
 
+function setAttrIfChanged(el: HTMLElement, name: string, value: string): void {
+  if (el.getAttribute(name) !== value) {
+    el.setAttribute(name, value);
+  }
+}
+
+function removeAttrIfPresent(el: HTMLElement, name: string): void {
+  if (el.hasAttribute(name)) {
+    el.removeAttribute(name);
+  }
+}
+
+/**
+ * Annotates inline highlights and dark default ink on the live DOM using ephemeral
+ * data attributes and CSS custom properties so Warm Espresso Dark Mode maps light
+ * highlights to dark-friendly shades without mutating stored canonical HTML.
+ */
+function syncInlineHighlightPresentation(root: HTMLElement): void {
+  const nodes = root.querySelectorAll<HTMLElement>('mark, span, font');
+  for (const node of nodes) {
+    const isMark = node.tagName.toUpperCase() === 'MARK';
+    const rawBg = node.style.backgroundColor?.trim() || '';
+    const bgLower = rawBg.toLowerCase();
+    const isTransparentBg =
+      bgLower === '' ||
+      bgLower === 'transparent' ||
+      bgLower === 'initial' ||
+      bgLower === 'inherit' ||
+      bgLower === 'unset' ||
+      /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(?:\.0+)?\s*\)$/.test(bgLower);
+    const hasBg = isMark || !isTransparentBg;
+
+    if (hasBg) {
+      const mapped = resolveDarkHighlightColor(rawBg || '#FFF2CC');
+      if (mapped) {
+        setAttrIfChanged(node, 'data-sc-hl', 'dark-mapped');
+        if (node.style.getPropertyValue('--sc-hl-dark-bg') !== mapped) {
+          node.style.setProperty('--sc-hl-dark-bg', mapped);
+        }
+      } else {
+        setAttrIfChanged(node, 'data-sc-hl', 'dark-fallback-ink');
+        if (node.style.getPropertyValue('--sc-hl-dark-bg')) {
+          node.style.removeProperty('--sc-hl-dark-bg');
+        }
+      }
+    } else {
+      removeAttrIfPresent(node, 'data-sc-hl');
+      if (node.style.getPropertyValue('--sc-hl-dark-bg')) {
+        node.style.removeProperty('--sc-hl-dark-bg');
+      }
+    }
+
+    const rawFg = node.style.color?.trim() || '';
+    if (rawFg && isDarkInkColor(rawFg)) {
+      setAttrIfChanged(node, 'data-sc-dark-ink', '1');
+    } else {
+      removeAttrIfPresent(node, 'data-sc-dark-ink');
+    }
+  }
+}
+
 function hydrateElementHtml(el: HTMLElement, targetHtml: string): void {
   el.innerHTML = targetHtml;
+  syncInlineHighlightPresentation(el);
   // Ensure trailing <br> at block end has a caret-sentinel <br> so empty last line is focusable/measurable
   if (targetHtml.endsWith('<br>')) {
     const sentinel = document.createElement('br');
@@ -192,6 +258,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         if (!el) return;
         const rawHtml = el.innerHTML;
         const sanitized = sanitizeInlineHtml(rawHtml);
+        syncInlineHighlightPresentation(el);
         if (sanitized === lastHtmlRef.current) return;
         const plain = htmlToPlainText(sanitized);
         lastHtmlRef.current = sanitized;

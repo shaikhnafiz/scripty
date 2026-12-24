@@ -19,7 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import type { BlockTextAlign } from '../../types/scripty';
-import { isSafeUrl, toggleTagAroundSelection } from '../../utils/richText';
+import { findAncestorTag, isSafeUrl, toggleTagAroundSelection } from '../../utils/richText';
+import { resolveThemeHighlight } from '../../utils/theme';
 import { type RichSelectionInfo } from './RichInlineField';
 import { Tooltip } from '../Tooltip';
 
@@ -27,6 +28,7 @@ interface InlineBubbleMenuProps {
   selection: RichSelectionInfo;
   blockElement: HTMLElement | null;
   textAlign?: BlockTextAlign;
+  isDarkPaper?: boolean;
   initialSubPanel?: 'none' | 'link';
   portalRef?: React.RefObject<HTMLDivElement | null>;
   onChangeTextAlign?: (align: BlockTextAlign) => void;
@@ -57,6 +59,7 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
   selection,
   blockElement,
   textAlign = 'left',
+  isDarkPaper = false,
   initialSubPanel = 'none',
   portalRef,
   onChangeTextAlign,
@@ -139,6 +142,28 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
     blockElement.focus();
     restoreRange();
     if (!color) {
+      const selNow = window.getSelection();
+      if (selNow && selNow.rangeCount > 0) {
+        const range = selNow.getRangeAt(0);
+        const markAncestor = findAncestorTag(
+          range.commonAncestorContainer,
+          'MARK',
+          blockElement
+        );
+        if (
+          markAncestor &&
+          markAncestor.parentNode &&
+          range.toString().trim() === (markAncestor.textContent || '').trim()
+        ) {
+          const parent = markAncestor.parentNode;
+          const frag = document.createDocumentFragment();
+          while (markAncestor.firstChild) {
+            frag.appendChild(markAncestor.firstChild);
+          }
+          parent.replaceChild(frag, markAncestor);
+          parent.normalize();
+        }
+      }
       document.execCommand('styleWithCSS', false, 'true');
       document.execCommand('hiliteColor', false, 'transparent');
       document.execCommand('removeFormat');
@@ -476,10 +501,17 @@ export const InlineBubbleMenu: React.FC<InlineBubbleMenuProps> = ({
                 aria-label={item.label}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => applyInlineHighlight(item.color)}
-                className="w-6 h-6 rounded-[8px] border border-black/15 hover:scale-110 transition-transform flex items-center justify-center text-[14px]"
-                style={{ backgroundColor: item.color || '#FFFFFF' }}
+                className="w-6 h-6 rounded-[8px] border border-[var(--sc-border-neutral)] hover:scale-110 transition-transform flex items-center justify-center text-[14px]"
+                style={{
+                  backgroundColor: item.color
+                    ? resolveThemeHighlight(item.color, isDarkPaper).backgroundColor ||
+                      item.color
+                    : isDarkPaper
+                      ? '#2B221F'
+                      : '#FFFFFF',
+                }}
               >
-                {!item.color && <span className="text-[#86868B] -mt-0.5">×</span>}
+                {!item.color && <span className="text-[var(--sc-muted)] -mt-0.5">×</span>}
               </button>
             </Tooltip>
           ))}

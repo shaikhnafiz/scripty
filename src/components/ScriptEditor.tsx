@@ -62,7 +62,6 @@ import {
   X,
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
-import typewriterIconUrl from '../assets/typewriter.svg';
 import { triggerBlobDownload } from '../services/export/docxExport';
 import { generateDocxBlobInBackground } from '../services/export/docxWorkerClient';
 import { generateAndDownloadPdf } from '../services/export/pdfExport';
@@ -111,7 +110,7 @@ import {
   normalizeTemplateKeyword,
 } from '../utils/metrics';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
-import { isLightHexColor, useIsDarkTheme } from '../utils/theme';
+import { isDarkInkColor, resolveThemeHighlight, useIsDarkTheme } from '../utils/theme';
 import {
   getBlockHtml,
   plainTextToHtml,
@@ -2459,12 +2458,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     highlightColor: string | undefined,
     quoteMode = false
   ): string => {
+    const darkHighlight = isPaperDark
+      ? resolveThemeHighlight(highlightColor, true)
+      : { backgroundColor: highlightColor, forceDarkText: false };
+
     if (textColor) {
-      if (
-        isPaperDark &&
-        textColor.trim().toUpperCase() === '#1D1D1F' &&
-        !isLightHexColor(highlightColor)
-      ) {
+      if (isPaperDark && isDarkInkColor(textColor) && !darkHighlight.forceDarkText) {
         return quoteMode ? 'var(--sc-text-secondary)' : 'var(--sc-text)';
       }
       return textColor;
@@ -2472,8 +2471,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     if (isWriterAny) {
       return quoteMode ? '#3A2D25' : '#241B16';
     }
-    if (isPaperDark && isLightHexColor(highlightColor)) {
-      return quoteMode ? '#3A3A3C' : '#1D1D1F';
+    if (isPaperDark && darkHighlight.forceDarkText) {
+      return quoteMode ? '#3A3A3C' : '#1C1715';
     }
     return quoteMode ? 'var(--sc-text-secondary)' : 'var(--sc-text)';
   };
@@ -2825,23 +2824,29 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[var(--sc-hover-neutral)] transition-colors"
                         >
                           <span className="flex items-center gap-3 min-w-0">
-                            <span
+                            <svg
                               aria-hidden="true"
-                              className={`w-[21px] h-[21px] shrink-0 bg-current inline-block transition-colors ${
-                                typewriterSliderEnabled ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-text-secondary)]'
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className={`w-5 h-5 shrink-0 transition-colors ${
+                                typewriterSliderEnabled
+                                  ? 'text-[var(--sc-accent)]'
+                                  : 'text-[var(--sc-text-secondary)]'
                               }`}
-                              style={{
-                                WebkitMaskImage: `url(${typewriterIconUrl})`,
-                                maskImage: `url(${typewriterIconUrl})`,
-                                WebkitMaskRepeat: 'no-repeat',
-                                maskRepeat: 'no-repeat',
-                                WebkitMaskPosition: 'center',
-                                maskPosition: 'center',
-                                WebkitMaskSize: 'contain',
-                                maskSize: 'contain',
-                              }}
-                            />
-                            <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
+                            >
+                              <path d="M6 9V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5" />
+                              <path d="M9.5 6.5h5" />
+                              <path d="M2 9.5v2" />
+                              <path d="M22 9.5v2" />
+                              <path d="M5 10.5h14a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2Z" />
+                              <path d="M7.5 14h.01M10.5 14h.01M13.5 14h.01M16.5 14h.01" />
+                              <path d="M9 17h6" />
+                            </svg>
+                            <span className="text-[14px] font-medium text-[var(--sc-text)] truncate">
                               Typewriter Mode
                             </span>
                           </span>
@@ -3839,6 +3844,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   }
 
                   const hasHighlight = Boolean(block.highlightColor);
+                  const resolvedBlockHighlight = resolveThemeHighlight(
+                    block.highlightColor,
+                    isPaperDark
+                  );
                   const isSearchHighlighted =
                     findOpen && findQuery.trim() !== '' && activeMatch?.blockId === block.id;
                   const dropPos =
@@ -3899,7 +3908,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           : ''
                       }`}
                       style={{
-                        backgroundColor: block.highlightColor || undefined,
+                        backgroundColor: resolvedBlockHighlight.backgroundColor || undefined,
                         marginBottom:
                           pinnedStyle || index === totalBlocks - 1 ? 0 : BLOCK_ROW_GAP,
                         ...pinnedStyle,
@@ -4027,12 +4036,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                   onClick={() =>
                                     updateBlockColors(block.id, { highlightColor: c || undefined })
                                   }
-                                  className={`w-6 h-6 rounded-[8px] border border-black/15 flex items-center justify-center text-[15px] leading-none transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                                  className={`w-6 h-6 rounded-[8px] border border-[var(--sc-border-neutral)] flex items-center justify-center text-[15px] leading-none transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                                     active ? 'scale-110 ring-2 ring-[var(--sc-accent)]' : 'hover:scale-105'
                                   }`}
-                                  style={{ backgroundColor: c || '#FFFFFF' }}
+                                  style={{
+                                    backgroundColor: c
+                                      ? resolveThemeHighlight(c, isPaperDark).backgroundColor || c
+                                      : isPaperDark
+                                        ? '#2B221F'
+                                        : '#FFFFFF',
+                                  }}
                                 >
-                                  {!c && <span className="text-[#86868B] -mt-0.5">×</span>}
+                                  {!c && <span className="text-[var(--sc-muted)] -mt-0.5">×</span>}
                                 </button>
                               </Tooltip>
                             );
@@ -5629,6 +5644,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           selection={selectionInfo}
           blockElement={selectionInfo.blockElement}
           textAlign={doc.blocks.find((b) => b.id === selectionInfo.blockId)?.textAlign}
+          isDarkPaper={isPaperDark}
           initialSubPanel={bubbleLinkTrigger > 0 ? 'link' : 'none'}
           portalRef={bubblePortalRef}
           onChangeTextAlign={(align) => updateBlockAlign(selectionInfo.blockId, align)}
