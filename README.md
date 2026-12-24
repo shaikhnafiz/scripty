@@ -1,37 +1,45 @@
 <p align="center">
-  <img src="src/assets/product_images/app_banner.png" alt="Scripty — Solo, local-first scriptwriting studio for Windows" width="100%" />
+  <img src="src/assets/product_images/app_banner.png" alt="Scripty — Free Offline Scriptwriting Studio for Windows" width="100%" />
 </p>
 
 <p align="center">
-  <strong>A calm, local-first scriptwriting studio for Windows with tactile Typewriter &amp; Night Writer focus modes.</strong>
+  <strong>A free, open-source, local-first offline scriptwriting studio for Windows—crafted for solo YouTubers, video essayists, and storytellers.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/shaikhnafiz/scripty/releases/latest">
-    <img src="https://img.shields.io/badge/Version-v1.0.1-800020?style=flat-square" alt="Version v1.0.1" />
+    <img src="https://img.shields.io/badge/Version-v1.0.3-800020?style=flat-square" alt="Version v1.0.3" />
+  </a>
+  <a href="https://shaikhnafiz.github.io/scripty/">
+    <img src="https://img.shields.io/badge/Website-shaikhnafiz.github.io%2Fscripty-1D1D1F?style=flat-square" alt="Scripty Website" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D1D1F?style=flat-square" alt="Platform: Windows x64" />
   <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron 45" />
   <img src="https://img.shields.io/badge/React-19%20%2B%20TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React 19 + TypeScript" />
-  <img src="https://img.shields.io/badge/Storage-Local--First%20(Offline)-D45060?style=flat-square" alt="Storage: Local-First" />
+  <img src="https://img.shields.io/badge/Storage-Local--First%20(Offline)-D45060?style=flat-square" alt="Storage: Local-First Offline" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-800020?style=flat-square" alt="License: GPL-3.0" />
+  </a>
 </p>
 
 <p align="center">
   <a href="#overview">Overview</a> •
   <a href="#feature-showcase">Showcase</a> •
-  <a href="#key-features">Features</a> •
-  <a href="#getting-started">Getting Started</a> •
+  <a href="#key-features">Key Features</a> •
+  <a href="#built-for-solo-creators">Built for Solo Creators</a> •
+  <a href="#download--updates">Download &amp; Updates</a> •
+  <a href="#privacy--offline-first">Privacy</a> •
   <a href="#tech-stack--architecture">Architecture</a> •
-  <a href="#contributing--license">Contributing</a>
+  <a href="#license">License</a>
 </p>
 
 ---
 
 ## Overview
 
-**Scripty** is an offline-first desktop studio built for solo video creators, story writers, and poets, content creators who want structured project organization without cloud lock-in, account sign-ins, or bloated interfaces.
+**Scripty** is a **free**, **open-source**, **local-first** **offline scriptwriting studio for Windows** designed as dedicated **YouTube scriptwriting software** and a **video essay &amp; documentary script organizer**. Built with **Electron**, **React**, and **TypeScript**, it serves as a calm, **distraction-free writing app for solo creators** who want visual project organization without subscriptions, sign-ins, or cloud lock-in.
 
-Every script, poster, template, font, and backup lives natively on your local drive paired with **Warm Espresso Studio** dark mode, a physical-inspired **Typewriter Carriage Slider**, and **Night Writer** torch lighting.
+Write in classic paper Light mode or the **Warm Espresso Studio dark theme**, step into **Typewriter Mode** or the **Night Writer focus mode** with subtle torch lighting, and keep every script, poster, template, font, and backup safely stored on your own Windows drive. Explore the [official Scripty website](https://shaikhnafiz.github.io/scripty/) or grab the latest release directly from [GitHub Releases](https://github.com/shaikhnafiz/scripty/releases/latest).
 
 ---
 
@@ -72,7 +80,7 @@ Write with a tactile **Typewriter Carriage Slider** anchored directly beneath yo
 ---
 
 ### 3. Standard Editorial Script Editor
-A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, and voiceover notes—with overlay properties 
+A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, audio cues, and theme-aware highlights—with overlay properties that tuck out of the way as you write.
 
 <p align="center">
   <img src="src/assets/product_images/light_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Light Mode" width="100%" />
@@ -83,13 +91,13 @@ A distraction-free block editor supporting headings, checklists, callouts, quote
 <p align="center">
   <img src="src/assets/product_images/Dark_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Dark Mode" width="100%" />
   <br />
-  <sub><strong>Dark Mode</strong> — Low-glare espresso sheet &amp; crisp ink contrast</sub>
+  <sub><strong>Dark Mode</strong> — Low-glare Warm Espresso Studio sheet &amp; crisp ink contrast</sub>
 </p>
 
 ---
 
 ### 4. Dual Font Harmony
-Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) across the app interface and per-script/template typography—with automatic system font discovery, persistent local `.ttf`/`.otf`/`.woff2` loading, and a 1500+ Google Fonts.
+Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) across the app interface and per-script/template typography—with automatic system font discovery, persistent local `.ttf`/`.otf`/`.woff2` loading, and 1,500+ cached Google Fonts.
 
 <p align="center">
   <img src="src/assets/product_images/Dual_font_hermony_feature_Secuence_4.png" alt="Scripty Dual Font Harmony — Primary and Secondary Typography" width="100%" />
@@ -101,21 +109,32 @@ Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) 
 
 ## Key Features
 
-- **Block Editor & Shortcuts:** Press `/` for slash commands, `Shift + Enter` for soft poetry/dialogue line breaks, and `Alt + Enter` to insert a new section below.
-- **Templates & Custom Metadata:** make any script a template and use it later, you can make multiple script templates. each template has it's own properties to track and monitor script progress.
-- **Word (`.docx`) & PDF Workflows:** Import `.docx` documents and export clean `.docx` or paginated PDFs.
+- **Typewriter Mode & Night Writer Focus Mode:** Anchor your eyes with a live caret spotlight, physical carriage dial, and paper-grain lighting without changing how your finished script reads.
+- **Warm Espresso Studio Dark Theme & Theme-Aware Highlights:** Seamlessly switch between Light, Dark, and System themes while keeping highlighted text and blocks readable in both palettes.
+- **Block Editor & Writing Shortcuts:** Press `/` for slash blocks, `#` for reusable script templates, `Shift + Enter` for soft poetry/dialogue line breaks, and `Alt + Enter` to insert a new section below.
+- **Word (`.docx`) & PDF Workflows:** Import `.docx` documents (with embedded body images, tables, and formatting) and export polished `.docx` files or printable PDFs.
+- **Dual Font Harmony:** Pair custom local, system, or cached Google Fonts independently for UI chrome and individual scripts.
 
 ---
 
-## Getting Started
+## Built for Solo Creators
+
+- **Visual Space Organization:** Separate YouTube channels, documentaries, Shorts, Reels, or story drafts into dedicated Spaces with custom covers, star ratings, and progress rings.
+- **Reusable Templates & Custom Properties:** Turn any script into a template and track status, genre, year, or custom progress/rating metadata cleanly across Space cards.
+- **Safe Media & Soft Archive:** Imported thumbnails, posters, and inline images live inside your workspace folder so moving or clearing Downloads never breaks them, and archived scripts stay recoverable before retention cleanup.
+- **In-App Feedback:** Share bug reports, feature requests, optional ratings, or appreciation directly from **Settings → Developer Info → Feedback** via GitHub or WhatsApp.
+
+---
+
+## Download & Updates
 
 ### Option 1: Windows Installer (End Users)
-1. Download **`Scripty-Setup-1.0.1.exe`** (and **`SHA256SUMS.txt`**) from the [Latest Release](https://github.com/shaikhnafiz/scripty/releases/latest).
+1. Download **`Scripty-Setup-1.0.3.exe`** (and **`SHA256SUMS.txt`**) from the [Latest Release (`v1.0.3`)](https://github.com/shaikhnafiz/scripty/releases/latest) or via the [Scripty Landing Page](https://shaikhnafiz.github.io/scripty/).
 2. *(Optional)* Verify the installer checksum in PowerShell:
    ```powershell
-   Get-FileHash .\Scripty-Setup-1.0.1.exe -Algorithm SHA256
+   Get-FileHash .\Scripty-Setup-1.0.3.exe -Algorithm SHA256
    ```
-3. Run the installer and launch **Scripty**.
+3. Run the installer, launch **Scripty**, and optionally enable **Auto-update** in **Settings → Updates** for quiet background updates.
 
 ### Option 2: Run From Source (Developers)
 **Prerequisites:** Node.js (v20+) and npm on Windows.
@@ -132,11 +151,21 @@ npm install
 npm run start
 ```
 
-Other available scripts:
+Available npm scripts:
 - `npm run lint` — Run `oxlint` across the workspace
 - `npm run build` — Type-check (`tsc -b`) and build production frontend (`vite build`)
 - `npm run verify:version` — Verify single-source `package.json` version wiring
 - `npm run release:win` — Build Windows NSIS installer, `.blockmap`, `latest.yml`, and `SHA256SUMS.txt` into `Release Ready/`
+
+---
+
+## Privacy & Offline-First
+
+Scripty requires **zero accounts**, **zero subscriptions**, and **zero internet connection** to write, organize, or export scripts:
+
+- **100% Local Data Ownership:** All scripts (`schemaVersion: 3` segmented JSON), Spaces, media assets, custom fonts, and mirror backups stay strictly in the folders you choose on your computer.
+- **Zero Telemetry or Tracking:** Scripty collects no personal data, usage analytics, or script contents.
+- Read the full [Privacy Policy](https://shaikhnafiz.github.io/scripty/privacy.html) for details on optional user-initiated actions (update checks, Google Fonts downloads, and Feedback links).
 
 ---
 
@@ -145,15 +174,14 @@ Other available scripts:
 | Layer | Technology / Module |
 | :--- | :--- |
 | **Desktop Shell & IPC** | Electron 45 ([`electron/main.cjs`](electron/main.cjs), [`electron/preload.cjs`](electron/preload.cjs)) |
-| **Local Storage Engine** | Segmented JSON (`schemaVersion: 3`) + `scripty-media://` protocol ([`electron/workspaceStorage.cjs`](electron/workspaceStorage.cjs)) |
+| **Local Storage Engine** | Atomic segmented JSON (`schemaVersion: 3`) + `downgradeLock` + `scripty-media://` protocol ([`electron/workspaceStorage.cjs`](electron/workspaceStorage.cjs)) |
 | **Frontend UI** | React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide Icons |
 | **Import / Export** | `docx` (Web Worker export), `fflate` (`.docx` import), `jspdf` + `html2canvas-pro` (PDF) |
 | **Auto-Updates** | `electron-updater` (GitHub Releases + REST fallback) |
 
 ---
 
-## Contributing & License
+## License
 
-Contributions, bug reports, and feature suggestions are welcome via [GitHub Issues](https://github.com/shaikhnafiz/scripty/issues) and Pull Requests.
-
-Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
+Scripty is free and open-source software licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the repository [LICENSE](LICENSE) file or the [Web License Summary](https://shaikhnafiz.github.io/scripty/license.html).  
+Created by **Nafiz Barakah** · Bug reports &amp; contributions welcome on [GitHub Issues](https://github.com/shaikhnafiz/scripty/issues).
