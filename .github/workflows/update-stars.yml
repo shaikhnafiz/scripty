@@ -1,0 +1,88 @@
+name: Update GitHub Star Count
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-stars:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch and update docs/stars.json if changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          async function main() {
+            const repo = process.env.REPO || 'shaikhnafiz/scripty';
+            const res = await fetch(`https://api.github.com/repos/${repo}`, {
+              headers: {
+                Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28',
+                'User-Agent': 'scripty-stars-updater',
+              },
+            });
+
+            if (!res.ok) {
+              throw new Error(`GitHub API request failed with HTTP ${res.status}`);
+            }
+
+            const data = await res.json();
+            const count = data && data.stargazers_count;
+            if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
+              throw new Error(`Invalid stargazers_count received: ${String(count)}`);
+            }
+
+            const starsPath = path.join(process.cwd(), 'docs', 'stars.json');
+            let prevStars = null;
+            try {
+              const existing = JSON.parse(fs.readFileSync(starsPath, 'utf8'));
+              if (typeof existing.stars === 'number') {
+                prevStars = existing.stars;
+              }
+            } catch {
+              prevStars = null;
+            }
+
+            if (prevStars === count) {
+              console.log(`Star count unchanged (${count}); skipping update.`);
+              return;
+            }
+
+            const payload = {
+              stars: count,
+              updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+            };
+            fs.writeFileSync(starsPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+            console.log(`Updated docs/stars.json: ${prevStars} -> ${count}`);
+          }
+
+          main().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+      - name: Commit and push updated star count
+        run: |
+          if git diff --quiet -- docs/stars.json && [ -z "$(git ls-files --others --exclude-standard -- docs/stars.json)" ]; then
+            echo "No changes to docs/stars.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/stars.json
+          git commit -m "chore(site): update stars.json count [skip ci]"
+          git push origin HEAD:main
