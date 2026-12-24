@@ -6,18 +6,22 @@ import {
   Check,
   CheckCircle2,
   CloudOff,
+  Copy,
   Download,
   ExternalLink,
   FolderOpen,
   HardDrive,
   Info,
+  MessageSquare,
   Monitor,
   MoonStar,
   Palette,
   RefreshCw,
   RotateCw,
+  Send,
   ShieldCheck,
   Sparkles,
+  Star,
   Sun,
   Type,
   Upload,
@@ -46,6 +50,18 @@ import {
   MIN_RETENTION_DAYS,
 } from '../utils/archive';
 import { useAppVersion } from '../utils/appVersion';
+import {
+  buildFeedbackCopyText,
+  buildGitHubIssueUrl,
+  buildWhatsAppFeedbackUrl,
+  DEVELOPER_FACEBOOK_URL,
+  FEEDBACK_CATEGORIES,
+  type FeedbackCategory,
+  detectSafePlatformLabel,
+  sanitizeAllowedExternalUrl,
+  SCRIPTY_REPO_URL,
+} from '../utils/feedback';
+import { useIsDarkTheme } from '../utils/theme';
 import { FontPickerDropdown } from './FontPickerDropdown';
 import { Tooltip } from './Tooltip';
 
@@ -69,7 +85,28 @@ interface SettingsViewProps {
 
 const GITHUB_RELEASES_URL = 'https://github.com/shaikhnafiz/scripty/releases';
 const GITHUB_LATEST_RELEASE_API = 'https://api.github.com/repos/shaikhnafiz/scripty/releases/latest';
-const DEVELOPER_GITHUB_URL = 'https://github.com/shaikhnafiz';
+
+const GitHubGlyph: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+  >
+    <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+  </svg>
+);
+
+const FacebookGlyph: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={className}
+  >
+    <path d="M13.5 21v-7.5h2.5l.375-3H13.5V8.625c0-.868.24-1.46 1.486-1.46h1.589V4.482A21.3 21.3 0 0 0 14.26 4.35c-2.29 0-3.858 1.398-3.858 3.965V10.5H7.8v3h2.602V21h3.098Z" />
+  </svg>
+);
 
 function compareSemverStrings(a: string, b: string): number {
   const parse = (v: string) =>
@@ -128,6 +165,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     releaseUrl: GITHUB_RELEASES_URL,
   });
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackCategory, setFeedbackCategory] = useState<FeedbackCategory>('Bug Report');
+  const [feedbackRating, setFeedbackRating] = useState<number>(0);
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [includeAppInfo, setIncludeAppInfo] = useState(true);
+  const [feedbackCopied, setFeedbackCopied] = useState(false);
+
+  const isDarkTheme = useIsDarkTheme();
 
   const primaryFontInputRef = useRef<HTMLInputElement>(null);
   const secondaryFontInputRef = useRef<HTMLInputElement>(null);
@@ -263,26 +308,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleOpenExternalLink = async (rawUrl: string) => {
+    const safeUrl = sanitizeAllowedExternalUrl(rawUrl);
+    if (!safeUrl) return;
+    const desktop = window.scriptyDesktop;
+    if (desktop?.openExternal) {
+      await desktop.openExternal(safeUrl);
+      return;
+    }
+    if (desktop?.openExternalUrl && new URL(safeUrl).hostname === 'github.com') {
+      await desktop.openExternalUrl(safeUrl);
+      return;
+    }
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const handleOpenReleaseUrl = async (url?: string) => {
     const target = url || updateStatus.releaseUrl || GITHUB_RELEASES_URL;
-    if (window.scriptyDesktop?.openExternal) {
-      await window.scriptyDesktop.openExternal(target);
-    } else {
-      window.open(target, '_blank', 'noopener,noreferrer');
+    await handleOpenExternalLink(target);
+  };
+
+  const handleAnchorExternalClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    rawUrl: string
+  ) => {
+    if (window.scriptyDesktop?.isDesktop) {
+      e.preventDefault();
+      void handleOpenExternalLink(rawUrl);
     }
   };
 
-  const handleOpenDeveloperGithub = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    const desktop = window.scriptyDesktop;
-    if (desktop?.isDesktop) {
-      e.preventDefault();
-      if (desktop.openExternalUrl) {
-        void desktop.openExternalUrl(DEVELOPER_GITHUB_URL);
-      } else if (desktop.openExternal) {
-        void desktop.openExternal(DEVELOPER_GITHUB_URL);
+  useEffect(() => {
+    if (!feedbackOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFeedbackOpen(false);
       }
-    }
-  };
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [feedbackOpen]);
 
   const handleDownloadOrInstallUpdate = async () => {
     const desktop = window.scriptyDesktop;
@@ -415,23 +480,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <span className="inline-flex items-center px-3 py-1 sq-xs bg-[var(--sc-inset)] border border-[var(--sc-border)] text-[14px] font-semibold text-[var(--sc-accent)] tabular-nums">
             v{appVersion}
           </span>
-          <Tooltip content="Open GitHub Profile" side="left">
-            <a
-              href={DEVELOPER_GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Developer Info — Open GitHub Profile"
-              onClick={handleOpenDeveloperGithub}
-              className="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--sc-card)] border border-[var(--sc-border)] text-[14px] font-medium text-[var(--sc-text-secondary)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-card-hover)] hover:border-[var(--sc-border-strong)] transition-colors whitespace-nowrap"
-            >
-              <Info
-                className="w-4 h-4 text-[var(--sc-muted)] group-hover:text-[var(--sc-accent)] shrink-0 transition-colors"
-                strokeWidth={1.8}
-              />
-              <span>Developer Info</span>
-              <ExternalLink className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 shrink-0 transition-opacity" />
-            </a>
-          </Tooltip>
         </div>
       </div>
 
@@ -893,7 +941,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Desktop Updates (GitHub Releases) */}
-      <section className="space-y-4 pb-4">
+      <section className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
@@ -1065,6 +1113,318 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Developer Info & Feedback */}
+      <section className="space-y-4 pb-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <Info className="w-[18px] h-[18px] text-[var(--sc-accent)] shrink-0" strokeWidth={1.75} />
+            <h2 className="text-[19px] font-semibold text-[var(--sc-text)] leading-snug">
+              Developer Info
+            </h2>
+          </div>
+          <p className="text-[14px] text-[var(--sc-muted)] mt-1">
+            Built for solo writers and creators. Follow updates, share feedback, or support Scripty.
+          </p>
+        </div>
+
+        <div className="p-4 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex flex-wrap items-center justify-between gap-4 min-w-0">
+          <div className="min-w-0">
+            <div className="text-[15px] font-semibold text-[var(--sc-text)]">
+              Nafiz Barakah
+            </div>
+            <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
+              Creator of Scripty · Open-source local-first studio
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <a
+              href={SCRIPTY_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => handleAnchorExternalClick(e, SCRIPTY_REPO_URL)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] hover:border-[var(--sc-accent-soft)] text-[var(--sc-text)] text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45"
+            >
+              <GitHubGlyph className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+              <span>GitHub</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" />
+            </a>
+
+            <a
+              href={DEVELOPER_FACEBOOK_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => handleAnchorExternalClick(e, DEVELOPER_FACEBOOK_URL)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] hover:border-[var(--sc-accent-soft)] text-[var(--sc-text)] text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45"
+            >
+              <FacebookGlyph className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+              <span>Facebook</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" />
+            </a>
+
+            <a
+              href={SCRIPTY_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => handleAnchorExternalClick(e, SCRIPTY_REPO_URL)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] hover:border-[var(--sc-accent-soft)] text-[var(--sc-text)] text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45"
+            >
+              <Star className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+              <span>Give it a star</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackCopied(false);
+                setFeedbackOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] border border-transparent text-white text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45"
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span>Feedback</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Feedback Modal */}
+      {feedbackOpen && (() => {
+        const themeLabel = isDarkTheme ? 'Warm Espresso Dark' : 'Warm Paper Light';
+        const platformLabel = detectSafePlatformLabel();
+        const feedbackPayload = {
+          category: feedbackCategory,
+          rating: feedbackRating,
+          message: feedbackMessage,
+          includeAppInfo,
+          appVersion,
+          platform: platformLabel,
+          themeLabel,
+        };
+        const isAppreciation = feedbackCategory === 'Appreciation';
+        const githubIssueUrl = !isAppreciation ? buildGitHubIssueUrl(feedbackPayload) : null;
+        const whatsappUrl = buildWhatsAppFeedbackUrl(feedbackPayload);
+        const copyPayload = buildFeedbackCopyText(feedbackPayload);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+            onClick={() => setFeedbackOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="scripty-feedback-modal-title"
+          >
+            <div
+              className="w-full max-w-lg bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-6 py-5 border-b border-[var(--sc-border)] flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h3
+                    id="scripty-feedback-modal-title"
+                    className="text-[21px] font-bold text-[var(--sc-text)] leading-snug"
+                  >
+                    Send Feedback
+                  </h3>
+                  <p className="text-[14px] text-[var(--sc-muted)] mt-1">
+                    Share a bug or UI/contrast issue under Bug Report, a feature idea, or a quick appreciation note.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setFeedbackOpen(false)}
+                  aria-label="Close feedback modal"
+                  className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-inset)] transition-colors shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="px-6 py-5 space-y-5 max-h-[65vh] overflow-y-auto">
+                {/* Category Selector */}
+                <div className="space-y-2">
+                  <label className="text-[14px] font-semibold text-[var(--sc-text)] block">
+                    Category
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {FEEDBACK_CATEGORIES.map((category) => {
+                      const active = feedbackCategory === category;
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          onClick={() => setFeedbackCategory(category)}
+                          aria-pressed={active}
+                          className={`px-4 py-2 sq-sm border text-[14px] font-medium transition-colors text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45 ${
+                            active
+                              ? 'bg-[var(--sc-accent-cta)] border-[var(--sc-accent-cta)] text-white'
+                              : 'bg-[var(--sc-card)] border-[var(--sc-border)] text-[var(--sc-text-secondary)] hover:bg-[var(--sc-card-hover)] hover:text-[var(--sc-text)]'
+                          }`}
+                        >
+                          {category}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Optional 1-5 Star Rating */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[14px] font-semibold text-[var(--sc-text)]">
+                      Rating <span className="font-normal text-[var(--sc-muted)]">(Optional)</span>
+                    </span>
+                    {feedbackRating > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackRating(0)}
+                        className="text-[14px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-accent)] transition-colors"
+                      >
+                        Clear ({feedbackRating}/5)
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5" role="group" aria-label="Optional rating">
+                    {[1, 2, 3, 4, 5].map((starValue) => {
+                      const filled = starValue <= feedbackRating;
+                      return (
+                        <button
+                          key={starValue}
+                          type="button"
+                          aria-label={`Rate ${starValue} out of 5 stars`}
+                          aria-pressed={filled}
+                          onClick={() =>
+                            setFeedbackRating((cur) => (cur === starValue ? 0 : starValue))
+                          }
+                          className={`p-1.5 sq-xs border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45 ${
+                            filled
+                              ? 'bg-[var(--sc-card)] border-[var(--sc-border-strong)] text-amber-500'
+                              : 'bg-[var(--sc-card)] border-[var(--sc-border)] text-[var(--sc-muted-soft)] hover:text-amber-500 hover:bg-[var(--sc-card-hover)]'
+                          }`}
+                        >
+                          <Star
+                            className="w-5 h-5"
+                            fill={filled ? 'currentColor' : 'none'}
+                            strokeWidth={1.75}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Message Textarea */}
+                <div className="space-y-2">
+                  <label
+                    htmlFor="scripty-feedback-message"
+                    className="text-[14px] font-semibold text-[var(--sc-text)] block"
+                  >
+                    Message
+                  </label>
+                  <textarea
+                    id="scripty-feedback-message"
+                    rows={4}
+                    maxLength={1000}
+                    value={feedbackMessage}
+                    onChange={(e) => setFeedbackMessage(e.target.value)}
+                    placeholder={
+                      isAppreciation
+                        ? 'Tell us how Scripty helped your writing or what you enjoy most...'
+                        : 'Describe what happened, steps to reproduce, or the feature you would like...'
+                    }
+                    className="w-full px-3.5 py-2.5 sq-sm bg-[var(--sc-card)] border border-[var(--sc-border-neutral)] text-[14.5px] leading-relaxed text-[var(--sc-text)] placeholder:text-[var(--sc-muted-soft)] outline-none focus:ring-2 focus:ring-[var(--sc-accent-soft)]/40 resize-y"
+                  />
+                </div>
+
+                {/* Optional Include App Info Checkbox */}
+                <label className="px-3.5 py-2.5 sq-sm bg-[var(--sc-card)] border border-[var(--sc-border)] flex items-center justify-between gap-3 cursor-pointer select-none hover:bg-[var(--sc-card-hover)] transition-colors">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-medium text-[var(--sc-text)]">
+                      Include app info
+                    </div>
+                    <div className="text-[14px] text-[var(--sc-muted)] truncate">
+                      v{appVersion} · {platformLabel} · {themeLabel}
+                    </div>
+                  </div>
+                  <span className="relative inline-flex items-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={includeAppInfo}
+                      onChange={(e) => setIncludeAppInfo(e.target.checked)}
+                      className="peer sr-only"
+                      aria-label="Include app info"
+                    />
+                    <span
+                      className={`w-5 h-5 sq-xs border flex items-center justify-center transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--sc-accent-soft)]/35 ${
+                        includeAppInfo
+                          ? 'bg-[var(--sc-accent-cta)] border-[var(--sc-accent-cta)] text-white'
+                          : 'bg-[var(--sc-bg)] border-[var(--sc-border-neutral)] text-transparent'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div className="px-6 py-4 bg-[var(--sc-card)] border-t border-[var(--sc-border)] flex flex-wrap items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(copyPayload).then(() => {
+                      setFeedbackCopied(true);
+                      window.setTimeout(() => setFeedbackCopied(false), 1800);
+                    });
+                  }}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] hover:border-[var(--sc-accent-soft)] text-[var(--sc-text)] text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45"
+                >
+                  {feedbackCopied ? (
+                    <>
+                      <Check className="w-4 h-4 text-[var(--sc-success-text)] shrink-0" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenExternalLink(whatsappUrl)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 sq-sm text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45 ${
+                      isAppreciation
+                        ? 'bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white'
+                        : 'bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] hover:border-[var(--sc-accent-soft)] text-[var(--sc-text)]'
+                    }`}
+                  >
+                    <Send
+                      className={`w-4 h-4 shrink-0 ${isAppreciation ? '' : 'text-[var(--sc-accent)]'}`}
+                    />
+                    <span>Send via WhatsApp</span>
+                  </button>
+
+                  {!isAppreciation && githubIssueUrl && (
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenExternalLink(githubIssueUrl)}
+                      className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sc-accent-soft)]/45"
+                    >
+                      <GitHubGlyph className="w-4 h-4 shrink-0" />
+                      <span>Send Feedback (GitHub)</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Apply Retention to Existing Archived Scripts Confirmation */}
       {applyRetentionModalOpen && onApplyRetentionToExisting && (
