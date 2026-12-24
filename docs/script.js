@@ -21,16 +21,16 @@
     });
   }
 
-  // 2. Live GitHub Star Counter (12-min localStorage cache + rate-limit safe fallback)
+  // 2. Live GitHub Star Counter (15-min localStorage cache + rate-limit safe fallback)
   const starLinks = Array.from(document.querySelectorAll('[data-github-stars]'));
   if (!starLinks.length) return;
 
   const CACHE_KEY = 'scripty_github_stars_v1';
-  const CACHE_TTL_MS = 12 * 60 * 1000;
+  const CACHE_TTL_MS = 15 * 60 * 1000;
   const API_URL = 'https://api.github.com/repos/shaikhnafiz/scripty';
 
   const formatStars = (count) => {
-    if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return null;
+    if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return '0';
     const whole = Math.floor(count);
     if (whole < 1000) return String(whole);
     const k = whole / 1000;
@@ -43,15 +43,11 @@
     starLinks.forEach((link) => {
       const badge = link.querySelector('[data-star-count]');
       if (!badge) return;
-      if (formatted !== null) {
-        badge.textContent = formatted;
-        badge.hidden = false;
-        link.setAttribute('aria-label', `Star Scripty on GitHub (${formatted} stars)`);
-      } else {
-        badge.textContent = '';
-        badge.hidden = true;
-        link.setAttribute('aria-label', 'Star Scripty on GitHub');
-      }
+      badge.textContent = formatted;
+      link.setAttribute(
+        'aria-label',
+        `Star Scripty on GitHub (${formatted} ${formatted === '1' ? 'star' : 'stars'})`
+      );
     });
   };
 
@@ -74,9 +70,7 @@
     cachedEntry = null;
   }
 
-  if (cachedEntry) {
-    applyStarCount(cachedEntry.count);
-  }
+  applyStarCount(cachedEntry ? cachedEntry.count : 0);
 
   const isFresh =
     cachedEntry && Date.now() - cachedEntry.fetchedAt < CACHE_TTL_MS;
@@ -122,12 +116,7 @@
       }
     })
     .catch(() => {
-      // On rate-limit/offline: keep cached value if present, otherwise clean Star button without empty badge
-      if (cachedEntry) {
-        applyStarCount(cachedEntry.count);
-      } else {
-        applyStarCount(null);
-      }
+      applyStarCount(cachedEntry ? cachedEntry.count : 0);
     })
     .finally(() => {
       if (timerId !== null) window.clearTimeout(timerId);

@@ -40,7 +40,7 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=1.0.3" />
   </head>
   <body>
     <header class="topbar">
@@ -60,29 +60,21 @@
             data-github-stars
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Star Scripty on GitHub"
+            aria-label="Star Scripty on GitHub (0 stars)"
           >
             <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-            >
-              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
-            </svg>
-            <svg
-              class="star-glyph"
+              class="star-github-icon"
               aria-hidden="true"
               width="16"
               height="16"
               viewBox="0 0 24 24"
               fill="currentColor"
             >
-              <path d="M12 2.5l2.93 5.94 6.56.95-4.74 4.62 1.12 6.53L12 17.45l-5.87 3.09 1.12-6.53L2.51 9.39l6.56-.95L12 2.5z" />
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
             </svg>
             <span class="star-label">Star</span>
-            <span class="star-count" data-star-count hidden></span>
+            <span class="star-divider" aria-hidden="true"></span>
+            <span class="star-count" data-star-count>0</span>
           </a>
 
           <a
@@ -98,98 +90,92 @@
     </header>
 
     <main id="top" class="legal-page">
-      <div class="shell legal-shell">
-        <header class="legal-header">
-          <p class="legal-eyebrow">Privacy Policy</p>
-          <h1>Your words stay strictly on your computer.</h1>
-          <p class="legal-lead">
-            Scripty is 100% local-first and offline by design. It requires no account, runs no
-            backend servers, uses no analytics trackers, and collects zero personal data or script
-            content.
+      <header class="legal-header">
+        <p class="legal-eyebrow">Privacy Policy</p>
+        <h1>Your words stay strictly on your computer.</h1>
+        <p class="legal-lead">
+          Scripty is 100% local-first and offline by design. It requires no account, runs no
+          backend servers, uses no analytics trackers, and collects zero personal data or script
+          content.
+        </p>
+        <p class="legal-meta">Effective for Scripty v1.0.3 &middot; Updated December 2026</p>
+      </header>
+
+      <div class="legal-sections">
+        <section class="legal-card">
+          <h2>1. Local-First &amp; Offline Storage</h2>
+          <p>
+            Everything you create in Scripty—including your scripts, Spaces, posters, images, audio
+            notes, templates, custom fonts, and Archive backups—is stored directly inside the local
+            workspace and backup folders on your Windows PC.
           </p>
-        </header>
+          <ul>
+            <li>No sign-up, login, cloud account, or subscription is required.</li>
+            <li>Scripty does not upload, index, scan, or transmit your writing anywhere.</li>
+            <li>No telemetry, usage tracking, advertising IDs, or crash analytics are collected.</li>
+          </ul>
+        </section>
 
-        <div class="legal-sections">
-          <section class="legal-card">
-            <h2>1. Local-First &amp; Offline Storage</h2>
-            <p>
-              Everything you create in Scripty—including your scripts, Spaces, posters, images,
-              audio notes, templates, custom fonts, and Archive backups—is stored directly inside
-              the local workspace and backup folders on your Windows PC.
-            </p>
-            <ul>
-              <li>No sign-up, login, cloud account, or subscription is required.</li>
-              <li>Scripty does not upload, index, scan, or transmit your writing anywhere.</li>
-              <li>No telemetry, usage tracking, advertising IDs, or crash analytics are collected.</li>
-            </ul>
-          </section>
+        <section class="legal-card">
+          <h2>2. Optional Online Actions You Initiate</h2>
+          <p>
+            Scripty only makes external network connections when you explicitly choose an optional
+            online action:
+          </p>
+          <ul>
+            <li>
+              <strong>Checking for Updates:</strong> Checking GitHub Releases (or enabling
+              Auto-update in Settings) connects directly to GitHub to look up and download official
+              Scripty releases.
+            </li>
+            <li>
+              <strong>Downloadable Fonts:</strong> Picking a font from the optional Google Fonts
+              catalog in Settings downloads that font file to your local cache so it works offline
+              afterward.
+            </li>
+            <li>
+              <strong>Feedback &amp; Social Links:</strong> Clicking GitHub Issues, Facebook, or
+              WhatsApp inside Settings opens your chosen external link in your default browser or
+              app. Choosing &ldquo;Include app info&rdquo; in Feedback only attaches your app
+              version, OS platform name, and active theme—never your scripts, folders, or personal
+              files.
+            </li>
+          </ul>
+        </section>
 
-          <section class="legal-card">
-            <h2>2. Optional Online Actions You Initiate</h2>
-            <p>
-              Scripty only makes external network connections when you explicitly choose an optional
-              online action:
-            </p>
-            <ul>
-              <li>
-                <strong>Checking for Updates:</strong> Checking GitHub Releases (or enabling
-                Auto-update in Settings) connects directly to GitHub to look up and download official
-                Scripty releases.
-              </li>
-              <li>
-                <strong>Downloadable Fonts:</strong> Picking a font from the optional Google Fonts
-                catalog in Settings downloads that font file to your local cache so it works offline
-                afterward.
-              </li>
-              <li>
-                <strong>Feedback &amp; Social Links:</strong> Clicking GitHub Issues, Facebook, or
-                WhatsApp inside Settings opens your chosen external link in your default browser or
-                app. Choosing &ldquo;Include app info&rdquo; in Feedback only attaches your app
-                version, OS platform name, and active theme—never your scripts, folders, or personal
-                files.
-              </li>
-            </ul>
-          </section>
+        <section class="legal-card">
+          <h2>3. This Documentation Website</h2>
+          <p>
+            This static GitHub Pages website does not set tracking cookies or run analytics scripts.
+            The GitHub Star counter in the navigation bar fetches the public star count from
+            GitHub&apos;s API and caches only that single number in your browser&apos;s local
+            storage for 15 minutes to avoid unnecessary requests.
+          </p>
+        </section>
 
-          <section class="legal-card">
-            <h2>3. This Documentation Website</h2>
-            <p>
-              This static GitHub Pages website does not set tracking cookies or run analytics
-              scripts. The optional GitHub Star counter in the navigation bar fetches the public
-              star count from GitHub&apos;s API and caches only that single number briefly in your
-              browser&apos;s local storage to avoid unnecessary requests.
-            </p>
-          </section>
+        <section class="legal-card">
+          <h2>4. Creator &amp; Contact</h2>
+          <p>
+            Scripty is built and maintained by <strong>Nafiz Barakah</strong>. If you have privacy
+            questions or want to review the full open-source code, visit the
+            <a
+              href="https://github.com/shaikhnafiz/scripty"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Scripty GitHub repository</a>
+            or open a question on
+            <a
+              href="https://github.com/shaikhnafiz/scripty/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+            >GitHub Issues</a>.
+          </p>
+        </section>
+      </div>
 
-          <section class="legal-card">
-            <h2>4. Creator &amp; Contact</h2>
-            <p>
-              Scripty is built and maintained by <strong>Nafiz Barakah</strong>. If you have privacy
-              questions or want to review the full open-source code, visit the
-              <a
-                href="https://github.com/shaikhnafiz/scripty"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Scripty GitHub repository
-              </a>
-              or open a question on
-              <a
-                href="https://github.com/shaikhnafiz/scripty/issues"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                GitHub Issues
-              </a>
-              .
-            </p>
-          </section>
-        </div>
-
-        <div class="legal-actions">
-          <a href="./" class="btn btn-ghost">Back to Home</a>
-          <a href="./license.html" class="btn btn-ghost">View GPL-3.0 License</a>
-        </div>
+      <div class="legal-actions">
+        <a href="./" class="btn btn-ghost">Back to Home</a>
+        <a href="./license.html" class="btn btn-ghost">View GPL-3.0 License</a>
       </div>
     </main>
 
@@ -208,16 +194,12 @@
             href="https://github.com/shaikhnafiz/scripty/releases/latest"
             target="_blank"
             rel="noopener noreferrer"
-          >
-            Download
-          </a>
+          >Download</a>
           <a
             href="https://github.com/shaikhnafiz/scripty"
             target="_blank"
             rel="noopener noreferrer"
-          >
-            GitHub
-          </a>
+          >GitHub</a>
           <a href="./privacy.html">Privacy</a>
           <a href="./license.html">License</a>
           <a href="#top" class="back-to-top">Back to top &uarr;</a>
@@ -225,6 +207,6 @@
       </div>
     </footer>
 
-    <script src="./script.js"></script>
+    <script src="./script.js?v=1.0.3"></script>
   </body>
 </html>
