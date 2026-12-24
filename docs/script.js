@@ -21,13 +21,25 @@
     });
   }
 
-  // 2. Live GitHub Star Counter (15-min localStorage cache + rate-limit safe fallback)
+  // 2. Live GitHub Star Counter (5-min TTL for >0, clears stale 0 on reload, rate-limit safe)
   const starLinks = Array.from(document.querySelectorAll('[data-github-stars]'));
   if (!starLinks.length) return;
 
   const CACHE_KEY = 'scripty_github_stars_v1';
-  const CACHE_TTL_MS = 15 * 60 * 1000;
+  const RATE_LIMIT_KEY = 'scripty_github_stars_backoff_v1';
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+  const DEFAULT_BACKOFF_MS = 2 * 60 * 1000;
   const API_URL = 'https://api.github.com/repos/shaikhnafiz/scripty';
+
+  const isDevEnv = () =>
+    window.location.protocol === 'file:' ||
+    /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname || '');
+
+  const logDevWarning = (message, detail) => {
+    if (isDevEnv() && typeof console !== 'undefined' && console.warn) {
+      console.warn(`[Scripty] ${message}`, detail || '');
+    }
+  };
 
   const formatStars = (count) => {
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return '0';
@@ -51,10 +63,10 @@
     });
   };
 
-  let cachedEntry = null;
-  try {
-    const raw = window.localStorage.getItem(CACHE_KEY);
-    if (raw) {
+  const readCache = () => {
+    try {
+      const raw = window.localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (
         parsed &&
@@ -63,18 +75,42 @@
         parsed.count >= 0 &&
         typeof parsed.fetchedAt === 'number'
       ) {
-        cachedEntry = parsed;
+        // Clear stale 0 cache on reload so new stars appear immediately
+        if (parsed.count === 0) {
+          window.localStorage.removeItem(CACHE_KEY);
+          return null;
+        }
+        return parsed;
       }
+    } catch {
+      return null;
     }
-  } catch {
-    cachedEntry = null;
-  }
+    return null;
+  };
 
+  const readRateLimitUntil = () => {
+    try {
+      const raw = window.localStorage.getItem(RATE_LIMIT_KEY);
+      const ts = raw ? Number.parseInt(raw, 10) : 0;
+      return Number.isFinite(ts) ? ts : 0;
+    } catch {
+      return 0;
+    }
+  };
+
+  const cachedEntry = readCache();
   applyStarCount(cachedEntry ? cachedEntry.count : 0);
 
+  const now = Date.now();
   const isFresh =
-    cachedEntry && Date.now() - cachedEntry.fetchedAt < CACHE_TTL_MS;
+    cachedEntry && cachedEntry.count > 0 && now - cachedEntry.fetchedAt < CACHE_TTL_MS;
   if (isFresh) return;
+
+  const rateLimitedUntil = readRateLimitUntil();
+  if (rateLimitedUntil > now) {
+    logDevWarning('Skipping GitHub star fetch during active rate-limit backoff.');
+    return;
+  }
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timerId = controller
@@ -83,21 +119,25 @@
 
   fetch(API_URL, {
     headers: { Accept: 'application/vnd.github+json' },
+    cache: 'no-cache',
     signal: controller ? controller.signal : undefined,
   })
     .then((res) => {
-      if ((res.status === 403 || res.status === 429) && cachedEntry) {
+      if (res.status === 403 || res.status === 429) {
+        const resetSec = Number.parseInt(res.headers.get('x-ratelimit-reset') || '', 10);
+        const resetMs =
+          Number.isFinite(resetSec) && resetSec * 1000 > Date.now()
+            ? Math.min(resetSec * 1000, Date.now() + 15 * 60 * 1000)
+            : Date.now() + DEFAULT_BACKOFF_MS;
         try {
-          window.localStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({ count: cachedEntry.count, fetchedAt: Date.now() })
-          );
+          window.localStorage.setItem(RATE_LIMIT_KEY, String(resetMs));
         } catch {
           // Ignore storage quota errors
         }
+        throw new Error(`GitHub API rate limit (HTTP ${res.status})`);
       }
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
+        throw new Error(`GitHub API HTTP ${res.status}`);
       }
       return res.json();
     })
@@ -106,17 +146,26 @@
       if (typeof count === 'number' && Number.isFinite(count) && count >= 0) {
         applyStarCount(count);
         try {
-          window.localStorage.setItem(
-            CACHE_KEY,
-            JSON.stringify({ count, fetchedAt: Date.now() })
-          );
+          window.localStorage.removeItem(RATE_LIMIT_KEY);
+          if (count > 0) {
+            window.localStorage.setItem(
+              CACHE_KEY,
+              JSON.stringify({ count, fetchedAt: Date.now() })
+            );
+          } else {
+            window.localStorage.removeItem(CACHE_KEY);
+          }
         } catch {
           // Ignore storage quota errors
         }
       }
     })
-    .catch(() => {
-      applyStarCount(cachedEntry ? cachedEntry.count : 0);
+    .catch((err) => {
+      // Preserve valid cached count on transient error/rate limit without clobbering
+      if (cachedEntry && cachedEntry.count > 0) {
+        applyStarCount(cachedEntry.count);
+      }
+      logDevWarning('Unable to refresh GitHub star count:', err);
     })
     .finally(() => {
       if (timerId !== null) window.clearTimeout(timerId);
