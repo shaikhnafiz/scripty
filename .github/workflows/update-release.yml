@@ -1,0 +1,141 @@
+name: Update Latest Release Download Link
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch latest published release and update docs/release.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          function selectInstallerAsset(assets) {
+            if (!Array.isArray(assets)) return null;
+            const safeExeAssets = assets.filter((asset) => {
+              if (!asset || typeof asset.name !== 'string' || typeof asset.browser_download_url !== 'string') {
+                return false;
+              }
+              const name = asset.name.trim();
+              const url = asset.browser_download_url.trim();
+              if (!/\.exe$/i.test(name) || !url.startsWith('https://')) {
+                return false;
+              }
+              if (/(uninstaller|elevate|helper|__uninstaller)/i.test(name)) {
+                return false;
+              }
+              return true;
+            });
+
+            if (!safeExeAssets.length) return null;
+            return (
+              safeExeAssets.find((a) => /^Scripty-Setup-.*\.exe$/i.test(a.name.trim())) ||
+              safeExeAssets.find((a) => /(setup|installer)/i.test(a.name.trim())) ||
+              safeExeAssets[0]
+            );
+          }
+
+          async function main() {
+            const repo = process.env.REPO || 'shaikhnafiz/scripty';
+            const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+              headers: {
+                Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28',
+                'User-Agent': 'scripty-release-updater',
+              },
+            });
+
+            if (res.status === 404) {
+              console.log('No published release found yet; keeping existing docs/release.json.');
+              return;
+            }
+            if (!res.ok) {
+              console.log(`GitHub releases/latest returned HTTP ${res.status}; keeping existing docs/release.json.`);
+              return;
+            }
+
+            const release = await res.json();
+            if (!release || release.draft || release.prerelease) {
+              console.log('Latest release is draft or prerelease; skipping update.');
+              return;
+            }
+
+            const asset = selectInstallerAsset(release.assets);
+            if (!asset) {
+              console.log('No valid Windows .exe installer asset found in latest release; keeping existing docs/release.json.');
+              return;
+            }
+
+            const tag = typeof release.tag_name === 'string' ? release.tag_name.trim() : '';
+            const versionFromTag = tag.replace(/^v/i, '');
+            const versionFromName = (asset.name.match(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/) || [])[1] || '';
+            const version = versionFromTag || versionFromName;
+            const releaseUrl =
+              typeof release.html_url === 'string' && release.html_url.startsWith('https://')
+                ? release.html_url.trim()
+                : `https://github.com/${repo}/releases/latest`;
+
+            if (!version) {
+              console.log('Could not determine release version; keeping existing docs/release.json.');
+              return;
+            }
+
+            const nextPayload = {
+              version,
+              assetName: asset.name.trim(),
+              downloadUrl: asset.browser_download_url.trim(),
+              releaseUrl,
+            };
+
+            const outPath = path.join(process.cwd(), 'docs', 'release.json');
+            let prevJson = '';
+            try {
+              prevJson = fs.readFileSync(outPath, 'utf8');
+            } catch {
+              prevJson = '';
+            }
+
+            const nextJson = `${JSON.stringify(nextPayload, null, 2)}\n`;
+            if (prevJson === nextJson) {
+              console.log(`docs/release.json is already up to date (${version} / ${nextPayload.assetName}).`);
+              return;
+            }
+
+            fs.writeFileSync(outPath, nextJson, 'utf8');
+            console.log(`Updated docs/release.json -> ${version} (${nextPayload.assetName})`);
+          }
+
+          main().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+      - name: Commit and push updated docs/release.json
+        run: |
+          if git diff --quiet -- docs/release.json && [ -z "$(git ls-files --others --exclude-standard -- docs/release.json)" ]; then
+            echo "No changes to docs/release.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/release.json
+          git commit -m "chore(site): update release.json [skip ci]"
+          git push origin HEAD:main
