@@ -59,6 +59,8 @@ import {
   Type,
   Undo2,
   Video,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
@@ -75,6 +77,13 @@ import {
   type GoogleFontCatalogEntry,
   loadGoogleFontsCatalog,
 } from '../services/fonts/googleFontsCatalog';
+import {
+  CLACKETY_SWITCH_OPTIONS,
+  createTypingSoundController,
+  isTypingAudioSupported,
+  normalizeTypingSoundPrefs,
+  type TypingSoundController,
+} from '../services/audio/typingSounds';
 import { storageService } from '../services/storage/StorageService';
 import type {
   BlockTextAlign,
@@ -88,6 +97,7 @@ import type {
   ScriptTemplate,
   ScriptTypography,
   SpotlightIntensity,
+  TypingSoundPrefs,
   WriterMode,
   WriterModePrefs,
 } from '../types/scripty';
@@ -119,6 +129,7 @@ import {
   stripTrailingTriggerFromBlock,
 } from '../utils/richText';
 import { AppleColorPickerPopover } from './AppleColorPickerPopover';
+import { AppleSelect } from './AppleDropdown';
 import { FindReplaceBar } from './editor/FindReplaceBar';
 import { InlineBubbleMenu } from './editor/InlineBubbleMenu';
 import { AudioBlockView, VideoBlockView } from './editor/MediaBlocks';
@@ -144,12 +155,14 @@ interface ScriptEditorProps {
   writingEffectsEnabled: boolean;
   writerMode?: WriterMode;
   writerModePrefs?: WriterModePrefs;
+  typingSoundPrefs?: TypingSoundPrefs;
   saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
   readOnlyReason?: string | null;
   onFlushSave?: () => void;
   onToggleWritingEffects: () => void;
   onChangeWriterMode?: (next: WriterMode) => void;
   onUpdateWriterModePrefs?: (next: WriterModePrefs) => void;
+  onUpdateTypingSoundPrefs?: (next: TypingSoundPrefs) => void;
   onChange: (doc: ScriptDocument) => void;
   onPatchScriptById?: (
     scriptId: string,
@@ -435,12 +448,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     typewriterSliderEnabled: true,
     lampEnabled: true,
   },
+  typingSoundPrefs,
   saveStatus = 'saved',
   readOnlyReason = null,
   onFlushSave,
   onToggleWritingEffects,
   onChangeWriterMode,
   onUpdateWriterModePrefs,
+  onUpdateTypingSoundPrefs,
   onChange,
   onPatchScriptById,
   onBack,
@@ -479,6 +494,43 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       lampEnabled: !lampEnabled,
     });
   };
+  const soundPrefs = useMemo(
+    () => normalizeTypingSoundPrefs(typingSoundPrefs),
+    [typingSoundPrefs]
+  );
+  const [soundUnavailable, setSoundUnavailable] = useState<boolean>(
+    () => !isTypingAudioSupported()
+  );
+  const typingSoundCtrlRef = useRef<TypingSoundController | null>(null);
+  const initialSoundPrefsRef = useRef<TypingSoundPrefs>(soundPrefs);
+  const preMuteVolumeRef = useRef<number>(soundPrefs.volume > 0 ? soundPrefs.volume : 0.55);
+
+  const updateTypingSound = (patch: Partial<TypingSoundPrefs>) => {
+    const next = normalizeTypingSoundPrefs({ ...soundPrefs, ...patch });
+    if (next.volume > 0) {
+      preMuteVolumeRef.current = next.volume;
+    }
+    onUpdateTypingSoundPrefs?.(next);
+  };
+
+  useEffect(() => {
+    const targetEl = paperRef.current;
+    if (!targetEl) return;
+    const ctrl = createTypingSoundController(
+      targetEl,
+      initialSoundPrefsRef.current,
+      () => setSoundUnavailable(true)
+    );
+    typingSoundCtrlRef.current = ctrl;
+    return () => {
+      typingSoundCtrlRef.current = null;
+      void ctrl.destroy();
+    };
+  }, []);
+
+  useEffect(() => {
+    void typingSoundCtrlRef.current?.syncPrefs(soundPrefs);
+  }, [soundPrefs]);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(
     doc.blocks[0]?.id ?? null
   );
@@ -2937,6 +2989,133 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         )}
                       </div>
                     )}
+                  </div>
+
+                  <hr className="border-[var(--sc-border-neutral)]" />
+                </>
+              )}
+
+              {/* Sound Effects (Clackety Mechanical Typing Sounds) */}
+              {onUpdateTypingSoundPrefs && (
+                <>
+                  <div className="space-y-2.5">
+                    <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+                      Sound Effects
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={soundPrefs.enabled}
+                      disabled={soundUnavailable}
+                      onClick={() => {
+                        const nextEnabled = !soundPrefs.enabled;
+                        updateTypingSound({ enabled: nextEnabled });
+                        if (nextEnabled) {
+                          void typingSoundCtrlRef.current?.previewSample();
+                        }
+                      }}
+                      className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[var(--sc-hover-neutral)] disabled:opacity-50 transition-colors"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        {soundPrefs.enabled && soundPrefs.volume > 0 ? (
+                          <Volume2
+                            className="w-5 h-5 shrink-0 text-[var(--sc-accent)] transition-colors"
+                            strokeWidth={1.85}
+                          />
+                        ) : (
+                          <VolumeX
+                            className="w-5 h-5 shrink-0 text-[var(--sc-text-secondary)] transition-colors"
+                            strokeWidth={1.85}
+                          />
+                        )}
+                        <span className="text-[14px] font-medium text-[var(--sc-text)] truncate">
+                          Keyboard Sounds
+                        </span>
+                      </span>
+                      <TactileSwitch checked={soundPrefs.enabled} />
+                    </button>
+
+                    <div
+                      className={`px-2.5 py-2.5 sq-md bg-[var(--sc-inset)]/55 space-y-2.5 transition-opacity ${
+                        soundPrefs.enabled && !soundUnavailable
+                          ? 'opacity-100'
+                          : 'opacity-55'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="px-0.5 text-[12.5px] font-medium text-[var(--sc-text-secondary)]">
+                          Switch Profile
+                        </div>
+                        <AppleSelect
+                          ariaLabel="Keyboard switch sound"
+                          value={soundPrefs.switchId}
+                          options={CLACKETY_SWITCH_OPTIONS}
+                          onChange={(nextSwitchId) => {
+                            updateTypingSound({ switchId: nextSwitchId });
+                            if (soundPrefs.enabled) {
+                              void typingSoundCtrlRef.current?.previewSample(nextSwitchId);
+                            }
+                          }}
+                          darkMode={isPanelDark}
+                          menuMinWidth={240}
+                          triggerClassName="!py-1.5 !px-2.5 !text-[13px]"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 px-0.5">
+                          <span className="text-[12.5px] font-medium text-[var(--sc-text-secondary)]">
+                            Volume
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              aria-label={soundPrefs.volume === 0 ? 'Unmute volume' : 'Mute volume'}
+                              onClick={() => {
+                                if (soundPrefs.volume === 0) {
+                                  updateTypingSound({ volume: preMuteVolumeRef.current || 0.55 });
+                                } else {
+                                  preMuteVolumeRef.current = soundPrefs.volume;
+                                  updateTypingSound({ volume: 0 });
+                                }
+                              }}
+                              className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-hover-neutral)] transition-colors"
+                            >
+                              {soundPrefs.volume === 0 ? (
+                                <VolumeX className="w-3.5 h-3.5" />
+                              ) : (
+                                <Volume2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <span className="text-[12.5px] font-medium text-[var(--sc-muted)] tabular-nums w-9 text-right">
+                              {Math.round(soundPrefs.volume * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          aria-label="Keyboard sound volume"
+                          min={0}
+                          max={100}
+                          step={5}
+                          disabled={soundUnavailable}
+                          value={Math.round(soundPrefs.volume * 100)}
+                          onChange={(e) => {
+                            const pct = Number(e.target.value);
+                            const nextVol = Number.isFinite(pct) ? pct / 100 : 0.55;
+                            updateTypingSound({ volume: nextVol });
+                          }}
+                          className="w-full h-1.5 accent-[var(--sc-accent)] cursor-pointer disabled:cursor-not-allowed"
+                        />
+                      </div>
+
+                      {soundUnavailable && (
+                        <p className="text-[12.5px] text-[var(--sc-muted)] leading-snug">
+                          Audio playback is unavailable in this environment.
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   <hr className="border-[var(--sc-border-neutral)]" />

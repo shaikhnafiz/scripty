@@ -21,6 +21,7 @@ import {
   getSystemFontFamilies,
   restoreCustomFonts,
 } from './services/fonts/fontLoader';
+import { normalizeTypingSoundPrefs } from './services/audio/typingSounds';
 import { type AppThemeMode } from './types/scripty';
 import { importDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
@@ -434,6 +435,7 @@ export function App() {
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
+        typingSound: normalizeTypingSoundPrefs(loadedIndex.settings?.typingSound),
         lastBackupAt: hasKnownBackupTarget ? loadedIndex.settings?.lastBackupAt : undefined,
         dashboardWidgets: migratedWidgets,
         dashboardSectionOrder: cleanedSections,
@@ -2261,6 +2263,14 @@ export function App() {
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
+            typingSoundPrefs={normalizeTypingSoundPrefs(index.settings.typingSound)}
+            onUpdateTypingSoundPrefs={(nextSound) => {
+              const current = indexRef.current?.settings || index.settings;
+              handleUpdateSettings({
+                ...current,
+                typingSound: normalizeTypingSoundPrefs(nextSound),
+              });
+            }}
             saveStatus={saveStatus}
             onFlushSave={() => void flushPendingSave()}
             onToggleWritingEffects={() =>

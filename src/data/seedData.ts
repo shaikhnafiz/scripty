@@ -7,6 +7,7 @@ import type {
   ScriptDocument,
   ScriptTemplate,
   Space,
+  TypingSoundPrefs,
   WorkspaceIndex,
 } from '../types/scripty';
 import {
@@ -95,6 +96,12 @@ export const DEFAULT_DASHBOARD_SECTION_ORDER: DashboardSectionId[] = [
   'templates',
 ];
 
+export const DEFAULT_TYPING_SOUND_PREFS: TypingSoundPrefs = {
+  enabled: false,
+  switchId: 'drop-holy-panda',
+  volume: 0.55,
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   mainFolderName: undefined,
@@ -109,6 +116,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     dayCarriageSlider: true,
     typewriterSliderEnabled: true,
   },
+  typingSound: DEFAULT_TYPING_SOUND_PREFS,
   banglaFont: 'Noto Sans Bengali',
   englishFont: 'Inter',
   customFonts: [],
