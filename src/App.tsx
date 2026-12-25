@@ -662,6 +662,19 @@ export function App() {
     return counts;
   }, [activeScripts]);
 
+  const tsEnabled = index?.settings?.typingSound?.enabled;
+  const tsSwitchId = index?.settings?.typingSound?.switchId;
+  const tsVolume = index?.settings?.typingSound?.volume;
+  const normalizedTypingSoundPrefs = useMemo(
+    () =>
+      normalizeTypingSoundPrefs({
+        enabled: tsEnabled,
+        switchId: tsSwitchId,
+        volume: tsVolume,
+      }),
+    [tsEnabled, tsSwitchId, tsVolume]
+  );
+
   const handleCreateSpace = async (payload: CreateSpacePayload) => {
     const currentIndex = indexRef.current;
     if (!currentIndex) return;
@@ -2263,7 +2276,7 @@ export function App() {
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
-            typingSoundPrefs={normalizeTypingSoundPrefs(index.settings.typingSound)}
+            typingSoundPrefs={normalizedTypingSoundPrefs}
             onUpdateTypingSoundPrefs={(nextSound) => {
               const current = indexRef.current?.settings || index.settings;
               handleUpdateSettings({

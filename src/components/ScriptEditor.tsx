@@ -494,9 +494,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       lampEnabled: !lampEnabled,
     });
   };
+  const soundEnabled = Boolean(typingSoundPrefs?.enabled);
+  const soundSwitchId = typingSoundPrefs?.switchId;
+  const soundVolume = typingSoundPrefs?.volume;
   const soundPrefs = useMemo(
-    () => normalizeTypingSoundPrefs(typingSoundPrefs),
-    [typingSoundPrefs]
+    () =>
+      normalizeTypingSoundPrefs({
+        enabled: soundEnabled,
+        switchId: soundSwitchId,
+        volume: soundVolume,
+      }),
+    [soundEnabled, soundSwitchId, soundVolume]
   );
   const [soundUnavailable, setSoundUnavailable] = useState<boolean>(
     () => !isTypingAudioSupported()
@@ -510,6 +518,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     if (next.volume > 0) {
       preMuteVolumeRef.current = next.volume;
     }
+    void typingSoundCtrlRef.current?.syncPrefs(next);
     onUpdateTypingSoundPrefs?.(next);
   };
 
@@ -3012,7 +3021,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         const nextEnabled = !soundPrefs.enabled;
                         updateTypingSound({ enabled: nextEnabled });
                         if (nextEnabled) {
-                          void typingSoundCtrlRef.current?.previewSample();
+                          void typingSoundCtrlRef.current?.previewSample(soundPrefs.switchId);
                         }
                       }}
                       className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[var(--sc-hover-neutral)] disabled:opacity-50 transition-colors"

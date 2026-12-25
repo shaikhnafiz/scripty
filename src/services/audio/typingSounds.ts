@@ -35,6 +35,49 @@ const SWITCH_DISPLAY_NAMES: Record<string, string> = {
   'type-joy': 'Type Joy',
 };
 
+const MODIFIER_ONLY_CODES = new Set<string>([
+  'ShiftLeft',
+  'ShiftRight',
+  'ControlLeft',
+  'ControlRight',
+  'AltLeft',
+  'AltRight',
+  'MetaLeft',
+  'MetaRight',
+  'OSLeft',
+  'OSRight',
+  'CapsLock',
+  'ContextMenu',
+  'Fn',
+  'FnLock',
+]);
+
+const SUPPRESSED_CONTROL_CODES = new Set<string>([
+  'Escape',
+  'F1',
+  'F2',
+  'F3',
+  'F4',
+  'F5',
+  'F6',
+  'F7',
+  'F8',
+  'F9',
+  'F10',
+  'F11',
+  'F12',
+]);
+
+function shouldPlayKeyDown(e: KeyboardEvent): boolean {
+  const code = e.code;
+  if (!code || e.repeat || e.isComposing || e.key === 'Process') return false;
+  if (MODIFIER_ONLY_CODES.has(code) || SUPPRESSED_CONTROL_CODES.has(code)) return false;
+  // Suppress editor/OS command shortcuts (Ctrl/Cmd+key, Alt+key except Scripty's Alt+Enter)
+  if (e.ctrlKey || e.metaKey) return false;
+  if (e.altKey && code !== 'Enter' && code !== 'NumpadEnter') return false;
+  return true;
+}
+
 export function formatSwitchDisplayName(switchId: string): string {
   if (SWITCH_DISPLAY_NAMES[switchId]) return SWITCH_DISPLAY_NAMES[switchId];
   return switchId
@@ -87,8 +130,9 @@ export interface TypingSoundController {
 }
 
 /**
- * Safely wraps `clackety` for an editor writing container with offline bundled switches,
- * autoplay-safe user gesture activation, native GainNode volume, and clean teardown.
+ * Wraps `clackety` for an editor writing container with an EventTarget bridge so
+ * capture-phase key filtering, AudioContext pre-warming, native GainNode volume,
+ * and offline bundled switches run with minimal hot-path overhead.
  */
 export function createTypingSoundController(
   target: HTMLElement | Document,
@@ -98,7 +142,74 @@ export function createTypingSoundController(
   const normalized = normalizeTypingSoundPrefs(initial);
   let currentPrefs = normalized;
   let keyboard: Keyboard | null = null;
+  let bridge: EventTarget | null = null;
+  let appliedEnabled = false;
+  let appliedSwitchId: SwitchName | null = null;
+  let appliedVolume: number | null = null;
+  let activeDomAbort: AbortController | null = null;
+  const activeDownCodes = new Set<string>();
   let destroyed = false;
+
+  const detachDomListeners = () => {
+    activeDownCodes.clear();
+    if (activeDomAbort) {
+      activeDomAbort.abort();
+      activeDomAbort = null;
+    }
+  };
+
+  const attachDomListeners = (kb: Keyboard, eventBridge: EventTarget) => {
+    if (activeDomAbort) return;
+    const ac = new AbortController();
+    activeDomAbort = ac;
+
+    const handleKeyDown = (e: Event) => {
+      const ke = e as KeyboardEvent;
+      if (!shouldPlayKeyDown(ke)) return;
+      if (activeDownCodes.has(ke.code)) return;
+      activeDownCodes.add(ke.code);
+      eventBridge.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code: ke.code,
+          repeat: false,
+          isComposing: false,
+        })
+      );
+    };
+
+    const handleKeyUp = (e: Event) => {
+      const ke = e as KeyboardEvent;
+      if (!ke.code || !activeDownCodes.delete(ke.code)) return;
+      eventBridge.dispatchEvent(
+        new KeyboardEvent('keyup', {
+          code: ke.code,
+          isComposing: ke.isComposing,
+        })
+      );
+    };
+
+    const handleWake = () => {
+      kb.resume();
+    };
+
+    const handleBlur = () => {
+      activeDownCodes.clear();
+      eventBridge.dispatchEvent(new FocusEvent('blur'));
+    };
+
+    const capturePassive: AddEventListenerOptions = {
+      capture: true,
+      passive: true,
+      signal: ac.signal,
+    };
+
+    target.addEventListener('keydown', handleKeyDown, capturePassive);
+    target.addEventListener('keyup', handleKeyUp, capturePassive);
+    target.addEventListener('blur', handleBlur, capturePassive);
+    target.addEventListener('focusin', handleWake, capturePassive);
+    document.addEventListener('pointerdown', handleWake, capturePassive);
+    document.addEventListener('visibilitychange', handleBlur, { signal: ac.signal });
+  };
 
   const ensureInstance = (): Keyboard | null => {
     if (destroyed || !isTypingAudioSupported()) {
@@ -107,14 +218,22 @@ export function createTypingSoundController(
     }
     if (!keyboard) {
       try {
+        const eventBridge = new EventTarget();
+        const initialSwitch = resolveSafeSwitchId(currentPrefs.switchId);
+        const initialVolume = clampTypingSoundVolume(currentPrefs.volume);
         keyboard = clackety({
-          target,
-          switch: resolveSafeSwitchId(currentPrefs.switchId),
-          volume: clampTypingSoundVolume(currentPrefs.volume),
+          // clackety only invokes addEventListener on target; typing narrows EventTarget to HTMLElement
+          target: eventBridge as unknown as HTMLElement,
+          switch: initialSwitch,
+          volume: initialVolume,
         });
+        bridge = eventBridge;
+        appliedSwitchId = initialSwitch;
+        appliedVolume = initialVolume;
       } catch {
         onUnavailable?.();
         keyboard = null;
+        bridge = null;
       }
     }
     return keyboard;
@@ -122,27 +241,56 @@ export function createTypingSoundController(
 
   const applyPrefs = async (next: TypingSoundPrefs): Promise<void> => {
     if (destroyed) return;
-    const prev = currentPrefs;
     const safe = normalizeTypingSoundPrefs(next);
     currentPrefs = safe;
 
     if (!safe.enabled) {
+      appliedEnabled = false;
+      detachDomListeners();
       keyboard?.disable();
       return;
     }
 
+    if (
+      appliedEnabled &&
+      keyboard?.enabled &&
+      appliedSwitchId === safe.switchId &&
+      appliedVolume === safe.volume
+    ) {
+      return;
+    }
+
     const kb = ensureInstance();
-    if (!kb) return;
+    if (!kb || !bridge) return;
 
     try {
-      kb.setVolume(safe.volume);
-      if (prev.switchId !== safe.switchId) {
-        await kb.setSwitch(resolveSafeSwitchId(safe.switchId));
+      if (appliedVolume !== safe.volume) {
+        kb.setVolume(safe.volume);
+        appliedVolume = safe.volume;
       }
-      if (!destroyed && currentPrefs.enabled && !kb.enabled) {
-        await kb.enable();
+      const nextSwitch = resolveSafeSwitchId(safe.switchId);
+      const switchChanged = appliedSwitchId !== nextSwitch;
+      if (switchChanged) {
+        appliedSwitchId = nextSwitch;
+        await kb.setSwitch(nextSwitch);
+      }
+      if (!destroyed && currentPrefs.enabled) {
+        attachDomListeners(kb, bridge);
+        if (!kb.enabled) {
+          await kb.enable();
+          appliedEnabled = true;
+        } else {
+          appliedEnabled = true;
+          // Ensure pack is pre-decoded and AudioContext wakes cleanly after re-enable/switch
+          await kb.preload();
+          kb.resume();
+        }
       }
     } catch {
+      appliedEnabled = false;
+      appliedSwitchId = null;
+      appliedVolume = null;
+      detachDomListeners();
       kb.disable();
       onUnavailable?.();
     }
@@ -159,10 +307,17 @@ export function createTypingSoundController(
       const kb = ensureInstance();
       if (!kb) return;
       try {
-        if (overrideSwitch) {
-          await kb.setSwitch(resolveSafeSwitchId(overrideSwitch));
+        const targetSwitch = resolveSafeSwitchId(overrideSwitch ?? currentPrefs.switchId);
+        if (appliedSwitchId !== targetSwitch) {
+          appliedSwitchId = targetSwitch;
+          await kb.setSwitch(targetSwitch);
         }
-        kb.setVolume(clampTypingSoundVolume(currentPrefs.volume));
+        const targetVol = clampTypingSoundVolume(currentPrefs.volume);
+        if (appliedVolume !== targetVol) {
+          kb.setVolume(targetVol);
+          appliedVolume = targetVol;
+        }
+        kb.resume();
         await kb.play('Space', 'down');
       } catch {
         // Ignore gesture/autoplay rejection gracefully
@@ -171,8 +326,11 @@ export function createTypingSoundController(
     async destroy() {
       if (destroyed) return;
       destroyed = true;
+      appliedEnabled = false;
+      detachDomListeners();
       const inst = keyboard;
       keyboard = null;
+      bridge = null;
       if (inst) {
         try {
           await inst.destroy();
