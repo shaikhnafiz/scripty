@@ -26,7 +26,6 @@ import {
   FileText,
   Film,
   GripVertical,
-  Handshake,
   Hash,
   Heading1,
   Heading2,
@@ -36,12 +35,10 @@ import {
   Heading6,
   Image as ImageIcon,
   Info,
-  LayoutTemplate,
   Lightbulb,
   List,
   ListCollapse,
   ListOrdered,
-  Megaphone,
   MessageSquareQuote,
   Mic,
   Minus,
@@ -60,7 +57,6 @@ import {
   RotateCcw,
   Save,
   Search,
-  Smartphone,
   Sparkles,
   Sun,
   Table as TableIcon,
@@ -75,11 +71,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
-import {
-  instantiateSceneSnippetBlocks,
-  SCENE_SNIPPET_TEMPLATES,
-  type SceneSnippetTemplate,
-} from '../data/snippetTemplates';
 import { triggerBlobDownload } from '../services/export/docxExport';
 import { generateDocxBlobInBackground } from '../services/export/docxWorkerClient';
 import { generateAndDownloadPdf } from '../services/export/pdfExport';
@@ -229,7 +220,7 @@ interface ScriptEditorProps {
 interface SlashItem {
   id: string;
   label: string;
-  category: 'Database' | 'Headings' | 'Blocks' | 'Cue Badges' | 'Scene Templates' | 'Media';
+  category: 'Database' | 'Headings' | 'Blocks' | 'Cue Badges' | 'Media';
   icon: React.ReactNode;
   keywords: string;
   action: (blockId: string) => void;
@@ -283,25 +274,6 @@ const CALLOUT_ICON_COMPONENT_MAP: Record<
 
 function renderCalloutCueIcon(rawIcon?: string, className = 'w-4 h-4'): React.ReactNode {
   const IconComp = CALLOUT_ICON_COMPONENT_MAP[resolveCalloutCueKey(rawIcon)] || Lightbulb;
-  return <IconComp className={className} />;
-}
-
-const SEGMENT_ICON_MAP: Record<
-  SceneSnippetTemplate['id'],
-  React.ComponentType<{ className?: string }>
-> = {
-  'youtube-long': Film,
-  'shorts-reels': Smartphone,
-  hook: Zap,
-  'sponsor-segment': Handshake,
-  cta: Megaphone,
-};
-
-function renderSegmentIcon(
-  id: SceneSnippetTemplate['id'],
-  className = 'w-4 h-4'
-): React.ReactNode {
-  const IconComp = SEGMENT_ICON_MAP[id] || LayoutTemplate;
   return <IconComp className={className} />;
 }
 
@@ -1336,62 +1308,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     []
   );
 
-  const insertSceneSnippet = useCallback(
-    (snippet: SceneSnippetTemplate, targetBlockIdOrKey?: string, stripSlash = false) => {
-      const { blockId: resolvedTargetId } = targetBlockIdOrKey
-        ? parseRichFieldKey(targetBlockIdOrKey)
-        : { blockId: focusedBlockId ?? '' };
-      const baseBlocks =
-        stripSlash && targetBlockIdOrKey
-          ? stripTrigger(targetBlockIdOrKey, '/')
-          : docRef.current.blocks;
-      const inserted = instantiateSceneSnippetBlocks(snippet);
-      if (inserted.length === 0) return;
-
-      const targetIdx = resolvedTargetId
-        ? baseBlocks.findIndex((b) => b.id === resolvedTargetId)
-        : -1;
-      const targetBlk = targetIdx >= 0 ? baseBlocks[targetIdx] : undefined;
-      const shouldReplaceBlankTarget =
-        targetBlk !== undefined &&
-        targetBlk.type === 'paragraph' &&
-        targetBlk.content.trim() === '' &&
-        !targetBlk.htmlContent?.includes('data-scripty-badge') &&
-        (!targetBlk.badges || targetBlk.badges.length === 0);
-
-      const next = [...baseBlocks];
-      if (shouldReplaceBlankTarget) {
-        next.splice(targetIdx, 1, ...inserted);
-      } else if (targetIdx >= 0) {
-        next.splice(targetIdx + 1, 0, ...inserted);
-      } else {
-        const lastIdx = next.length - 1;
-        const lastBlk = next[lastIdx];
-      const hasTrailingBlockContent =
-        lastIdx >= 0 &&
-        (lastBlk.type !== 'paragraph' ||
-          lastBlk.content.trim() !== '' ||
-          Boolean(lastBlk.htmlContent?.includes('data-scripty-badge')) ||
-          Boolean(lastBlk.badges?.length));
-      if (lastIdx >= 0 && !hasTrailingBlockContent) {
-        next.splice(lastIdx, 1, ...inserted);
-      } else {
-        next.push(...inserted);
-      }
-      }
-
-      setSlashState(null);
-      updateDoc(next, undefined, { immediateHistory: true });
-      const firstBlk = inserted[0];
-      const focusKey = isListBlockType(firstBlk.type)
-        ? makeRichFieldKey(firstBlk.id, getBlockListItems(firstBlk)[0]?.id)
-        : firstBlk.id;
-      focusBlockAtEnd(focusKey);
-      showToast(`Inserted ${snippet.label}`);
-    },
-    [focusBlockAtEnd, focusedBlockId, showToast, stripTrigger, updateDoc]
-  );
-
   const insertOrAttachBadge = useCallback(
     (blockIdOrKey: string, badge: ScriptBadge, replaceSlashTrigger = false) => {
       const { blockId } = parseRichFieldKey(blockIdOrKey);
@@ -1620,15 +1536,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         keywords: `badge cue tag ${badge.label} ${badge.label.replace(/[-_\s]+/g, '')}`,
         action: (blockId: string) => insertOrAttachBadge(blockId, badge, true),
       })),
-      ...SCENE_SNIPPET_TEMPLATES.map((snippet) => ({
-        id: `tpl:${snippet.id}`,
-        label: snippet.label,
-        category: 'Scene Templates' as const,
-        icon: renderSegmentIcon(snippet.id, 'w-5 h-5'),
-        keywords: snippet.keywords,
-        action: (blockIdOrKey: string) =>
-          insertSceneSnippet(snippet, blockIdOrKey, true),
-      })),
       {
         id: 'image',
         label: 'Image',
@@ -1667,7 +1574,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     stripTrigger,
     updateDoc,
     convertBlockType,
-    insertSceneSnippet,
     allBadges,
     insertOrAttachBadge,
   ]);
@@ -2665,6 +2571,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         const activeFieldKey =
           richBlockHost?.getAttribute('data-rich-block-id') ||
           (!isNativeField &&
+          target?.closest('[data-media-block="true"]') === null &&
           target?.closest('[data-editor-code]') === null &&
           target?.closest('[data-editor-title]') === null
             ? focusedBlockId
@@ -2672,6 +2579,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         if (activeFieldKey) {
           const { blockId: baseBlockId } = parseRichFieldKey(activeFieldKey);
           const targetBlk = docRef.current.blocks.find((b) => b.id === baseBlockId);
+          if (
+            targetBlk &&
+            (targetBlk.type === 'audio' ||
+              targetBlk.type === 'video' ||
+              targetBlk.type === 'image' ||
+              targetBlk.type === 'divider')
+          ) {
+            return;
+          }
           const resolvedFieldKey =
             targetBlk && isListBlockType(targetBlk.type) && activeFieldKey === baseBlockId
               ? makeRichFieldKey(baseBlockId, getBlockListItems(targetBlk)[0]?.id)
@@ -4684,7 +4600,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     }
                   }
 
-                  const hasHighlight = Boolean(block.highlightColor);
+                  const isAudioOrVideoBlock =
+                    block.type === 'audio' || block.type === 'video';
+                  const hasHighlight = !isAudioOrVideoBlock && Boolean(block.highlightColor);
                   const resolvedBlockHighlight = resolveThemeHighlight(
                     block.highlightColor,
                     isPaperDark
@@ -4697,12 +4615,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   const isSpeakableBlock =
                     block.type !== 'divider' &&
                     block.type !== 'image' &&
-                    block.type !== 'audio' &&
-                    block.type !== 'video';
+                    !isAudioOrVideoBlock;
                   const showTimingLine = timingPrefs.enabled && isSpeakableBlock;
-                  const resolvedBlockBadges = (block.badges || [])
-                    .map((id) => badgeById.get(id))
-                    .filter((b): b is ScriptBadge => Boolean(b));
+                  const resolvedBlockBadges = isAudioOrVideoBlock
+                    ? []
+                    : (block.badges || [])
+                        .map((id) => badgeById.get(id))
+                        .filter((b): b is ScriptBadge => Boolean(b));
                   const hasMetaHeaderStrip = showTimingLine || resolvedBlockBadges.length > 0;
 
                   const blockActionCluster = (compactInHeader = false) => (
@@ -4862,11 +4781,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <span className="h-[2.5px] flex-1 bg-[#D45060] rounded-full" />
                       </div>
                     )}
-                    {/* When Timing/Meta Header Strip is off, float action cluster in right margin so block text uses full width */}
-                    {!hasMetaHeaderStrip && blockActionCluster(false)}
+                    {/* When Timing/Meta Header Strip is off (and not audio/video media), float action cluster in right margin */}
+                    {!hasMetaHeaderStrip && !isAudioOrVideoBlock && blockActionCluster(false)}
 
                     {/* Top-Right Thicker Floating Color Palette Popover (Trigger-Controlled) */}
-                    {showFloatingColorBar && (
+                    {showFloatingColorBar && !isAudioOrVideoBlock && (
                       <div
                         ref={colorBarRef}
                         onMouseDown={(e) => e.preventDefault()}
@@ -5161,7 +5080,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
                           </span>
                         )}
-                        {blockActionCluster(true)}
+                        {!isAudioOrVideoBlock && blockActionCluster(true)}
                       </div>
                     );
                   })()}
@@ -5800,41 +5719,45 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'audio' && (
-                    <AudioBlockView
-                      audioId={block.audioId}
-                      audioTitle={block.audioTitle}
-                      onSelectFile={(file) => void handleUploadMedia(file, 'audio', block.id)}
-                      onChangeTitle={(title) =>
-                        updateDoc(
-                          doc.blocks.map((b) =>
-                            b.id === block.id ? { ...b, audioTitle: title } : b
+                    <div data-media-block="true">
+                      <AudioBlockView
+                        audioId={block.audioId}
+                        audioTitle={block.audioTitle}
+                        onSelectFile={(file) => void handleUploadMedia(file, 'audio', block.id)}
+                        onChangeTitle={(title) =>
+                          updateDoc(
+                            doc.blocks.map((b) =>
+                              b.id === block.id ? { ...b, audioTitle: title } : b
+                            )
                           )
-                        )
-                      }
-                    />
+                        }
+                      />
+                    </div>
                   )}
 
                   {block.type === 'video' && (
-                    <VideoBlockView
-                      videoUrl={block.videoUrl}
-                      videoCaption={block.videoCaption}
-                      onChangeUrl={(url) =>
-                        updateDoc(
-                          doc.blocks.map((b) =>
-                            b.id === block.id ? { ...b, videoUrl: url } : b
-                          ),
-                          undefined,
-                          { immediateHistory: true }
-                        )
-                      }
-                      onChangeCaption={(caption) =>
-                        updateDoc(
-                          doc.blocks.map((b) =>
-                            b.id === block.id ? { ...b, videoCaption: caption } : b
+                    <div data-media-block="true">
+                      <VideoBlockView
+                        videoUrl={block.videoUrl}
+                        videoCaption={block.videoCaption}
+                        onChangeUrl={(url) =>
+                          updateDoc(
+                            doc.blocks.map((b) =>
+                              b.id === block.id ? { ...b, videoUrl: url } : b
+                            ),
+                            undefined,
+                            { immediateHistory: true }
                           )
-                        )
-                      }
-                    />
+                        }
+                        onChangeCaption={(caption) =>
+                          updateDoc(
+                            doc.blocks.map((b) =>
+                              b.id === block.id ? { ...b, videoCaption: caption } : b
+                            )
+                          )
+                        }
+                      />
+                    </div>
                   )}
 
                   {block.type === 'paragraph' && (
@@ -6537,81 +6460,58 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 </div>
               )}
 
-              <div className="mb-2">
-                <div className="px-2.5 py-1 text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
-                  Insert Segment
-                </div>
-                <div className="space-y-0.5">
-                  {SCENE_SNIPPET_TEMPLATES.map((snippet) => (
+              {targetBlock.type !== 'audio' && targetBlock.type !== 'video' && (
+                <div className="mb-2">
+                  <div className="px-2.5 py-1 flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
+                      Cue Badges
+                    </span>
                     <button
-                      key={snippet.id}
                       type="button"
                       onClick={() => {
-                        insertSceneSnippet(snippet, targetBlock.id, false);
                         setTurnIntoMenu(null);
+                        setBadgesModalOpen(true);
                       }}
-                      className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65 transition-colors"
+                      className="text-[12px] font-medium text-[var(--sc-accent)] hover:underline"
                     >
-                      <span className="text-[var(--sc-accent)] shrink-0">
-                        {renderSegmentIcon(snippet.id, 'w-4 h-4')}
-                      </span>
-                      <span className="truncate">{snippet.label}</span>
+                      Manage
                     </button>
-                  ))}
+                  </div>
+                  <div className="px-2 py-1 flex flex-wrap gap-1.5">
+                    {allBadges.map((badge) => {
+                      const attached = Boolean(targetBlock.badges?.includes(badge.id));
+                      const style = getBadgeVisualStyle(badge.color, isPanelDark);
+                      return (
+                        <button
+                          key={badge.id}
+                          type="button"
+                          onClick={() => {
+                            insertOrAttachBadge(targetBlock.id, badge, false);
+                            setTurnIntoMenu(null);
+                          }}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12px] font-medium border transition-all ${
+                            attached
+                              ? 'ring-1 ring-[var(--sc-accent)]'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                          style={{
+                            backgroundColor: style.bg,
+                            borderColor: style.border,
+                            color: style.text,
+                          }}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: style.dot }}
+                          />
+                          <span>{badge.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <hr className="my-2 border-[var(--sc-border-neutral)]" />
                 </div>
-                <hr className="my-2 border-[var(--sc-border-neutral)]" />
-              </div>
-
-              <div className="mb-2">
-                <div className="px-2.5 py-1 flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
-                    Cue Badges
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTurnIntoMenu(null);
-                      setBadgesModalOpen(true);
-                    }}
-                    className="text-[12px] font-medium text-[var(--sc-accent)] hover:underline"
-                  >
-                    Manage
-                  </button>
-                </div>
-                <div className="px-2 py-1 flex flex-wrap gap-1.5">
-                  {allBadges.map((badge) => {
-                    const attached = Boolean(targetBlock.badges?.includes(badge.id));
-                    const style = getBadgeVisualStyle(badge.color, isPanelDark);
-                    return (
-                      <button
-                        key={badge.id}
-                        type="button"
-                        onClick={() => {
-                          insertOrAttachBadge(targetBlock.id, badge, false);
-                          setTurnIntoMenu(null);
-                        }}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12px] font-medium border transition-all ${
-                          attached
-                            ? 'ring-1 ring-[var(--sc-accent)]'
-                            : 'opacity-80 hover:opacity-100'
-                        }`}
-                        style={{
-                          backgroundColor: style.bg,
-                          borderColor: style.border,
-                          color: style.text,
-                        }}
-                      >
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: style.dot }}
-                        />
-                        <span>{badge.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <hr className="my-2 border-[var(--sc-border-neutral)]" />
-              </div>
+              )}
 
               <div className="space-y-0.5">
                 {targetBlock.type !== 'toggle' &&

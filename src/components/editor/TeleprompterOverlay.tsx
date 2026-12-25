@@ -164,8 +164,9 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
   const [speedMult, setSpeedMult] = useState<number>(1);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollTrackRef = useRef<HTMLDivElement>(null);
   const floatScrollTopRef = useRef<number>(0);
-  const isProgrammaticScrollRef = useRef<boolean>(false);
+  const touchStartYRef = useRef<number | null>(null);
   const speedMultRef = useRef<number>(speedMult);
   const wpmRef = useRef<number>(wpm);
   useEffect(() => {
@@ -174,6 +175,18 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
   useEffect(() => {
     wpmRef.current = wpm;
   }, [wpm]);
+
+  const applyGpuScrollOffset = useCallback((rawOffset: number) => {
+    const stage = scrollContainerRef.current;
+    const track = scrollTrackRef.current;
+    if (!stage || !track) return 0;
+    const maxOffset = Math.max(0, track.scrollHeight - stage.clientHeight);
+    const clamped = Math.max(0, Math.min(maxOffset, rawOffset));
+    floatScrollTopRef.current = clamped;
+    track.style.transform = `translate3d(0, ${(-clamped).toFixed(3)}px, 0)`;
+    stage.setAttribute('data-scroll-y', clamped.toFixed(2));
+    return clamped;
+  }, []);
 
   const formatSpeedMultiplier = (val: number) => {
     const fixed = val.toFixed(2);
@@ -224,10 +237,8 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         e.stopPropagation();
         if (viewMode === 'cue') {
           goToIndex(safeIndex + 1);
-        } else if (scrollContainerRef.current) {
-          const nextTop = scrollContainerRef.current.scrollTop + 120;
-          floatScrollTopRef.current = nextTop;
-          scrollContainerRef.current.scrollTop = nextTop;
+        } else {
+          applyGpuScrollOffset(floatScrollTopRef.current + 120);
         }
         return;
       }
@@ -236,39 +247,37 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         e.stopPropagation();
         if (viewMode === 'cue') {
           goToIndex(safeIndex - 1);
-        } else if (scrollContainerRef.current) {
-          const nextTop = Math.max(0, scrollContainerRef.current.scrollTop - 120);
-          floatScrollTopRef.current = nextTop;
-          scrollContainerRef.current.scrollTop = nextTop;
+        } else {
+          applyGpuScrollOffset(floatScrollTopRef.current - 120);
         }
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [goToIndex, handleExit, safeIndex, viewMode]);
+  }, [applyGpuScrollOffset, goToIndex, handleExit, safeIndex, viewMode]);
+
+  useEffect(() => {
+    if (viewMode === 'scroll') {
+      applyGpuScrollOffset(floatScrollTopRef.current);
+    }
+  }, [applyGpuScrollOffset, fontSizePx, viewMode]);
 
   useEffect(() => {
     if (!playing || viewMode !== 'scroll') return;
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    floatScrollTopRef.current = el.scrollTop;
+    const stage = scrollContainerRef.current;
+    const track = scrollTrackRef.current;
+    if (!stage || !track) return;
     let lastTime = performance.now();
     let rafId = 0;
 
     const step = (now: number) => {
-      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
-      const pxPerSec = Math.max(
-        6,
-        (wpmRef.current / 145) * 52 * speedMultRef.current
-      );
-      floatScrollTopRef.current += pxPerSec * dt;
-      isProgrammaticScrollRef.current = true;
-      el.scrollTop = floatScrollTopRef.current;
-      requestAnimationFrame(() => {
-        isProgrammaticScrollRef.current = false;
-      });
-      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
+      const pxPerSec = (wpmRef.current / 145) * 54 * speedMultRef.current;
+      const maxOffset = Math.max(0, track.scrollHeight - stage.clientHeight);
+      const nextOffset = Math.min(maxOffset, floatScrollTopRef.current + pxPerSec * dt);
+      applyGpuScrollOffset(nextOffset);
+      if (maxOffset > 0 && nextOffset >= maxOffset - 0.5) {
         setPlaying(false);
         return;
       }
@@ -276,7 +285,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     };
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, viewMode]);
+  }, [applyGpuScrollOffset, playing, viewMode]);
 
   const renderBadgePill = (badgeId: string, label: string, key: string, subtle = false) => {
     const resolved = badgeById.get(badgeId);
@@ -506,7 +515,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
             </button>
           </div>
 
-          {/* Continuous Speed Slider (0.25x–2.50x smooth drag + quick 1.0x reset) */}
+          {/* Continuous Speed Slider (0.2x–2.50x GPU sub-pixel smooth drag + quick 1.0x reset) */}
           {viewMode === 'scroll' && (
             <div className="inline-flex items-center gap-2 px-2.5 py-1 sq-sm bg-[var(--sc-inset)]/65 border border-[var(--sc-border-neutral)]">
               <span className="text-[11.5px] font-medium text-[var(--sc-muted)] select-none">
@@ -515,7 +524,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
               <input
                 type="range"
                 aria-label="Teleprompter scroll speed"
-                min={0.25}
+                min={0.2}
                 max={2.5}
                 step={0.05}
                 value={speedMult}
@@ -652,23 +661,31 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
 
           <div
             ref={scrollContainerRef}
-            onScroll={() => {
-              if (!isProgrammaticScrollRef.current && scrollContainerRef.current) {
-                if (
-                  Math.abs(
-                    scrollContainerRef.current.scrollTop - floatScrollTopRef.current
-                  ) > 1.5
-                ) {
-                  floatScrollTopRef.current = scrollContainerRef.current.scrollTop;
-                }
+            onWheel={(e) => {
+              applyGpuScrollOffset(floatScrollTopRef.current + e.deltaY);
+            }}
+            onTouchStart={(e) => {
+              touchStartYRef.current = e.touches[0]?.clientY ?? null;
+            }}
+            onTouchMove={(e) => {
+              const curY = e.touches[0]?.clientY;
+              if (curY !== undefined && touchStartYRef.current !== null) {
+                const dy = touchStartYRef.current - curY;
+                touchStartYRef.current = curY;
+                applyGpuScrollOffset(floatScrollTopRef.current + dy);
               }
             }}
+            onTouchEnd={() => {
+              touchStartYRef.current = null;
+            }}
             data-teleprompter-scroll-container="true"
-            className="h-full overflow-y-auto px-6 sm:px-14 teleprompter-scroll-mask"
+            data-scroll-y="0.00"
+            className="h-full overflow-hidden px-6 sm:px-14 teleprompter-scroll-mask"
           >
             <div
-              className="max-w-3xl mx-auto space-y-8 py-[40vh]"
-              style={{ fontFamily: fontStack }}
+              ref={scrollTrackRef}
+              className="max-w-3xl mx-auto space-y-8 pt-[40vh] pb-[44vh]"
+              style={{ fontFamily: fontStack, willChange: 'transform' }}
             >
               {cueBlocks.map((blk) => (
                 <div
