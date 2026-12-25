@@ -21,7 +21,6 @@ import {
   getSystemFontFamilies,
   restoreCustomFonts,
 } from './services/fonts/fontLoader';
-import { normalizeTypingSoundPrefs } from './services/audio/typingSounds';
 import { type AppThemeMode } from './types/scripty';
 import { importDocxFileToScript } from './services/import/docxImport';
 import type { FolderConnectionStatus } from './services/storage/StorageAdapter';
@@ -435,7 +434,6 @@ export function App() {
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
-        typingSound: normalizeTypingSoundPrefs(loadedIndex.settings?.typingSound),
         lastBackupAt: hasKnownBackupTarget ? loadedIndex.settings?.lastBackupAt : undefined,
         dashboardWidgets: migratedWidgets,
         dashboardSectionOrder: cleanedSections,
@@ -661,19 +659,6 @@ export function App() {
     }
     return counts;
   }, [activeScripts]);
-
-  const tsEnabled = index?.settings?.typingSound?.enabled;
-  const tsSwitchId = index?.settings?.typingSound?.switchId;
-  const tsVolume = index?.settings?.typingSound?.volume;
-  const normalizedTypingSoundPrefs = useMemo(
-    () =>
-      normalizeTypingSoundPrefs({
-        enabled: tsEnabled,
-        switchId: tsSwitchId,
-        volume: tsVolume,
-      }),
-    [tsEnabled, tsSwitchId, tsVolume]
-  );
 
   const handleCreateSpace = async (payload: CreateSpacePayload) => {
     const currentIndex = indexRef.current;
@@ -2276,14 +2261,6 @@ export function App() {
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
-            typingSoundPrefs={normalizedTypingSoundPrefs}
-            onUpdateTypingSoundPrefs={(nextSound) => {
-              const current = indexRef.current?.settings || index.settings;
-              handleUpdateSettings({
-                ...current,
-                typingSound: normalizeTypingSoundPrefs(nextSound),
-              });
-            }}
             saveStatus={saveStatus}
             onFlushSave={() => void flushPendingSave()}
             onToggleWritingEffects={() =>

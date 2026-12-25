@@ -119,12 +119,6 @@ export type BodyFontSizePreset = 'default' | 'medium' | 'comfortable' | 'large';
 export type SpotlightIntensity = 'subtle' | 'focused' | 'wide';
 export type WriterMode = 'off' | 'day' | 'night';
 
-export interface TypingSoundPrefs {
-  enabled: boolean;
-  switchId: string;
-  volume: number; // 0..1
-}
-
 export interface WriterModePrefs {
   spotlightIntensity: SpotlightIntensity;
   lineFocusDimming: boolean;
@@ -322,7 +316,6 @@ export interface AppSettings {
   writingEffectsEnabled: boolean;
   inspectorPinned?: boolean;
   writerModePrefs?: WriterModePrefs;
-  typingSound?: TypingSoundPrefs;
   banglaFont: string;
   englishFont: string;
   customFonts: CustomFont[];
