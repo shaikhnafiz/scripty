@@ -1,4 +1,5 @@
 import type { BlockType, ScriptBlock } from '../types/scripty';
+import { buildInlineBadgeHtml, BUILTIN_SCRIPT_BADGES } from '../utils/badges';
 import { createId } from '../utils/metrics';
 
 export interface SceneSnippetTemplate {
@@ -10,27 +11,33 @@ export interface SceneSnippetTemplate {
     type: BlockType;
     label?: string;
     content: string;
+    htmlContent?: string;
     calloutIcon?: string;
-    badges?: string[];
   }>;
 }
+
+const badgeById = new Map(BUILTIN_SCRIPT_BADGES.map((b) => [b.id, b]));
+const inlineTag = (id: 'broll' | 'cut' | 'sfx' | 'screen'): string => {
+  const b = badgeById.get(id);
+  return b ? buildInlineBadgeHtml(b) : '';
+};
 
 export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
   {
     id: 'youtube-long',
     label: 'YouTube Long',
     shortDesc: 'Hook, Intro, 3 Core Beats & Outro CTA',
-    keywords: 'youtube long form video full structure outline',
+    keywords: 'youtube long form video full structure outline scene segment',
     blocks: [
       {
         type: 'heading2',
         content: 'Cold Open / Hook (0:00 – 0:25)',
-        badges: ['cut'],
+        htmlContent: `${inlineTag('cut')} Cold Open / Hook (0:00 – 0:25)`,
       },
       {
         type: 'paragraph',
         content: 'Open directly with the central tension or high-stakes question before introducing yourself.',
-        badges: ['broll'],
+        htmlContent: `${inlineTag('broll')} Open directly with the central tension or high-stakes question before introducing yourself.`,
       },
       {
         type: 'heading3',
@@ -51,7 +58,7 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
       {
         type: 'bullet-list',
         content: 'Beat 2 — Escalate the stakes with a visual or sound shift.',
-        badges: ['sfx'],
+        htmlContent: `Beat 2 — Escalate the stakes with a visual or sound shift. ${inlineTag('sfx')}`,
       },
       {
         type: 'bullet-list',
@@ -70,8 +77,8 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
   {
     id: 'shorts-reels',
     label: 'Shorts / Reels',
-    shortDesc: 'Vertical 45s fast-paced script structure',
-    keywords: 'shorts reels tiktok vertical fast 60s',
+    shortDesc: 'Vertical 45s fast-paced script segment',
+    keywords: 'shorts reels tiktok vertical fast 60s scene',
     blocks: [
       {
         type: 'heading2',
@@ -81,12 +88,12 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
         type: 'callout',
         calloutIcon: '⚡',
         content: 'Pattern-interrupt hook: state the surprising outcome in the very first 2 seconds.',
-        badges: ['broll', 'sfx'],
+        htmlContent: `${inlineTag('broll')} ${inlineTag('sfx')} Pattern-interrupt hook: state the surprising outcome in the very first 2 seconds.`,
       },
       {
         type: 'paragraph',
         content: 'Rapid setup — keep every sentence under 12 words with a clean visual change every 2–3 seconds.',
-        badges: ['cut'],
+        htmlContent: `Rapid setup — keep every sentence under 12 words with a clean visual change every 2–3 seconds. ${inlineTag('cut')}`,
       },
       {
         type: 'paragraph',
@@ -97,19 +104,19 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
   {
     id: 'hook',
     label: 'Hook',
-    shortDesc: 'High-retention 15-second opener',
-    keywords: 'hook opener cold open retention intro',
+    shortDesc: 'High-retention 15-second opener segment',
+    keywords: 'hook opener cold open retention intro scene',
     blocks: [
       {
         type: 'callout',
         calloutIcon: '⚡',
         content: 'Hook Line: What if everything you believed about this scene happened for the opposite reason?',
-        badges: ['broll', 'sfx'],
+        htmlContent: `${inlineTag('broll')} ${inlineTag('sfx')} Hook Line: What if everything you believed about this scene happened for the opposite reason?`,
       },
       {
         type: 'paragraph',
         content: 'Stakes / Curiosity Gap: Show the visual proof on screen within 3 seconds while withholding the twist.',
-        badges: ['screen'],
+        htmlContent: `${inlineTag('screen')} Stakes / Curiosity Gap: Show the visual proof on screen within 3 seconds while withholding the twist.`,
       },
     ],
   },
@@ -117,12 +124,12 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
     id: 'sponsor-segment',
     label: 'Sponsor Segment',
     shortDesc: 'Natural transition, pitch, offer & bridge back',
-    keywords: 'sponsor ad segment integration read brand',
+    keywords: 'sponsor ad segment integration read brand scene',
     blocks: [
       {
         type: 'heading3',
         content: 'Sponsor Integration',
-        badges: ['cut'],
+        htmlContent: `${inlineTag('cut')} Sponsor Integration`,
       },
       {
         type: 'paragraph',
@@ -132,7 +139,7 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
         type: 'callout',
         calloutIcon: '📌',
         content: 'Key Talking Points: Core benefit · Personal example · Promo code / link in description.',
-        badges: ['screen'],
+        htmlContent: `${inlineTag('screen')} Key Talking Points: Core benefit · Personal example · Promo code / link in description.`,
       },
       {
         type: 'paragraph',
@@ -144,13 +151,13 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
     id: 'cta',
     label: 'CTA',
     shortDesc: 'Subscribe, comment prompt & next-video bridge',
-    keywords: 'cta call to action subscribe outro comment next video',
+    keywords: 'cta call to action subscribe outro comment next video scene',
     blocks: [
       {
         type: 'callout',
         calloutIcon: '🎬',
         content: 'Question CTA: Let me know in the comments which clue caught you off guard first.',
-        badges: ['screen'],
+        htmlContent: `${inlineTag('screen')} Question CTA: Let me know in the comments which clue caught you off guard first.`,
       },
       {
         type: 'paragraph',
@@ -165,8 +172,8 @@ export function instantiateSceneSnippetBlocks(snippet: SceneSnippetTemplate): Sc
     id: createId('blk'),
     type: draft.type,
     content: draft.content,
+    ...(draft.htmlContent ? { htmlContent: draft.htmlContent } : {}),
     ...(draft.label ? { label: draft.label } : {}),
     ...(draft.calloutIcon ? { calloutIcon: draft.calloutIcon } : {}),
-    ...(draft.badges && draft.badges.length > 0 ? { badges: [...draft.badges] } : {}),
   }));
 }

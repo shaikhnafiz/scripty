@@ -75,6 +75,7 @@ import {
 import { triggerBlobDownload } from '../services/export/docxExport';
 import { generateDocxBlobInBackground } from '../services/export/docxWorkerClient';
 import { generateAndDownloadPdf } from '../services/export/pdfExport';
+import { triggerTextScriptDownload } from '../services/export/textExport';
 import {
   ensureGoogleFontCached,
   getSystemFontFamilies,
@@ -208,7 +209,7 @@ interface ScriptEditorProps {
 interface SlashItem {
   id: string;
   label: string;
-  category: 'Database' | 'Headings' | 'Blocks' | 'Scene Templates' | 'Media';
+  category: 'Database' | 'Headings' | 'Blocks' | 'Cue Badges' | 'Scene Templates' | 'Media';
   icon: React.ReactNode;
   keywords: string;
   action: (blockId: string) => void;
@@ -393,7 +394,7 @@ function estimateBlockHeight(block: ScriptBlock, showTimingMeta = false): number
     block.type !== 'audio' &&
     block.type !== 'video';
   const metaExtra =
-    (showTimingMeta && isSpeakable ? 18 : 0) +
+    (showTimingMeta && isSpeakable ? 22 : 0) +
     (block.badges && block.badges.length > 0 && !(showTimingMeta && isSpeakable) ? 22 : 0);
 
   switch (block.type) {
@@ -540,6 +541,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const [badgePopover, setBadgePopover] = useState<{
     blockId: string;
     anchor: AnchorRect;
+    clickedBadgeEl?: HTMLElement;
+    clickedBadgeId?: string;
   } | null>(null);
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [badgesModalOpen, setBadgesModalOpen] = useState(false);
@@ -1244,6 +1247,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         targetBlk !== undefined &&
         targetBlk.type === 'paragraph' &&
         targetBlk.content.trim() === '' &&
+        !targetBlk.htmlContent?.includes('data-scripty-badge') &&
         (!targetBlk.badges || targetBlk.badges.length === 0);
 
       const next = [...baseBlocks];
@@ -1254,16 +1258,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       } else {
         const lastIdx = next.length - 1;
         const lastBlk = next[lastIdx];
-        if (
-          lastIdx >= 0 &&
-          lastBlk.type === 'paragraph' &&
-          lastBlk.content.trim() === '' &&
-          (!lastBlk.badges || lastBlk.badges.length === 0)
-        ) {
-          next.splice(lastIdx, 1, ...inserted);
-        } else {
-          next.push(...inserted);
-        }
+      const hasTrailingBlockContent =
+        lastIdx >= 0 &&
+        (lastBlk.type !== 'paragraph' ||
+          lastBlk.content.trim() !== '' ||
+          Boolean(lastBlk.htmlContent?.includes('data-scripty-badge')) ||
+          Boolean(lastBlk.badges?.length));
+      if (lastIdx >= 0 && !hasTrailingBlockContent) {
+        next.splice(lastIdx, 1, ...inserted);
+      } else {
+        next.push(...inserted);
+      }
       }
 
       setSlashState(null);
@@ -1274,15 +1279,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     [focusBlockAtEnd, focusedBlockId, showToast, stripTrigger, updateDoc]
   );
 
-  const toggleBlockBadge = useCallback(
-    (blockId: string, badgeId: string) => {
+  const insertOrAttachBadge = useCallback(
+    (blockId: string, badge: ScriptBadge, replaceSlashTrigger = false) => {
+      const richHandle = richFieldRefs.current.get(blockId);
+      if (richHandle) {
+        setSlashState(null);
+        richHandle.insertInlineBadge(badge, replaceSlashTrigger);
+        return;
+      }
       const next = docRef.current.blocks.map((b) => {
         if (b.id !== blockId) return b;
         const current = Array.isArray(b.badges) ? b.badges : [];
-        const exists = current.includes(badgeId);
+        const exists = current.includes(badge.id);
         const updated = exists
-          ? current.filter((id) => id !== badgeId)
-          : [...current, badgeId];
+          ? current.filter((id) => id !== badge.id)
+          : [...current, badge.id];
         return {
           ...b,
           badges: updated.length > 0 ? updated : undefined,
@@ -1291,6 +1302,27 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       updateDoc(next, undefined, { immediateHistory: true });
     },
     [updateDoc]
+  );
+
+  const handleClickInlineBadge = useCallback(
+    (blockId: string, badgeEl: HTMLElement, badgeId: string) => {
+      const rect = badgeEl.getBoundingClientRect();
+      setTurnIntoMenu(null);
+      setColorPaletteBlockId(null);
+      setCustomColorPopover(null);
+      setBadgePopover({
+        blockId,
+        clickedBadgeEl: badgeEl,
+        clickedBadgeId: badgeId,
+        anchor: {
+          top: rect.top,
+          left: rect.left,
+          bottom: rect.bottom,
+          right: rect.right,
+        },
+      });
+    },
+    []
   );
 
   const convertBlockType = useCallback(
@@ -1440,6 +1472,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         keywords: 'divider hr line break ---',
         action: (blockId) => convertBlockType(blockId, 'divider'),
       },
+      ...allBadges.map((badge) => ({
+        id: `badge:${badge.id}`,
+        label: `[${badge.label}]`,
+        category: 'Cue Badges' as const,
+        icon: <Tag className="w-4 h-4" />,
+        keywords: `badge cue tag ${badge.label} ${badge.label.replace(/[-_\s]+/g, '')}`,
+        action: (blockId: string) => insertOrAttachBadge(blockId, badge, true),
+      })),
       ...SCENE_SNIPPET_TEMPLATES.map((snippet) => ({
         id: `tpl:${snippet.id}`,
         label: snippet.label,
@@ -1482,7 +1522,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           convertBlockType(blockId, 'video', { videoUrl: '', videoCaption: '' }),
       },
     ];
-  }, [stripTrigger, updateDoc, convertBlockType, insertSceneSnippet]);
+  }, [
+    stripTrigger,
+    updateDoc,
+    convertBlockType,
+    insertSceneSnippet,
+    allBadges,
+    insertOrAttachBadge,
+  ]);
 
   const filteredSlashItems = useMemo(() => {
     if (!slashState) return [];
@@ -1595,7 +1642,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       return { top: 200, left: 200, bottom: 228, right: 220 };
     };
 
-    const slashMatch = value.match(/(?:^|\s)\/([^\s/]*)$/);
+    const richHandle = richFieldRefs.current.get(blockId);
+    const caretOffset = richHandle ? richHandle.getCaretOffset() : value.length;
+    const textUpToCaret =
+      caretOffset >= 0 && caretOffset <= value.length
+        ? value.slice(0, caretOffset)
+        : value;
+
+    const slashMatch = textUpToCaret.match(/(?:^|\s)\/([^\s/]*)$/);
     if (slashMatch) {
       setSlashState({
         blockId,
@@ -1608,7 +1662,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     }
     setSlashState(null);
 
-    const hashMatch = value.match(/(?:^|\s)#([a-zA-Z0-9\u0980-\u09ff_-]*)$/);
+    const hashMatch = textUpToCaret.match(/(?:^|\s)#([a-zA-Z0-9\u0980-\u09ff_-]*)$/);
     if (hashMatch) {
       setHashState({ blockId, query: hashMatch[1], selectedIndex: 0 });
       return;
@@ -3616,30 +3670,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   Templates
                 </div>
 
-                {/* Built-in Reusable Scene / Hook / CTA Blocks */}
-                <div className="space-y-1.5">
-                  <div className="px-1 text-[12px] font-medium text-[var(--sc-muted-soft)]">
-                    Insert Scene / Hook / CTA
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SCENE_SNIPPET_TEMPLATES.map((snippet) => (
-                      <Tooltip key={snippet.id} content={snippet.shortDesc} side="top">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            insertSceneSnippet(snippet);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sq-xs bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] text-[12.5px] font-medium text-[var(--sc-text)] transition-colors"
-                        >
-                          <LayoutTemplate className="w-3.5 h-3.5 text-[var(--sc-accent)]/85 shrink-0" />
-                          <span>{snippet.label}</span>
-                        </button>
-                      </Tooltip>
-                    ))}
-                  </div>
-                </div>
-
                 <button
                   onClick={() => {
                     setMenuOpen(false);
@@ -3727,6 +3757,28 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <span className="text-[13.5px] font-medium">
                       {exportingPdf ? 'Exporting...' : 'PDF'}
                     </span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      const file = triggerTextScriptDownload(docRef.current, 'txt', allBadges);
+                      showToast(`Exported ${file}`);
+                    }}
+                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                  >
+                    <FileText className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
+                    <span className="text-[13.5px] font-medium">TXT</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      const file = triggerTextScriptDownload(docRef.current, 'md', allBadges);
+                      showToast(`Exported ${file}`);
+                    }}
+                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                  >
+                    <FileDown className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
+                    <span className="text-[13.5px] font-medium">Markdown</span>
                   </button>
                 </div>
               </div>
@@ -4617,27 +4669,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     return (
                       <div
                         data-block-meta-line="true"
-                        className="app-ui-font flex flex-wrap items-center gap-1.5 mb-1 select-none min-h-[18px]"
+                        className="app-ui-font flex flex-wrap items-center justify-end gap-2 mb-1.5 select-none min-h-[20px]"
                       >
-                        {showTimingLine && (
-                          <span
-                            className={`text-[11.5px] font-medium tabular-nums tracking-tight ${
-                              isWriterAny ? 'text-[#7A6857]' : 'text-[var(--sc-muted-soft)]'
-                            } ${blkWords > 0 ? 'opacity-85' : 'opacity-45'}`}
-                          >
-                            {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
-                          </span>
-                        )}
-                        {showTimingLine && resolvedBlockBadges.length > 0 && (
-                          <span
-                            className={`text-[11px] ${
-                              isWriterAny ? 'text-[#8C7862]/45' : 'text-[var(--sc-muted-soft)]/50'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            ·
-                          </span>
-                        )}
                         {resolvedBlockBadges.map((badge) => {
                           const style = getBadgeVisualStyle(badge.color, isPaperDark);
                           return (
@@ -4658,8 +4691,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                                   },
                                 });
                               }}
-                              title={`${badge.label} — click to edit cues`}
-                              className="inline-flex items-center gap-1 px-1.5 py-[1px] sq-xs text-[11px] font-semibold leading-tight border transition-opacity hover:opacity-90"
+                              title={`${badge.label} — click to insert/remove cues`}
+                              className="inline-flex items-center gap-1 px-1.5 py-[1px] sq-xs text-[11.5px] font-semibold leading-tight border transition-opacity hover:opacity-90"
                               style={{
                                 backgroundColor: style.bg,
                                 borderColor: style.border,
@@ -4674,6 +4707,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             </button>
                           );
                         })}
+                        {showTimingLine && (
+                          <span
+                            className={`text-[12.5px] font-medium tabular-nums tracking-tight ${
+                              isWriterAny ? 'text-[#6E5C4B]' : 'text-[var(--sc-muted)]'
+                            } ${blkWords > 0 ? 'opacity-85' : 'opacity-45'}`}
+                          >
+                            {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
+                          </span>
+                        )}
                       </div>
                     );
                   })()}
@@ -4703,6 +4745,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                       onSelectionActive={setSelectionInfo}
+                      badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
                       onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                       onUndo={handleUndo}
                       onRedo={handleRedo}
@@ -4748,7 +4793,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
-                        onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                        badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
+                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
@@ -4784,7 +4832,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
-                        onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                        badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
+                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="List item..."
@@ -4837,7 +4888,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
-                        onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                        badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
+                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="To-do / Script beat..."
@@ -4921,7 +4975,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                             onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                             onSelectionActive={setSelectionInfo}
-                            onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                            badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
+                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                             onUndo={handleUndo}
                             onRedo={handleRedo}
                             placeholder="Write inside this collapsible scene or section..."
@@ -4996,7 +5053,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                           onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                           onSelectionActive={setSelectionInfo}
-                          onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                          badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
+                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                           onUndo={handleUndo}
                           onRedo={handleRedo}
                           placeholder="Director cue, [SFX], [B-Roll], or voiceover note..."
@@ -5107,7 +5167,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                         onSelectionActive={setSelectionInfo}
-                        onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                        badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
+                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                         onUndo={handleUndo}
                         onRedo={handleRedo}
                         placeholder="Quotation or memorable line..."
@@ -5345,11 +5408,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
                       onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
                       onSelectionActive={setSelectionInfo}
+                      badgeLookup={badgeById}
+                      isDarkPaper={isPaperDark}
+                      onClickInlineBadge={handleClickInlineBadge}
                       onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
                       onUndo={handleUndo}
                       onRedo={handleRedo}
                       placeholder={
                         block.content === '' &&
+                        !block.htmlContent?.includes('data-scripty-badge') &&
                         (index === doc.blocks.length - 1 || isFocused || isBodyCompletelyBlank)
                           ? 'Type / to add a block  ·  Press Alt + Enter to insert a new section below'
                           : ''
@@ -6050,11 +6117,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <button
                         key={badge.id}
                         type="button"
-                        onClick={() => toggleBlockBadge(targetBlock.id, badge.id)}
+                        onClick={() => {
+                          insertOrAttachBadge(targetBlock.id, badge, false);
+                          setTurnIntoMenu(null);
+                        }}
                         className={`inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12px] font-medium border transition-all ${
                           attached
                             ? 'ring-1 ring-[var(--sc-accent)]'
-                            : 'opacity-70 hover:opacity-100'
+                            : 'opacity-80 hover:opacity-100'
                         }`}
                         style={{
                           backgroundColor: style.bg,
@@ -6275,12 +6345,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           );
         })()}
 
-      {/* PORTAL: Block Cue Badges Picker */}
+      {/* PORTAL: Block Cue Badges Picker (Inline Insert or Remove Clicked Badge) */}
       {badgePopover &&
         (() => {
           const targetBlock = doc.blocks.find((b) => b.id === badgePopover.blockId);
           if (!targetBlock) return null;
-          const pos = computeApplePopoverPosition(badgePopover.anchor, 250, 260);
+          const pos = computeApplePopoverPosition(badgePopover.anchor, 256, 280);
+          const clickedBadge = badgePopover.clickedBadgeId
+            ? badgeById.get(badgePopover.clickedBadgeId)
+            : undefined;
           return createPortal(
             <div
               ref={floatingPortalRef}
@@ -6293,11 +6366,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 maxHeight: pos.maxHeight,
                 zIndex: 9999,
               }}
-              className="app-ui-font w-[250px] apple-popover p-3 animate-apple-popover space-y-2.5"
+              className="app-ui-font w-[256px] apple-popover p-3 animate-apple-popover space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
-                  Cue Badges
+                  {badgePopover.clickedBadgeEl ? 'Cue Badge' : 'Insert Inline Cue'}
                 </span>
                 <button
                   type="button"
@@ -6310,6 +6383,24 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   Manage Badges
                 </button>
               </div>
+              {badgePopover.clickedBadgeEl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = badgePopover.clickedBadgeEl;
+                    setBadgePopover(null);
+                    if (el) {
+                      richFieldRefs.current.get(targetBlock.id)?.removeInlineBadgeElement(el);
+                    }
+                  }}
+                  className="w-full px-2.5 py-1.5 sq-xs bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    Remove {clickedBadge ? `[${clickedBadge.label}]` : 'Badge'}
+                  </span>
+                </button>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {allBadges.map((badge) => {
                   const active = Boolean(targetBlock.badges?.includes(badge.id));
@@ -6318,12 +6409,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <button
                       key={badge.id}
                       type="button"
-                      onClick={() => toggleBlockBadge(targetBlock.id, badge.id)}
-                      aria-pressed={active}
+                      onClick={() => {
+                        insertOrAttachBadge(targetBlock.id, badge, false);
+                        setBadgePopover(null);
+                      }}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium border transition-all ${
                         active
                           ? 'ring-2 ring-[var(--sc-accent)]/70'
-                          : 'opacity-75 hover:opacity-100'
+                          : 'opacity-85 hover:opacity-100'
                       }`}
                       style={{
                         backgroundColor: style.bg,
@@ -6336,7 +6429,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         style={{ backgroundColor: style.dot }}
                       />
                       <span>{badge.label}</span>
-                      {active && <Check className="w-3 h-3 shrink-0" />}
                     </button>
                   );
                 })}

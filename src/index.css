@@ -616,3 +616,60 @@
 :root[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
   background: rgba(243, 230, 213, 0.28);
 }
+
+/* Inline Cue Badges rendered inside RichInlineField flow */
+[data-scripty-badge] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  margin: 0 2px;
+  border-radius: 6px;
+  border: 1px solid var(--sc-bdg-border, rgba(128, 0, 32, 0.22));
+  background: var(--sc-bdg-bg, rgba(128, 0, 32, 0.09));
+  color: var(--sc-bdg-text, #750924);
+  font-family: var(--scripty-font-stack);
+  font-size: 0.74em;
+  font-weight: 600;
+  line-height: 1.35;
+  vertical-align: baseline;
+  user-select: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 150ms ease, transform 120ms ease;
+}
+
+[data-scripty-badge]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--sc-bdg-dot, #800020);
+  flex-shrink: 0;
+}
+
+[data-scripty-badge]:hover {
+  opacity: 0.88;
+}
+
+/* Teleprompter soft top/bottom vignette mask for Scroll mode */
+.teleprompter-scroll-mask {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.4) 14%,
+    #000 30%,
+    #000 70%,
+    rgba(0, 0, 0, 0.4) 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.4) 14%,
+    #000 30%,
+    #000 70%,
+    rgba(0, 0, 0, 0.4) 86%,
+    transparent 100%
+  );
+}

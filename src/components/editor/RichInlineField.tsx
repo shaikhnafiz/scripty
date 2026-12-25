@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
-import type { BlockTextAlign } from '../../types/scripty';
+import type { BlockTextAlign, ScriptBadge } from '../../types/scripty';
+import { getBadgeVisualStyle } from '../../utils/badges';
 import {
   extractTextAlignFromHtml,
   findAncestorTag,
@@ -32,6 +33,8 @@ export interface RichSelectionInfo {
 
 export interface RichEditableHandle {
   focusAt: (offset?: number) => void;
+  insertInlineBadge: (badge: ScriptBadge, replaceSlashTrigger?: boolean) => void;
+  removeInlineBadgeElement: (badgeEl: HTMLElement) => void;
   isSelectionAtStart: () => boolean;
   getCaretOffset: () => number;
   getElement: () => HTMLDivElement | null;
@@ -51,27 +54,47 @@ interface RichInlineFieldProps {
   className?: string;
   style?: React.CSSProperties;
   ariaLabel?: string;
+  badgeLookup?: Map<string, ScriptBadge>;
+  isDarkPaper?: boolean;
   onChangeRich: (nextContent: string, nextHtml: string, immediateHistory?: boolean) => void;
   onDetectPasteAlign?: (align: BlockTextAlign) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
   onFocus?: () => void;
   onSelectionActive?: (info: RichSelectionInfo | null) => void;
+  onClickInlineBadge?: (blockId: string, badgeEl: HTMLElement, badgeId: string) => void;
   onRequestLink?: () => void;
   onUndo?: () => void;
   onRedo?: () => void;
 }
 
+function createInlineWalker(root: Node): TreeWalker {
+  return document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: (node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.parentElement?.closest('[data-scripty-badge]')
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const el = node as HTMLElement;
+        if (el.hasAttribute('data-scripty-badge')) return NodeFilter.FILTER_ACCEPT;
+        if (el.tagName === 'BR' && !el.hasAttribute('data-caret-sentinel')) {
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      }
+      return NodeFilter.FILTER_SKIP;
+    },
+  });
+}
+
 function getTextLengthInNode(root: Node): number {
   let len = 0;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const walker = createInlineWalker(root);
   let cur: Node | null;
   while ((cur = walker.nextNode())) {
     if (cur.nodeType === Node.TEXT_NODE) {
       len += (cur.nodeValue || '').length;
-    } else if (
-      (cur as HTMLElement).tagName === 'BR' &&
-      !(cur as HTMLElement).hasAttribute('data-caret-sentinel')
-    ) {
+    } else if (cur.nodeType === Node.ELEMENT_NODE) {
       len += 1;
     }
   }
@@ -139,9 +162,42 @@ function syncInlineHighlightPresentation(root: HTMLElement): void {
   }
 }
 
-function hydrateElementHtml(el: HTMLElement, targetHtml: string): void {
+function syncInlineBadgePresentation(
+  root: HTMLElement,
+  badgeLookup?: Map<string, ScriptBadge>,
+  isDarkPaper = false
+): void {
+  const pills = root.querySelectorAll<HTMLElement>('[data-scripty-badge]');
+  for (const pill of pills) {
+    const id = pill.getAttribute('data-scripty-badge') || '';
+    const resolved = badgeLookup?.get(id);
+    const label = resolved?.label || pill.getAttribute('data-badge-label') || pill.textContent || '';
+    if (label && pill.textContent !== label) {
+      pill.textContent = label;
+    }
+    if (label && pill.getAttribute('data-badge-label') !== label) {
+      pill.setAttribute('data-badge-label', label);
+    }
+    if (pill.getAttribute('contenteditable') !== 'false') {
+      pill.setAttribute('contenteditable', 'false');
+    }
+    const style = getBadgeVisualStyle(resolved?.color || 'rose', isDarkPaper);
+    pill.style.setProperty('--sc-bdg-bg', style.bg);
+    pill.style.setProperty('--sc-bdg-border', style.border);
+    pill.style.setProperty('--sc-bdg-text', style.text);
+    pill.style.setProperty('--sc-bdg-dot', style.dot);
+  }
+}
+
+function hydrateElementHtml(
+  el: HTMLElement,
+  targetHtml: string,
+  badgeLookup?: Map<string, ScriptBadge>,
+  isDarkPaper = false
+): void {
   el.innerHTML = targetHtml;
   syncInlineHighlightPresentation(el);
+  syncInlineBadgePresentation(el, badgeLookup, isDarkPaper);
   // Ensure trailing <br> at block end has a caret-sentinel <br> so empty last line is focusable/measurable
   if (targetHtml.endsWith('<br>')) {
     const sentinel = document.createElement('br');
@@ -175,7 +231,7 @@ function setCaretCharacterOffsetWithin(element: HTMLElement, targetOffset: numbe
   }
 
   let remaining = targetOffset;
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const walker = createInlineWalker(element);
   let node: Node | null;
   let lastLeaf: Node | null = null;
 
@@ -192,10 +248,7 @@ function setCaretCharacterOffsetWithin(element: HTMLElement, targetOffset: numbe
         return;
       }
       remaining -= len;
-    } else if (
-      (node as HTMLElement).tagName === 'BR' &&
-      !(node as HTMLElement).hasAttribute('data-caret-sentinel')
-    ) {
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
       lastLeaf = node;
       if (remaining <= 1) {
         range.setStartAfter(node);
@@ -236,11 +289,14 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       className = '',
       style,
       ariaLabel,
+      badgeLookup,
+      isDarkPaper = false,
       onChangeRich,
       onDetectPasteAlign,
       onKeyDown,
       onFocus,
       onSelectionActive,
+      onClickInlineBadge,
       onRequestLink,
       onUndo,
       onRedo,
@@ -259,12 +315,13 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         const rawHtml = el.innerHTML;
         const sanitized = sanitizeInlineHtml(rawHtml);
         syncInlineHighlightPresentation(el);
+        syncInlineBadgePresentation(el, badgeLookup, isDarkPaper);
         if (sanitized === lastHtmlRef.current) return;
         const plain = htmlToPlainText(sanitized);
         lastHtmlRef.current = sanitized;
         onChangeRich(plain, sanitized, immediateHistory);
       },
-      [onChangeRich]
+      [badgeLookup, isDarkPaper, onChangeRich]
     );
 
     useImperativeHandle(
@@ -279,6 +336,145 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
           } else {
             setCaretCharacterOffsetWithin(el, offset);
           }
+        },
+        insertInlineBadge: (badge: ScriptBadge, replaceSlashTrigger = false) => {
+          const el = elRef.current;
+          if (!el) return;
+          el.focus();
+          const sel = window.getSelection();
+
+          const createBadgeSpan = () => {
+            const span = document.createElement('span');
+            span.setAttribute('data-scripty-badge', badge.id);
+            span.setAttribute('data-badge-label', badge.label);
+            span.setAttribute('contenteditable', 'false');
+            span.textContent = badge.label;
+            return span;
+          };
+
+          if (replaceSlashTrigger) {
+            // Strip trailing /query directly before the active caret (or fallback backwards)
+            const badgeEl = createBadgeSpan();
+            const spaceNode = document.createTextNode('\u00A0');
+            if (
+              sel &&
+              sel.rangeCount > 0 &&
+              el.contains(sel.getRangeAt(0).startContainer) &&
+              sel.getRangeAt(0).startContainer.nodeType === Node.TEXT_NODE
+            ) {
+              const curText = sel.getRangeAt(0).startContainer as Text;
+              const off = sel.getRangeAt(0).startOffset;
+              const beforeText = (curText.nodeValue || '').slice(0, off);
+              const slashIdx = beforeText.lastIndexOf('/');
+              if (slashIdx !== -1) {
+                const afterCaret = (curText.nodeValue || '').slice(off);
+                curText.nodeValue = beforeText.slice(0, slashIdx);
+                const parent = curText.parentNode || el;
+                parent.insertBefore(badgeEl, curText.nextSibling);
+                parent.insertBefore(spaceNode, badgeEl.nextSibling);
+                if (afterCaret) {
+                  parent.insertBefore(
+                    document.createTextNode(afterCaret),
+                    spaceNode.nextSibling
+                  );
+                }
+                const r = document.createRange();
+                r.setStart(spaceNode, 1);
+                r.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(r);
+                emitNormalizedChange(true);
+                return;
+              }
+            }
+
+            const walker = createInlineWalker(el);
+            const textNodes: Text[] = [];
+            let cur: Node | null;
+            while ((cur = walker.nextNode())) {
+              if (cur.nodeType === Node.TEXT_NODE) textNodes.push(cur as Text);
+            }
+            for (let i = textNodes.length - 1; i >= 0; i--) {
+              const t = textNodes[i];
+              const val = t.nodeValue || '';
+              const slashIdx = val.lastIndexOf('/');
+              if (slashIdx !== -1) {
+                t.nodeValue = val.slice(0, slashIdx);
+                const parent = t.parentNode || el;
+                parent.insertBefore(badgeEl, t.nextSibling);
+                parent.insertBefore(spaceNode, badgeEl.nextSibling);
+                if (sel) {
+                  const r = document.createRange();
+                  r.setStart(spaceNode, 1);
+                  r.collapse(true);
+                  sel.removeAllRanges();
+                  sel.addRange(r);
+                }
+                emitNormalizedChange(true);
+                return;
+              }
+            }
+          }
+
+          let range: Range | null = null;
+          if (sel && sel.rangeCount > 0) {
+            const curRange = sel.getRangeAt(0);
+            if (el.contains(curRange.commonAncestorContainer)) {
+              range = curRange.cloneRange();
+            }
+          }
+
+          const badgeEl = createBadgeSpan();
+          const spaceNode = document.createTextNode(' ');
+
+          if (range) {
+            range.deleteContents();
+            range.insertNode(spaceNode);
+            range.insertNode(badgeEl);
+            if (sel) {
+              const after = document.createRange();
+              after.setStartAfter(spaceNode);
+              after.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(after);
+            }
+          } else {
+            const sentinel = el.querySelector('br[data-caret-sentinel="true"]');
+            if (sentinel) {
+              el.insertBefore(badgeEl, sentinel);
+              el.insertBefore(spaceNode, sentinel);
+            } else {
+              el.appendChild(badgeEl);
+              el.appendChild(spaceNode);
+            }
+            if (sel) {
+              const after = document.createRange();
+              after.setStartAfter(spaceNode);
+              after.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(after);
+            }
+          }
+          emitNormalizedChange(true);
+        },
+        removeInlineBadgeElement: (badgeEl: HTMLElement) => {
+          const el = elRef.current;
+          if (!el || !el.contains(badgeEl)) return;
+          const prevSib = badgeEl.previousSibling;
+          const nextSib = badgeEl.nextSibling;
+          badgeEl.parentNode?.removeChild(badgeEl);
+          // Clean up duplicate adjacent whitespace left behind
+          if (
+            nextSib &&
+            nextSib.nodeType === Node.TEXT_NODE &&
+            /^\s/.test(nextSib.nodeValue || '') &&
+            (!prevSib ||
+              (prevSib.nodeType === Node.TEXT_NODE && /\s$/.test(prevSib.nodeValue || '')))
+          ) {
+            nextSib.nodeValue = (nextSib.nodeValue || '').replace(/^\s+/, '');
+          }
+          el.focus();
+          emitNormalizedChange(true);
         },
         isSelectionAtStart: () => {
           const el = elRef.current;
@@ -309,19 +505,25 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       if (sanitizeInlineHtml(el.innerHTML) !== targetHtml) {
         const hadFocus = document.activeElement === el;
         const savedOffset = hadFocus ? getCaretCharacterOffsetWithin(el) : 0;
-        hydrateElementHtml(el, targetHtml);
+        hydrateElementHtml(el, targetHtml, badgeLookup, isDarkPaper);
         lastHtmlRef.current = targetHtml;
         if (hadFocus) {
           setCaretCharacterOffsetWithin(el, Math.min(savedOffset, getTextLengthInNode(el)));
         }
       }
-    }, [content, htmlContent]);
+    }, [content, htmlContent, badgeLookup, isDarkPaper]);
+
+    useEffect(() => {
+      const el = elRef.current;
+      if (!el) return;
+      syncInlineBadgePresentation(el, badgeLookup, isDarkPaper);
+    }, [badgeLookup, isDarkPaper]);
 
     useEffect(() => {
       const el = elRef.current;
       if (!el) return;
       const targetHtml = getBlockHtml(content, htmlContent);
-      hydrateElementHtml(el, targetHtml);
+      hydrateElementHtml(el, targetHtml, badgeLookup, isDarkPaper);
       lastHtmlRef.current = targetHtml;
       if (autoFocus) {
         requestAnimationFrame(() => {
@@ -506,7 +708,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       const wrapper = document.createElement('div');
       wrapper.appendChild(range.cloneContents());
       const cleanedHtml = sanitizeInlineHtml(wrapper.innerHTML);
-      const plainText = htmlToPlainText(cleanedHtml) || sel.toString();
+      const plainText = htmlToPlainText(cleanedHtml, { includeBadges: true }) || sel.toString();
       const effectiveAlign = textAlign || 'left';
       const alignedHtml =
         effectiveAlign !== 'left'
@@ -544,6 +746,14 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
 
     const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
       const target = e.target as HTMLElement | null;
+      const badgeEl = target?.closest<HTMLElement>('[data-scripty-badge]');
+      if (badgeEl && onClickInlineBadge) {
+        e.preventDefault();
+        e.stopPropagation();
+        const badgeId = badgeEl.getAttribute('data-scripty-badge') || '';
+        onClickInlineBadge(blockId, badgeEl, badgeId);
+        return;
+      }
       const link = target?.closest('a');
       if (link && (e.metaKey || e.ctrlKey || link.getAttribute('href'))) {
         const safe = isSafeUrl(link.getAttribute('href'));

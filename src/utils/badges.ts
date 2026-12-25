@@ -104,7 +104,18 @@ const DARK_BADGE_STYLES: Record<
   },
 };
 
-export function normalizeBadgeColorId(color?: string): BadgeColorId {
+export function normalizeHexBadgeColor(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return null;
+}
+
+export function normalizeBadgeColorId(color?: string): BadgeColorId | string {
   if (
     color === 'amber' ||
     color === 'burgundy' ||
@@ -115,7 +126,14 @@ export function normalizeBadgeColorId(color?: string): BadgeColorId {
   ) {
     return color;
   }
-  return 'rose';
+  return normalizeHexBadgeColor(color) ?? 'rose';
+}
+
+export function resolveBadgeColorHex(color?: string): string {
+  const hex = normalizeHexBadgeColor(color);
+  if (hex) return hex;
+  const found = BADGE_COLOR_CHOICES.find((c) => c.id === color);
+  return found?.swatch ?? '#D45060';
 }
 
 export function normalizeCustomBadges(raw?: ScriptBadge[] | null): ScriptBadge[] {
@@ -143,10 +161,69 @@ export function resolveAllBadges(customBadges?: ScriptBadge[] | null): ScriptBad
   return [...BUILTIN_SCRIPT_BADGES, ...normalizeCustomBadges(customBadges)];
 }
 
+function buildHexBadgeStyle(
+  hex: string,
+  isDark: boolean
+): { bg: string; border: string; text: string; dot: string } {
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+  const mix = (tr: number, tg: number, tb: number, ratio: number) => {
+    const mr = Math.round(r + (tr - r) * ratio);
+    const mg = Math.round(g + (tg - g) * ratio);
+    const mb = Math.round(b + (tb - b) * ratio);
+    return `#${mr.toString(16).padStart(2, '0')}${mg.toString(16).padStart(2, '0')}${mb
+      .toString(16)
+      .padStart(2, '0')}`.toUpperCase();
+  };
+
+  if (isDark) {
+    const textHex = luminance < 0.62 ? mix(245, 239, 230, 0.58) : hex;
+    return {
+      bg: `rgba(${r}, ${g}, ${b}, 0.22)`,
+      border: `rgba(${r}, ${g}, ${b}, 0.42)`,
+      text: textHex,
+      dot: hex,
+    };
+  }
+
+  const textHex = luminance > 0.34 ? mix(28, 22, 20, 0.46) : hex;
+  return {
+    bg: `rgba(${r}, ${g}, ${b}, 0.12)`,
+    border: `rgba(${r}, ${g}, ${b}, 0.30)`,
+    text: textHex,
+    dot: hex,
+  };
+}
+
 export function getBadgeVisualStyle(
   color: string,
   isDark: boolean
 ): { bg: string; border: string; text: string; dot: string } {
   const key = normalizeBadgeColorId(color);
-  return isDark ? DARK_BADGE_STYLES[key] : LIGHT_BADGE_STYLES[key];
+  if (
+    key === 'amber' ||
+    key === 'burgundy' ||
+    key === 'rose' ||
+    key === 'plum' ||
+    key === 'slate' ||
+    key === 'sage'
+  ) {
+    return isDark ? DARK_BADGE_STYLES[key] : LIGHT_BADGE_STYLES[key];
+  }
+  return buildHexBadgeStyle(normalizeHexBadgeColor(key) ?? '#D45060', isDark);
+}
+
+export function buildInlineBadgeHtml(badge: Pick<ScriptBadge, 'id' | 'label'>): string {
+  const esc = (s: string) =>
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  const safeId = esc(badge.id);
+  const safeLabel = esc(badge.label);
+  return `<span data-scripty-badge="${safeId}" data-badge-label="${safeLabel}" contenteditable="false">${safeLabel}</span>`;
 }

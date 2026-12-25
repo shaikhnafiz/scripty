@@ -42,10 +42,20 @@ export function plainTextToHtml(text: string): string {
   return escapeHtml(text).replace(/\r?\n/g, '<br>');
 }
 
-export function htmlToPlainText(html: string): string {
+export function htmlToPlainText(
+  html: string,
+  options?: { includeBadges?: boolean }
+): string {
+  const includeBadges = Boolean(options?.includeBadges);
   if (!html) return '';
   if (typeof document === 'undefined') {
-    return html
+    const badgePass = includeBadges
+      ? html.replace(
+          /<span[^>]*data-scripty-badge="[^"]*"[^>]*data-badge-label="([^"]*)"[^>]*>[\s\S]*?<\/span>/gi,
+          '[$1]'
+        )
+      : html.replace(/<span[^>]*data-scripty-badge="[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '');
+    return badgePass
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<[^>]+>/g, '')
       .replace(/&nbsp;/g, ' ')
@@ -58,7 +68,62 @@ export function htmlToPlainText(html: string): string {
   el.innerHTML = html
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(div|p|li)>/gi, '\n');
-  return (el.textContent || '').replace(/\u00A0/g, ' ').replace(/\n+$/g, '');
+
+  const badgeSpans = Array.from(el.querySelectorAll<HTMLElement>('[data-scripty-badge]'));
+  for (const span of badgeSpans) {
+    if (includeBadges) {
+      const label = (span.getAttribute('data-badge-label') || span.textContent || '').trim();
+      span.replaceWith(document.createTextNode(label ? `[${label}]` : ''));
+    } else {
+      span.remove();
+    }
+  }
+
+  return (el.textContent || '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/^ +| +$/gm, '')
+    .replace(/\n+$/g, '');
+}
+
+export function htmlToMarkdownText(html: string): string {
+  if (!html) return '';
+  if (typeof document === 'undefined') {
+    return htmlToPlainText(html, { includeBadges: true });
+  }
+  const root = document.createElement('div');
+  root.innerHTML = sanitizeInlineHtml(html);
+
+  const serialize = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return (node.textContent || '').replace(/\u00A0/g, ' ');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    const el = node as HTMLElement;
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'BR') return '\n';
+    if (el.hasAttribute('data-scripty-badge')) {
+      const label = (el.getAttribute('data-badge-label') || el.textContent || '').trim();
+      return label ? `[${label}]` : '';
+    }
+    const inner = Array.from(el.childNodes).map(serialize).join('');
+    if (!inner) return '';
+    if (tag === 'B' || tag === 'STRONG') return `**${inner}**`;
+    if (tag === 'I' || tag === 'EM') return `*${inner}*`;
+    if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') return `~~${inner}~~`;
+    if (tag === 'CODE') return `\`${inner}\``;
+    if (tag === 'A') {
+      const href = el.getAttribute('href');
+      return href ? `[${inner}](${href})` : inner;
+    }
+    return inner;
+  };
+
+  return Array.from(root.childNodes)
+    .map(serialize)
+    .join('')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n+$/g, '');
 }
 
 const ALLOWED_INLINE_TAGS = new Set([
@@ -139,6 +204,19 @@ function sanitizeNode(node: Node, outDoc: Document): Node | null {
   if (normalizedTag === 'strong') normalizedTag = 'b';
   if (normalizedTag === 'em') normalizedTag = 'i';
   if (normalizedTag === 'strike' || normalizedTag === 'del') normalizedTag = 's';
+
+  // Preserve atomic inline cue badge pills without inline theme colors baked in
+  if (normalizedTag === 'span' && src.hasAttribute('data-scripty-badge')) {
+    const badgeId = (src.getAttribute('data-scripty-badge') || '').trim();
+    const badgeLabel = (src.getAttribute('data-badge-label') || src.textContent || '').trim();
+    if (!badgeId || !badgeLabel) return null;
+    const badgeEl = outDoc.createElement('span');
+    badgeEl.setAttribute('data-scripty-badge', badgeId);
+    badgeEl.setAttribute('data-badge-label', badgeLabel);
+    badgeEl.setAttribute('contenteditable', 'false');
+    badgeEl.textContent = badgeLabel;
+    return badgeEl;
+  }
 
   const el = outDoc.createElement(normalizedTag);
 
@@ -273,6 +351,14 @@ function walkInlineRuns(
     return;
   }
 
+  if (el.hasAttribute('data-scripty-badge')) {
+    const label = (el.getAttribute('data-badge-label') || el.textContent || '').trim();
+    if (label) {
+      runs.push({ ...inherited, bold: true, color: '#800020', text: `[${label}]` });
+    }
+    return;
+  }
+
   const nextStyle: Omit<InlineRun, 'text'> = { ...inherited };
   if (tag === 'B' || tag === 'STRONG') nextStyle.bold = true;
   if (tag === 'I' || tag === 'EM') nextStyle.italic = true;
@@ -358,7 +444,12 @@ export function replaceAllInInlineHtml(
   root.innerHTML = sanitizeInlineHtml(htmlContent);
   let count = 0;
 
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement?.closest('[data-scripty-badge]')
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
   const textNodes: Text[] = [];
   let n: Node | null;
   while ((n = walker.nextNode())) {
@@ -409,7 +500,12 @@ export function stripTrailingTriggerFromBlock(
   let toRemove = Math.max(0, fullText.length - nextPlain.length);
 
   if (toRemove > 0) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.parentElement?.closest('[data-scripty-badge]')
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+    });
     const textNodes: Text[] = [];
     let n: Node | null;
     while ((n = walker.nextNode())) textNodes.push(n as Text);

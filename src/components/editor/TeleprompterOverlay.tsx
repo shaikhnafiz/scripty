@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ScriptBadge, ScriptBlock } from '../../types/scripty';
 import { getBadgeVisualStyle } from '../../utils/badges';
-import { countBlockWords, estimateSpeakingSeconds } from '../../utils/metrics';
+import { getBlockHtml } from '../../utils/richText';
 
 interface TeleprompterOverlayProps {
   title: string;
@@ -27,26 +27,89 @@ interface TeleprompterOverlayProps {
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5] as const;
 
+type TeleprompterSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'badge'; badgeId: string; label: string }
+  | { kind: 'break' };
+
 function isTeleprompterReadableBlock(block: ScriptBlock): boolean {
   if (block.type === 'infotable' || block.type === 'divider') return false;
   if (block.type === 'image' && !block.imageCaption?.trim()) return false;
-  const text = (block.label || '') + (block.content || '') + (block.videoCaption || '') + (block.audioTitle || '');
-  return text.trim().length > 0 || (block.tableData && block.tableData.length > 0) || Boolean(block.badges?.length);
+  const text =
+    (block.label || '') +
+    (block.content || '') +
+    (block.videoCaption || '') +
+    (block.audioTitle || '');
+  return (
+    text.trim().length > 0 ||
+    (block.tableData && block.tableData.length > 0) ||
+    Boolean(block.badges?.length) ||
+    Boolean(block.htmlContent?.includes('data-scripty-badge'))
+  );
 }
 
-function getTeleprompterBlockText(block: ScriptBlock): string {
+function parseBlockSegments(block: ScriptBlock): TeleprompterSegment[] {
   if (block.type === 'toggle') {
     const head = block.label?.trim();
-    const body = block.content.trim();
-    return head && body ? `${head}\n${body}` : head || body;
+    const bodySegments = parseInlineSegments(block.content, block.htmlContent);
+    if (head && bodySegments.length > 0) {
+      return [{ kind: 'text', text: head }, { kind: 'break' }, ...bodySegments];
+    }
+    return head ? [{ kind: 'text', text: head }] : bodySegments;
   }
   if (block.type === 'table' && block.tableData) {
-    return block.tableData.map((r) => r.filter(Boolean).join(' · ')).filter(Boolean).join('\n');
+    const txt = block.tableData
+      .map((r) => r.filter(Boolean).join(' · '))
+      .filter(Boolean)
+      .join('\n');
+    return txt ? [{ kind: 'text', text: txt }] : [];
   }
-  if (block.type === 'image') return block.imageCaption?.trim() || '';
-  if (block.type === 'audio') return block.audioTitle?.trim() || '';
-  if (block.type === 'video') return block.videoCaption?.trim() || block.videoUrl || '';
-  return block.content;
+  if (block.type === 'image') {
+    const c = block.imageCaption?.trim() || '';
+    return c ? [{ kind: 'text', text: c }] : [];
+  }
+  if (block.type === 'audio') {
+    const t = block.audioTitle?.trim() || '';
+    return t ? [{ kind: 'text', text: t }] : [];
+  }
+  if (block.type === 'video') {
+    const v = block.videoCaption?.trim() || block.videoUrl || '';
+    return v ? [{ kind: 'text', text: v }] : [];
+  }
+  return parseInlineSegments(block.content, block.htmlContent);
+}
+
+function parseInlineSegments(content: string, htmlContent?: string): TeleprompterSegment[] {
+  if (!htmlContent || typeof document === 'undefined') {
+    return content ? [{ kind: 'text', text: content }] : [];
+  }
+  const container = document.createElement('div');
+  container.innerHTML = getBlockHtml(content, htmlContent);
+  const out: TeleprompterSegment[] = [];
+
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const txt = (node.textContent || '').replace(/\u00A0/g, ' ');
+      if (txt) out.push({ kind: 'text', text: txt });
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as HTMLElement;
+    if (el.tagName.toUpperCase() === 'BR') {
+      if (!el.hasAttribute('data-caret-sentinel')) out.push({ kind: 'break' });
+      return;
+    }
+    if (el.hasAttribute('data-scripty-badge')) {
+      const badgeId = el.getAttribute('data-scripty-badge') || '';
+      const label = (el.getAttribute('data-badge-label') || el.textContent || '').trim();
+      if (label) out.push({ kind: 'badge', badgeId, label });
+      return;
+    }
+    for (const child of Array.from(el.childNodes)) walk(child);
+  };
+
+  for (const child of Array.from(container.childNodes)) walk(child);
+  return out;
 }
 
 export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
@@ -76,12 +139,14 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     return found >= 0 ? found : 0;
   });
   const [viewMode, setViewMode] = useState<'cue' | 'scroll'>('cue');
+  // Playing only applies to Scroll mode; Cue mode is strictly a manual stepper
   const [playing, setPlaying] = useState(false);
-  const [fontSizePx, setFontSizePx] = useState<number>(36);
+  const [fontSizePx, setFontSizePx] = useState<number>(35);
   const [speedMult, setSpeedMult] = useState<number>(1);
-  const [cueProgress, setCueProgress] = useState<number>(0);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const floatScrollTopRef = useRef<number>(0);
+
   const safeIndex = cueBlocks.length === 0 ? 0 : Math.min(currentIndex, cueBlocks.length - 1);
   const activeBlock = cueBlocks[safeIndex] ?? null;
 
@@ -90,7 +155,6 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
       if (cueBlocks.length === 0) return;
       const clamped = Math.max(0, Math.min(cueBlocks.length - 1, nextIdx));
       setCurrentIndex(clamped);
-      setCueProgress(0);
     },
     [cueBlocks.length]
   );
@@ -100,7 +164,10 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     onExit(cueBlocks[safeIndex]?.id ?? initialBlockId);
   }, [cueBlocks, initialBlockId, onExit, safeIndex]);
 
-  // Global keyboard handler in capture phase so Space never scrolls or triggers editor shortcuts underneath
+  // Global keyboard handler:
+  // - Esc always exits
+  // - Space toggles Play/Pause strictly in Scroll mode (ignored safely in Cue mode)
+  // - Arrows step blocks in Cue mode, or nudge scroll in Scroll mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -112,7 +179,9 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
-        setPlaying((p) => !p);
+        if (viewMode === 'scroll') {
+          setPlaying((p) => !p);
+        }
         return;
       }
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
@@ -121,7 +190,9 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         if (viewMode === 'cue') {
           goToIndex(safeIndex + 1);
         } else if (scrollContainerRef.current) {
-          scrollContainerRef.current.scrollBy({ top: 140, behavior: 'smooth' });
+          const nextTop = scrollContainerRef.current.scrollTop + 120;
+          floatScrollTopRef.current = nextTop;
+          scrollContainerRef.current.scrollTop = nextTop;
         }
         return;
       }
@@ -131,7 +202,9 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         if (viewMode === 'cue') {
           goToIndex(safeIndex - 1);
         } else if (scrollContainerRef.current) {
-          scrollContainerRef.current.scrollBy({ top: -140, behavior: 'smooth' });
+          const nextTop = Math.max(0, scrollContainerRef.current.scrollTop - 120);
+          floatScrollTopRef.current = nextTop;
+          scrollContainerRef.current.scrollTop = nextTop;
         }
       }
     };
@@ -139,47 +212,21 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [goToIndex, handleExit, safeIndex, viewMode]);
 
-  // Auto-advance timer in per-block Cue mode
-  useEffect(() => {
-    if (!playing || viewMode !== 'cue' || !activeBlock) return;
-    const words = Math.max(4, countBlockWords(activeBlock));
-    const baseSec = estimateSpeakingSeconds(words, wpm);
-    const dwellMs = Math.max(1800, Math.round((baseSec / speedMult) * 1000));
-    const startedAt = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const pct = Math.min(1, (now - startedAt) / dwellMs);
-      setCueProgress(pct);
-      if (pct >= 1) {
-        if (safeIndex < cueBlocks.length - 1) {
-          setCurrentIndex(safeIndex + 1);
-          setCueProgress(0);
-        } else {
-          setPlaying(false);
-          setCueProgress(1);
-        }
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [activeBlock, cueBlocks.length, playing, safeIndex, speedMult, viewMode, wpm]);
-
-  // Continuous scroll rAF loop in Scroll mode
+  // Continuous sub-pixel-accurate scroll rAF loop in Scroll mode
   useEffect(() => {
     if (!playing || viewMode !== 'scroll') return;
     const el = scrollContainerRef.current;
     if (!el) return;
+    floatScrollTopRef.current = el.scrollTop;
     let lastTime = performance.now();
     let rafId = 0;
-    const pxPerSec = Math.max(24, (wpm / 145) * 48 * speedMult);
+    const pxPerSec = Math.max(26, (wpm / 145) * 52 * speedMult);
 
     const step = (now: number) => {
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
-      el.scrollTop += pxPerSec * dt;
+      floatScrollTopRef.current += pxPerSec * dt;
+      el.scrollTop = floatScrollTopRef.current;
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
         setPlaying(false);
         return;
@@ -190,35 +237,53 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [playing, speedMult, viewMode, wpm]);
 
-  const renderBadgeRow = (badgeIds?: string[], subtle = false) => {
-    if (!badgeIds || badgeIds.length === 0) return null;
-    const resolved = badgeIds
+  const renderBadgePill = (badgeId: string, label: string, key: string, subtle = false) => {
+    const resolved = badgeById.get(badgeId);
+    const style = getBadgeVisualStyle(resolved?.color || 'rose', isDark);
+    return (
+      <span
+        key={key}
+        className={`app-ui-font inline-flex items-center gap-1.5 px-2.5 py-0.5 mx-1 sq-xs text-[0.5em] font-semibold tracking-wide border align-middle ${
+          subtle ? 'opacity-65' : ''
+        }`}
+        style={{
+          backgroundColor: style.bg,
+          borderColor: style.border,
+          color: style.text,
+        }}
+      >
+        <span
+          className="w-1.5 h-1.5 rounded-full shrink-0"
+          style={{ backgroundColor: style.dot }}
+        />
+        <span>{resolved?.label || label}</span>
+      </span>
+    );
+  };
+
+  const renderBlockContent = (block: ScriptBlock, subtle = false) => {
+    const segments = parseBlockSegments(block);
+    const legacyBadges = (block.badges || [])
       .map((id) => badgeById.get(id))
       .filter((b): b is ScriptBadge => Boolean(b));
-    if (resolved.length === 0) return null;
+
     return (
-      <div className={`flex flex-wrap items-center gap-2 ${subtle ? 'opacity-65' : ''}`}>
-        {resolved.map((badge) => {
-          const style = getBadgeVisualStyle(badge.color, isDark);
-          return (
-            <span
-              key={badge.id}
-              className="app-ui-font inline-flex items-center gap-1.5 px-2.5 py-0.5 sq-xs text-[12px] font-semibold tracking-wide border"
-              style={{
-                backgroundColor: style.bg,
-                borderColor: style.border,
-                color: style.text,
-              }}
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: style.dot }}
-              />
-              <span>{badge.label}</span>
-            </span>
-          );
-        })}
-      </div>
+      <>
+        {legacyBadges.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            {legacyBadges.map((b) => renderBadgePill(b.id, b.label, `leg-${b.id}`, subtle))}
+          </div>
+        )}
+        <span>
+          {segments.map((seg, i) => {
+            if (seg.kind === 'break') return <br key={`br-${i}`} />;
+            if (seg.kind === 'badge') {
+              return renderBadgePill(seg.badgeId, seg.label, `bdg-${i}`, subtle);
+            }
+            return <React.Fragment key={`txt-${i}`}>{seg.text}</React.Fragment>;
+          })}
+        </span>
+      </>
     );
   };
 
@@ -232,33 +297,71 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
       aria-label="Teleprompter Cue Mode"
       data-panel-dark={isDark ? 'true' : undefined}
       className={`fixed inset-0 z-50 flex flex-col transition-colors duration-200 ${
-        isDark
-          ? 'bg-[#120F0E] text-[#F5EFE6]'
-          : 'bg-[#FFF9F2] text-[#1D1D1F]'
+        isDark ? 'bg-[#120F0E] text-[#F5EFE6]' : 'bg-[#FFF9F2] text-[#1D1D1F]'
       }`}
     >
-      {/* Minimal Top Control Bar */}
+      {/* Interactive Top Control Bar (blur on click prevents Space from double-firing buttons) */}
       <header
-        className={`app-ui-font px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
-          playing ? 'opacity-35 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'
+        className={`relative z-30 app-ui-font px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
+          viewMode === 'scroll' && playing
+            ? 'opacity-45 hover:opacity-100 focus-within:opacity-100'
+            : 'opacity-100'
         } ${
-          isDark
-            ? 'bg-[#181312]/90 border-white/[0.08]'
-            : 'bg-[#FFFDF9]/90 border-[#E6DDD0]'
+          isDark ? 'bg-[#181312]/95 border-white/[0.08]' : 'bg-[#FFFDF9]/95 border-[#E6DDD0]'
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setPlaying((p) => !p)}
-            aria-label={playing ? 'Pause teleprompter (Space)' : 'Play teleprompter (Space)'}
-            className="inline-flex items-center gap-2 h-9 px-3.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[13.5px] font-semibold transition-colors shrink-0"
-          >
-            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            <span>{playing ? 'Playing' : 'Paused'}</span>
-          </button>
+          {viewMode === 'scroll' ? (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setPlaying((p) => !p);
+              }}
+              aria-label={playing ? 'Pause scrolling (Space)' : 'Play scrolling (Space)'}
+              className="inline-flex items-center gap-2 h-9 px-3.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[13.5px] font-semibold transition-colors shrink-0 cursor-pointer"
+            >
+              {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              <span>{playing ? 'Playing' : 'Paused'}</span>
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safeIndex <= 0}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  goToIndex(safeIndex - 1);
+                }}
+                aria-label="Previous block"
+                className="inline-flex items-center gap-1 h-9 px-3 sq-sm bg-[var(--sc-inset)]/80 hover:bg-[var(--sc-inset)] disabled:opacity-35 text-[var(--sc-text)] text-[13px] font-medium transition-colors cursor-pointer disabled:cursor-default"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                disabled={safeIndex >= cueBlocks.length - 1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  goToIndex(safeIndex + 1);
+                }}
+                aria-label="Next block"
+                className="inline-flex items-center gap-1 h-9 px-3 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-35 text-white text-[13px] font-semibold transition-colors cursor-pointer disabled:cursor-default"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
-          <span className="text-[13.5px] font-medium text-[var(--sc-muted)] tabular-nums shrink-0">
+          <span
+            data-teleprompter-counter="true"
+            className="text-[13.5px] font-medium text-[var(--sc-muted)] tabular-nums shrink-0"
+          >
             {cueBlocks.length === 0 ? '0 / 0' : `${safeIndex + 1} / ${cueBlocks.length}`}
           </span>
 
@@ -270,7 +373,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Cue vs Continuous Scroll mode switcher */}
+          {/* Cue (Manual Stepper) vs Scroll (Classic Prompter) mode switcher */}
           <div
             role="radiogroup"
             aria-label="Teleprompter display mode"
@@ -280,11 +383,13 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
               type="button"
               role="radio"
               aria-checked={viewMode === 'cue'}
-              onClick={() => {
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.currentTarget.blur();
                 setPlaying(false);
                 setViewMode('cue');
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium transition-colors cursor-pointer ${
                 viewMode === 'cue'
                   ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
                   : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
@@ -297,11 +402,13 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
               type="button"
               role="radio"
               aria-checked={viewMode === 'scroll'}
-              onClick={() => {
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.currentTarget.blur();
                 setPlaying(false);
                 setViewMode('scroll');
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium transition-colors cursor-pointer ${
                 viewMode === 'scroll'
                   ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
                   : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
@@ -317,70 +424,73 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
             <button
               type="button"
               aria-label="Decrease teleprompter font size"
-              onClick={() => setFontSizePx((s) => Math.max(24, s - 4))}
-              className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)]"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setFontSizePx((s) => Math.max(23, s - 3));
+              }}
+              className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] cursor-pointer"
             >
               <Minus className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[12.5px] font-medium text-[var(--sc-text-secondary)] tabular-nums w-10 text-center">
+            <span
+              data-teleprompter-fontsize="true"
+              className="text-[12.5px] font-medium text-[var(--sc-text-secondary)] tabular-nums w-10 text-center"
+            >
               {fontSizePx}px
             </span>
             <button
               type="button"
               aria-label="Increase teleprompter font size"
-              onClick={() => setFontSizePx((s) => Math.min(56, s + 4))}
-              className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)]"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setFontSizePx((s) => Math.min(59, s + 3));
+              }}
+              className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {/* Speed multiplier */}
-          <div className="inline-flex items-center p-0.5 sq-sm bg-[var(--sc-inset)]/65 border border-[var(--sc-border-neutral)]">
-            {SPEED_OPTIONS.map((sp) => (
-              <button
-                key={sp}
-                type="button"
-                onClick={() => setSpeedMult(sp)}
-                className={`px-2 py-1 sq-xs text-[12px] font-medium tabular-nums transition-colors ${
-                  speedMult === sp
-                    ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
-                    : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
-                }`}
-              >
-                {sp}x
-              </button>
-            ))}
-          </div>
-
-          {viewMode === 'cue' && (
-            <div className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                disabled={safeIndex <= 0}
-                onClick={() => goToIndex(safeIndex - 1)}
-                aria-label="Previous block"
-                className="h-9 w-9 flex items-center justify-center sq-sm bg-[var(--sc-inset)]/70 hover:bg-[var(--sc-inset)] disabled:opacity-35 text-[var(--sc-text)] transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                disabled={safeIndex >= cueBlocks.length - 1}
-                onClick={() => goToIndex(safeIndex + 1)}
-                aria-label="Next block"
-                className="h-9 w-9 flex items-center justify-center sq-sm bg-[var(--sc-inset)]/70 hover:bg-[var(--sc-inset)] disabled:opacity-35 text-[var(--sc-text)] transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+          {/* Speed multiplier (active for Scroll pacing) */}
+          {viewMode === 'scroll' && (
+            <div
+              role="group"
+              aria-label="Scroll speed"
+              className="inline-flex items-center p-0.5 sq-sm bg-[var(--sc-inset)]/65 border border-[var(--sc-border-neutral)]"
+            >
+              {SPEED_OPTIONS.map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  aria-pressed={speedMult === sp}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setSpeedMult(sp);
+                  }}
+                  className={`px-2 py-1 sq-xs text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
+                    speedMult === sp
+                      ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
+                      : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
+                  }`}
+                >
+                  {sp}x
+                </button>
+              ))}
             </div>
           )}
 
           <button
             type="button"
-            onClick={handleExit}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              handleExit();
+            }}
             aria-label="Exit Teleprompter"
-            className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] text-[var(--sc-text)] text-[13.5px] font-medium transition-colors"
+            className="inline-flex items-center gap-1.5 h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] text-[var(--sc-text)] text-[13.5px] font-medium transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
             <span>Exit</span>
@@ -397,26 +507,17 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
                 onClick={() => goToIndex(safeIndex - 1)}
                 className="cursor-pointer opacity-25 hover:opacity-50 transition-opacity line-clamp-2 text-[17px] leading-relaxed select-none"
               >
-                {getTeleprompterBlockText(prevBlock)}
+                {renderBlockContent(prevBlock, true)}
               </div>
             )}
 
             {activeBlock ? (
-              <div className="space-y-4">
-                {renderBadgeRow(activeBlock.badges)}
-                <div
-                  data-teleprompter-active="true"
-                  className="whitespace-pre-wrap break-words font-medium leading-[1.42] tracking-[-0.01em]"
-                  style={{ fontSize: `${fontSizePx}px` }}
-                >
-                  {getTeleprompterBlockText(activeBlock)}
-                </div>
-                <div className="w-full h-[2px] rounded-full bg-[var(--sc-border-neutral)] overflow-hidden">
-                  <div
-                    className="h-full bg-[var(--sc-accent-soft)] transition-none"
-                    style={{ width: `${Math.round(cueProgress * 100)}%` }}
-                  />
-                </div>
+              <div
+                data-teleprompter-active="true"
+                className="whitespace-pre-wrap break-words font-medium leading-[1.42] tracking-[-0.01em]"
+                style={{ fontSize: `${fontSizePx}px` }}
+              >
+                {renderBlockContent(activeBlock)}
               </div>
             ) : (
               <div className="text-center text-[18px] text-[var(--sc-muted)]">
@@ -427,51 +528,62 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
             {nextBlock && (
               <div
                 onClick={() => goToIndex(safeIndex + 1)}
-                className="cursor-pointer opacity-30 hover:opacity-55 transition-opacity line-clamp-2 text-[18px] leading-relaxed select-none space-y-1.5"
+                className="cursor-pointer opacity-25 hover:opacity-50 transition-opacity line-clamp-2 text-[18px] leading-relaxed select-none"
               >
-                {renderBadgeRow(nextBlock.badges, true)}
-                <div>{getTeleprompterBlockText(nextBlock)}</div>
+                {renderBlockContent(nextBlock, true)}
               </div>
             )}
           </div>
         </div>
       ) : (
-        <div
-          ref={scrollContainerRef}
-          className="flex-1 overflow-y-auto px-6 sm:px-14 py-16"
-        >
+        <div className="relative flex-1 overflow-hidden">
+          {/* Subtle Center Focal Reading Band */}
           <div
-            className="max-w-3xl mx-auto space-y-8 pb-[45vh]"
-            style={{ fontFamily: fontStack }}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[140px] border-y z-10 ${
+              isDark
+                ? 'bg-white/[0.02] border-white/[0.06]'
+                : 'bg-[#800020]/[0.025] border-[#800020]/[0.07]'
+            }`}
+          />
+          <div
+            ref={scrollContainerRef}
+            onScroll={() => {
+              if (scrollContainerRef.current) {
+                floatScrollTopRef.current = scrollContainerRef.current.scrollTop;
+              }
+            }}
+            data-teleprompter-scroll-container="true"
+            className="h-full overflow-y-auto px-6 sm:px-14 teleprompter-scroll-mask"
           >
-            {cueBlocks.map((blk, i) => (
-              <div
-                key={blk.id}
-                onClick={() => goToIndex(i)}
-                className={`space-y-2.5 transition-opacity cursor-pointer ${
-                  i === safeIndex ? 'opacity-100' : 'opacity-75 hover:opacity-100'
-                }`}
-              >
-                {renderBadgeRow(blk.badges)}
+            <div
+              className="max-w-3xl mx-auto space-y-9 py-[42vh]"
+              style={{ fontFamily: fontStack }}
+            >
+              {cueBlocks.map((blk) => (
                 <div
+                  key={blk.id}
+                  data-teleprompter-scroll-item="true"
                   className="whitespace-pre-wrap break-words leading-[1.48]"
-                  style={{ fontSize: `${Math.max(22, fontSizePx - 4)}px` }}
+                  style={{ fontSize: `${Math.max(20, fontSizePx - 3)}px` }}
                 >
-                  {getTeleprompterBlockText(blk)}
+                  {renderBlockContent(blk)}
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}
 
       {/* Quiet Key Hint Footer */}
       <footer
-        className={`app-ui-font px-6 py-2.5 text-center text-[12px] text-[var(--sc-muted-soft)] transition-opacity ${
-          playing ? 'opacity-25 hover:opacity-90' : 'opacity-80'
+        className={`relative z-30 app-ui-font px-6 py-2.5 text-center text-[12px] text-[var(--sc-muted-soft)] transition-opacity ${
+          viewMode === 'scroll' && playing ? 'opacity-25 hover:opacity-90' : 'opacity-80'
         }`}
       >
-        Space: Play / Pause · ↑ ↓ ← →: Step blocks · Esc: Exit
+        {viewMode === 'cue'
+          ? '↑ ↓ ← → or Prev / Next: Step block · Esc: Exit'
+          : 'Space: Play / Pause scroll · ↑ ↓: Nudge · Esc: Exit'}
       </footer>
     </div>
   );

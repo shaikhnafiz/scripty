@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Check, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
-import type { BadgeColorId, ScriptBadge } from '../../types/scripty';
+import { Check, Pencil, Pipette, Plus, Tag, Trash2, X } from 'lucide-react';
+import type { ScriptBadge } from '../../types/scripty';
 import {
   BADGE_COLOR_CHOICES,
   BUILTIN_SCRIPT_BADGES,
   getBadgeVisualStyle,
   normalizeBadgeColorId,
+  normalizeHexBadgeColor,
+  resolveBadgeColorHex,
 } from '../../utils/badges';
 import { createId } from '../../utils/metrics';
 
@@ -23,10 +25,10 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   onClose,
 }) => {
   const [newLabel, setNewLabel] = useState('');
-  const [newColor, setNewColor] = useState<BadgeColorId>('rose');
+  const [newColor, setNewColor] = useState<string>('rose');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState('');
-  const [editColor, setEditColor] = useState<BadgeColorId>('rose');
+  const [editColor, setEditColor] = useState<string>('rose');
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +37,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
     const created: ScriptBadge = {
       id: createId('bdg'),
       label: cleaned,
-      color: newColor,
+      color: normalizeBadgeColorId(newColor),
       builtIn: false,
     };
     onChangeCustomBadges([...customBadges, created]);
@@ -47,7 +49,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
     if (!cleaned) return;
     onChangeCustomBadges(
       customBadges.map((b) =>
-        b.id === id ? { ...b, label: cleaned, color: editColor } : b
+        b.id === id ? { ...b, label: cleaned, color: normalizeBadgeColorId(editColor) } : b
       )
     );
     setEditingId(null);
@@ -56,6 +58,58 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   const handleDelete = (id: string) => {
     onChangeCustomBadges(customBadges.filter((b) => b.id !== id));
     if (editingId === id) setEditingId(null);
+  };
+
+  const renderColorRow = (
+    activeColor: string,
+    onSelect: (color: string) => void,
+    inputAriaLabel: string
+  ) => {
+    const customHex = normalizeHexBadgeColor(activeColor);
+    const pickerValue = resolveBadgeColorHex(activeColor);
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {BADGE_COLOR_CHOICES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            title={c.label}
+            aria-label={`${inputAriaLabel} preset ${c.label}`}
+            onClick={() => onSelect(c.id)}
+            className={`w-5 h-5 rounded-full transition-transform ${
+              activeColor === c.id
+                ? 'scale-110 ring-2 ring-[var(--sc-accent)] ring-offset-1 ring-offset-[var(--sc-surface)]'
+                : 'opacity-80 hover:opacity-100'
+            }`}
+            style={{ backgroundColor: c.swatch }}
+          />
+        ))}
+
+        {/* Pencil / Eyedropper trigger backed by native OS/Chromium color picker */}
+        <label
+          title="Pick any custom color"
+          className={`relative inline-flex items-center gap-1.5 px-2 py-1 sq-xs text-[12px] font-medium border cursor-pointer transition-all ${
+            customHex
+              ? 'border-[var(--sc-accent)] bg-[var(--sc-accent-tint)] text-[var(--sc-accent)]'
+              : 'border-[var(--sc-border-neutral)] bg-[var(--sc-surface)] text-[var(--sc-text-secondary)] hover:border-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)]'
+          }`}
+        >
+          <span
+            className="w-3 h-3 rounded-full border border-black/15 shrink-0"
+            style={{ backgroundColor: pickerValue }}
+          />
+          <Pipette className="w-3.5 h-3.5 shrink-0" />
+          <span>{customHex || 'Custom'}</span>
+          <input
+            type="color"
+            aria-label={inputAriaLabel}
+            value={pickerValue}
+            onChange={(e) => onSelect(e.target.value.toUpperCase())}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          />
+        </label>
+      </div>
+    );
   };
 
   return (
@@ -77,7 +131,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
               <span>Visual & Audio Cue Badges</span>
             </h3>
             <p className="text-[13.5px] text-[var(--sc-muted)] mt-0.5">
-              Tag script blocks with production cues without affecting word counts.
+              Insert inline production cues into script lines without affecting word counts.
             </p>
           </div>
           <button
@@ -126,7 +180,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
           </div>
           {customBadges.length === 0 ? (
             <div className="px-3.5 py-3 sq-sm bg-[var(--sc-inset)]/45 text-[13.5px] text-[var(--sc-muted)]">
-              No custom badges yet. Add one below for recurring visual notes or edits.
+              No custom badges yet. Create one below with any color.
             </div>
           ) : (
             <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
@@ -172,22 +226,11 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                           <X className="w-4 h-4" />
                         </button>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {BADGE_COLOR_CHOICES.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            aria-label={`Color ${c.label}`}
-                            onClick={() => setEditColor(c.id)}
-                            className={`w-5 h-5 rounded-full transition-transform ${
-                              editColor === c.id
-                                ? 'scale-110 ring-2 ring-[var(--sc-accent)] ring-offset-1 ring-offset-[var(--sc-surface)]'
-                                : 'opacity-80 hover:opacity-100'
-                            }`}
-                            style={{ backgroundColor: c.swatch }}
-                          />
-                        ))}
-                      </div>
+                      {renderColorRow(
+                        editColor,
+                        setEditColor,
+                        `Edit color for ${badge.label}`
+                      )}
                     </div>
                   );
                 }
@@ -249,7 +292,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
               value={newLabel}
               maxLength={28}
               onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="e.g., VO Retake, Archival, Zoom"
+              placeholder="e.g., VO Retake, Pause, Zoom"
               className="flex-1 min-w-0 px-3 py-2 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
             />
             <button
@@ -261,22 +304,11 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
               <span>Add</span>
             </button>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[12.5px] text-[var(--sc-muted)] mr-1">Color:</span>
-            {BADGE_COLOR_CHOICES.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                aria-label={`New badge color ${c.label}`}
-                onClick={() => setNewColor(c.id)}
-                className={`w-5 h-5 rounded-full transition-transform ${
-                  newColor === c.id
-                    ? 'scale-110 ring-2 ring-[var(--sc-accent)] ring-offset-1 ring-offset-[var(--sc-surface)]'
-                    : 'opacity-80 hover:opacity-100'
-                }`}
-                style={{ backgroundColor: c.swatch }}
-              />
-            ))}
+          <div className="space-y-1.5">
+            <span className="block text-[12.5px] text-[var(--sc-muted)]">
+              Badge Color (Presets or Custom Picker):
+            </span>
+            {renderColorRow(newColor, setNewColor, 'New badge native color picker')}
           </div>
         </form>
       </div>
