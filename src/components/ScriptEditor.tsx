@@ -139,7 +139,11 @@ import {
   normalizeTemplateKeyword,
   normalizeTimingPacingPrefs,
 } from '../utils/metrics';
-import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
+import {
+  type AnchorRect,
+  computeApplePopoverPosition,
+  computeSidePopoverPosition,
+} from '../utils/popoverPosition';
 import { isDarkInkColor, resolveThemeHighlight, useIsDarkTheme } from '../utils/theme';
 import {
   getBlockHtml,
@@ -5151,7 +5155,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                               ? 'text-[19px]'
                               : block.type === 'heading4'
                                 ? 'text-[17px]'
-                                : 'text-[16px]'
+                                : block.type === 'heading5'
+                                  ? 'text-[15.5px]'
+                                  : 'text-[14.5px] uppercase tracking-[0.04em]'
                       }`}
                     />
                   )}
@@ -6395,7 +6401,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           const targetBlock = doc.blocks.find((b) => b.id === turnIntoMenu.blockId);
           if (!targetBlock) return null;
           const targetIndex = doc.blocks.findIndex((b) => b.id === targetBlock.id);
-          const pos = computeApplePopoverPosition(turnIntoMenu.anchor, 288, 520);
+          const pos = computeSidePopoverPosition(turnIntoMenu.anchor, 288, 520, { offset: 8 });
           const turnIntoOptions: Array<{
             type: BlockType;
             label: string;
@@ -6405,6 +6411,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             { type: 'heading1', label: 'Heading 1', Icon: Heading1 },
             { type: 'heading2', label: 'Heading 2', Icon: Heading2 },
             { type: 'heading3', label: 'Heading 3', Icon: Heading3 },
+            { type: 'heading4', label: 'Heading 4', Icon: Heading4 },
+            { type: 'heading5', label: 'Heading 5', Icon: Heading5 },
+            { type: 'heading6', label: 'Heading 6', Icon: Heading6 },
             { type: 'bullet-list', label: 'Bullet List', Icon: List },
             { type: 'numbered-list', label: 'Numbered List', Icon: ListOrdered },
             { type: 'todo', label: 'Checklist / Todo', Icon: CheckSquare },
@@ -6437,16 +6446,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               data-grip-menu-portal="true"
               style={{
                 position: 'fixed',
-                top: pos.top,
+                ...(pos.placement === 'top' && pos.bottom !== undefined
+                  ? { bottom: pos.bottom }
+                  : { top: pos.top }),
                 left: pos.left,
                 maxHeight: Math.min(pos.maxHeight, typeof window !== 'undefined' ? window.innerHeight - 24 : pos.maxHeight),
                 zIndex: 9999,
               }}
-              className="w-[288px] apple-popover p-2 overflow-y-auto overscroll-contain animate-apple-popover"
+              className="w-[288px] apple-popover p-2 overflow-y-auto overscroll-contain scrollbar-hidden animate-apple-popover"
             >
               {convertibleTypes.has(targetBlock.type) && (
-                <div className="mb-2">
-                  <div className="px-2 py-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
+                <div className="mb-1.5">
+                  <div className="px-2 py-0.5 text-[11.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
                     Turn Into
                   </div>
                   <div className="grid grid-cols-2 gap-1">
@@ -6460,13 +6471,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             turnBlockIntoType(targetBlock.id, type);
                             setTurnIntoMenu(null);
                           }}
-                          className={`w-full text-left px-2 py-1.5 sq-xs flex items-center justify-between gap-1.5 text-[13px] transition-colors ${
+                          className={`w-full text-left px-2 py-1 sq-xs flex items-center justify-between gap-1 text-[12.5px] transition-colors ${
                             active
                               ? 'bg-[var(--sc-accent-cta)] text-white font-medium'
                               : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                           }`}
                         >
-                          <span className="flex items-center gap-2 min-w-0">
+                          <span className="flex items-center gap-1.5 min-w-0">
                             <Icon className="w-3.5 h-3.5 shrink-0" />
                             <span className="truncate">{label}</span>
                           </span>
@@ -6475,7 +6486,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       );
                     })}
                   </div>
-                  <hr className="my-2 border-[var(--sc-border-neutral)]" />
+                  <hr className="my-1.5 border-[var(--sc-border-neutral)]" />
                 </div>
               )}
 

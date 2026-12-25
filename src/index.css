@@ -617,6 +617,15 @@
   background: rgba(243, 230, 213, 0.28);
 }
 
+.scrollbar-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
 /* Inline Cue Badges rendered inside RichInlineField flow */
 [data-scripty-badge] {
   display: inline-flex;
