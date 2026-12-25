@@ -43,6 +43,9 @@ interface SidebarProps {
   scriptCounts: Record<string, number>;
   archivedCount: number;
   writerDimmed?: boolean;
+  backupAttention?: boolean;
+  updateAvailable?: boolean;
+  updateVersion?: string;
   onSelectDashboard: () => void;
   onSelectSpace: (spaceId: string) => void;
   onCreateSpace: (payload: CreateSpacePayload) => void;
@@ -59,6 +62,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   scriptCounts,
   archivedCount,
   writerDimmed = false,
+  backupAttention = false,
+  updateAvailable = false,
+  updateVersion,
   onSelectDashboard,
   onSelectSpace,
   onCreateSpace,
@@ -485,35 +491,85 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </Tooltip>
 
-        <Tooltip content={`Settings · v${appVersion}`} side="right" disabled={!collapsed}>
-          <button
-            onClick={onSelectSettings}
-            className={`w-full flex items-center ${
-            collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
-          } sq-sm text-[15px] font-medium transition-all ${
-            activeView === 'settings'
-              ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-sm ring-1 ring-[var(--sc-border)]'
-              : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-accent-tint)]'
-          }`}
-        >
-          <span className="flex items-center gap-3 min-w-0">
-            <span className="w-[43px] h-[34px] shrink-0 flex items-center justify-center">
-              <Settings
-                strokeWidth={1.85}
-                className={`w-[22px] h-[22px] shrink-0 ${
-                  activeView === 'settings' ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
+        {(() => {
+          const settingsTooltipParts = ['Settings'];
+          if (backupAttention) settingsTooltipParts.push('Backup attention needed');
+          if (updateAvailable) {
+            settingsTooltipParts.push(
+              updateVersion ? `Update v${updateVersion} available` : 'Update available'
+            );
+          }
+          settingsTooltipParts.push(`v${appVersion}`);
+          const settingsTooltip = settingsTooltipParts.join(' · ');
+
+          return (
+            <Tooltip
+              content={settingsTooltip}
+              side="right"
+              disabled={!collapsed && !backupAttention && !updateAvailable}
+            >
+              <button
+                onClick={onSelectSettings}
+                className={`w-full relative flex items-center ${
+                  collapsed ? 'justify-center px-2 py-2' : 'justify-between px-2.5 py-2'
+                } sq-sm text-[15px] font-medium transition-all ${
+                  activeView === 'settings'
+                    ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-sm ring-1 ring-[var(--sc-border)]'
+                    : 'text-[var(--sc-text-secondary)] hover:bg-[var(--sc-accent-tint)]'
                 }`}
-              />
-            </span>
-            {!collapsed && <span className="truncate">Settings</span>}
-          </span>
-          {!collapsed && (
-            <span className="ml-auto text-[14px] text-[var(--sc-muted-soft)] font-normal tabular-nums shrink-0">
-              v{appVersion}
-            </span>
-          )}
-        </button>
-        </Tooltip>
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-[43px] h-[34px] shrink-0 flex items-center justify-center relative">
+                    <Settings
+                      strokeWidth={1.85}
+                      className={`w-[22px] h-[22px] shrink-0 ${
+                        activeView === 'settings' ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
+                      }`}
+                    />
+                    {collapsed && (backupAttention || updateAvailable) && (
+                      <span className="absolute top-1 right-1.5 flex items-center gap-0.5">
+                        {backupAttention && (
+                          <span
+                            aria-label="Backup attention needed"
+                            className="w-2 h-2 rounded-full bg-amber-500 animate-calm-pulse"
+                          />
+                        )}
+                        {updateAvailable && (
+                          <span
+                            aria-label="Update available"
+                            className="w-2 h-2 rounded-full bg-emerald-500"
+                          />
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  {!collapsed && <span className="truncate">Settings</span>}
+                  {!collapsed && (backupAttention || updateAvailable) && (
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {backupAttention && (
+                        <span
+                          aria-label="Backup attention needed"
+                          className="w-2 h-2 rounded-full bg-amber-500 animate-calm-pulse"
+                        />
+                      )}
+                      {updateAvailable && (
+                        <span
+                          aria-label="Update available"
+                          className="w-2 h-2 rounded-full bg-emerald-500"
+                        />
+                      )}
+                    </span>
+                  )}
+                </span>
+                {!collapsed && (
+                  <span className="ml-auto text-[14px] text-[var(--sc-muted-soft)] font-normal tabular-nums shrink-0">
+                    v{appVersion}
+                  </span>
+                )}
+              </button>
+            </Tooltip>
+          );
+        })()}
       </div>
 
       {/* PORTAL: Per-Space Overflow Menu (Edit / Delete) */}

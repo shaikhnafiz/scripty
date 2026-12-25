@@ -246,6 +246,68 @@ export interface FutureCloudSyncHook {
 
 export type AppThemeMode = 'light' | 'dark' | 'system';
 
+export type BackupErrorCode =
+  | 'DISCONNECTED'
+  | 'MISSING_MANIFEST'
+  | 'MASS_DELETE_HOLD'
+  | 'EPERM'
+  | 'EBUSY'
+  | 'ENOSPC'
+  | 'ABORTED'
+  | 'UNKNOWN';
+
+export interface PendingMassDeleteInfo {
+  previousScriptCount: number;
+  currentScriptCount: number;
+  missingCount: number;
+  missingScriptIds: string[];
+}
+
+export interface PersistedBackupState {
+  workspaceId: string | null;
+  needsCatchUp: boolean;
+  pendingSince: string | null;
+  lastAttemptedAt: string | null;
+  lastErrorCode: BackupErrorCode | null;
+  lastErrorMessage: string | null;
+  pendingMassDelete?: PendingMassDeleteInfo | null;
+  pendingMissingManifest?: boolean;
+}
+
+export interface BackupRunOptions {
+  confirmMassDelete?: boolean;
+  confirmFreshBackup?: boolean;
+}
+
+export interface QuitBackupProgressPayload {
+  phase: 'backing-up' | 'done' | 'deferred';
+  reason?: string;
+  lastBackupAt?: string;
+}
+
+export interface RestoreSlotInfo {
+  id: 'current' | 'previous';
+  label: string;
+  available: boolean;
+  timestamp: string | null;
+  scriptCount: number;
+  isLegacy?: boolean;
+}
+
+export interface RestoreSourcesInspection {
+  connected: boolean;
+  backupFolderPath?: string | null;
+  slots: RestoreSlotInfo[];
+}
+
+export interface RestoreMainResult {
+  ok: boolean;
+  restoredFrom?: 'current' | 'previous';
+  snapshotPath?: string | null;
+  error?: string;
+  status: unknown;
+}
+
 export interface AppSettings {
   theme?: AppThemeMode;
   mainFolderName?: string;

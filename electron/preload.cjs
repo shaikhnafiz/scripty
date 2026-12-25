@@ -30,12 +30,21 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
       ipcRenderer.removeListener('scripty:request-final-flush', handler);
     };
   },
+  onQuitBackupProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('scripty:quit-backup-progress', handler);
+    return () => {
+      ipcRenderer.removeListener('scripty:quit-backup-progress', handler);
+    };
+  },
   notifyFinalFlushDone: () => {
     ipcRenderer.send('scripty:final-flush-done');
   },
   storage: {
     init: () => ipcRenderer.invoke('scripty:storage:init'),
     getStatus: () => ipcRenderer.invoke('scripty:storage:status'),
+    refreshStatus: () => ipcRenderer.invoke('scripty:storage:refresh-status'),
     loadIndex: () => ipcRenderer.invoke('scripty:storage:load-index'),
     saveIndex: (index) => ipcRenderer.invoke('scripty:storage:save-index', index),
     loadScript: (scriptId) => ipcRenderer.invoke('scripty:storage:load-script', scriptId),
@@ -63,7 +72,11 @@ contextBridge.exposeInMainWorld('scriptyDesktop', {
     loadFont: (fontId, fileName) => ipcRenderer.invoke('scripty:storage:load-font', fontId, fileName),
     deleteFont: (fontId, fileName) =>
       ipcRenderer.invoke('scripty:storage:delete-font', fontId, fileName),
-    runBackupNow: () => ipcRenderer.invoke('scripty:storage:run-backup'),
+    runBackupNow: (options) => ipcRenderer.invoke('scripty:storage:run-backup', options),
+    detachBackupFolder: () => ipcRenderer.invoke('scripty:storage:detach-backup'),
+    inspectRestoreSources: () => ipcRenderer.invoke('scripty:storage:inspect-restore-sources'),
+    restoreMainFromBackup: (slotId) =>
+      ipcRenderer.invoke('scripty:storage:restore-main-from-backup', slotId),
     pickBackupFolder: () => ipcRenderer.invoke('scripty:storage:pick-backup-folder'),
     pickBackupFolderInspect: () => ipcRenderer.invoke('scripty:storage:pick-backup-folder-inspect'),
     switchBackupFolder: (folderPath, options) =>

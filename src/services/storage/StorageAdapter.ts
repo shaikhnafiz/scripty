@@ -1,4 +1,11 @@
-import type { ScriptDocument, ScriptTemplate, WorkspaceIndex } from '../../types/scripty';
+import type {
+  BackupRunOptions,
+  PendingMassDeleteInfo,
+  PersistedBackupState,
+  ScriptDocument,
+  ScriptTemplate,
+  WorkspaceIndex,
+} from '../../types/scripty';
 
 export type StorageBackendMode = 'indexeddb' | 'fs-access' | 'electron-fs' | 'tauri';
 
@@ -20,6 +27,11 @@ export interface FolderConnectionStatus {
     writtenByAppVersion: string;
     currentSchemaVersion: number;
   } | null;
+  workspaceId?: string | null;
+  backupId?: string | null;
+  backupState?: PersistedBackupState;
+  pendingMassDelete?: PendingMassDeleteInfo | null;
+  pendingMissingManifest?: boolean;
 }
 
 /**
@@ -53,5 +65,5 @@ export interface StorageAdapter {
   loadFontBuffer(fontId: string, fileName?: string): Promise<ArrayBuffer | null>;
   deleteFontFile(fontId: string, fileName?: string): Promise<void>;
 
-  runBackupNow(): Promise<string | null>;
+  runBackupNow(options?: BackupRunOptions): Promise<string | null>;
 }

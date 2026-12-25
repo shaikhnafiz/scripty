@@ -115,13 +115,34 @@ function requestRendererFinalFlush() {
   });
 }
 
+function sendQuitProgress(payload) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('scripty:quit-backup-progress', payload);
+    }
+  } catch {
+    // Ignore progress send errors during shutdown
+  }
+}
+
 function runQuitFlushBarrier() {
   if (pendingFlushPromise) return pendingFlushPromise;
   pendingFlushPromise = (async () => {
+    let ceilingTimer = null;
     try {
-      await requestRendererFinalFlush();
-      await getWorkspaceStorage().shutdown();
+      const work = (async () => {
+        await requestRendererFinalFlush();
+        await getWorkspaceStorage().shutdown((progress) => sendQuitProgress(progress));
+      })();
+      const ceiling = new Promise((resolve) => {
+        ceilingTimer = setTimeout(() => {
+          sendQuitProgress({ phase: 'deferred', reason: 'timeout' });
+          resolve();
+        }, 6500);
+      });
+      await Promise.race([work, ceiling]);
     } finally {
+      if (ceilingTimer) clearTimeout(ceilingTimer);
       pendingFlushPromise = null;
     }
   })();
@@ -440,9 +461,16 @@ async function checkForGitHubUpdates(options = {}) {
     return checkInFlightPromise;
   }
 
+  if (options?.silent) {
+    // Keep startup auto-update check completely silent if offline/rate-limited;
+    // still surface detected 'available' / 'downloaded' releases normally.
+  }
+
   checkInFlightPromise = (async () => {
     const currentVersion = resolveScriptyAppVersion();
-    broadcastUpdateStatus({ state: 'checking' });
+    if (!options?.silent) {
+      broadcastUpdateStatus({ state: 'checking' });
+    }
 
     if (app.isPackaged) {
       try {
@@ -456,6 +484,9 @@ async function checkForGitHubUpdates(options = {}) {
       try {
         return await checkGitHubRestFallback(currentVersion);
       } catch (fallbackErr) {
+        if (options?.silent && lastUpdateStatus.state === 'idle') {
+          return lastUpdateStatus;
+        }
         return broadcastUpdateStatus({
           state: 'error',
           releaseUrl: GITHUB_RELEASES_URL,
@@ -468,6 +499,9 @@ async function checkForGitHubUpdates(options = {}) {
     try {
       return await checkGitHubRestFallback(currentVersion);
     } catch (err) {
+      if (options?.silent && lastUpdateStatus.state === 'idle') {
+        return lastUpdateStatus;
+      }
       return broadcastUpdateStatus({
         state: 'error',
         releaseUrl: GITHUB_RELEASES_URL,
@@ -786,6 +820,9 @@ app.whenReady().then(() => {
 
   ipcMain.handle('scripty:storage:init', async () => getWorkspaceStorage().initWorkspace());
   ipcMain.handle('scripty:storage:status', () => getWorkspaceStorage().getStatus());
+  ipcMain.handle('scripty:storage:refresh-status', async () =>
+    getWorkspaceStorage().refreshStatus()
+  );
   ipcMain.handle('scripty:storage:load-index', async () => getWorkspaceStorage().loadIndex());
   ipcMain.handle('scripty:storage:save-index', async (_e, idx) => {
     await getWorkspaceStorage().saveIndex(idx);
@@ -883,7 +920,18 @@ app.whenReady().then(() => {
     await getWorkspaceStorage().deleteFontFile(fontId, fileName);
     return true;
   });
-  ipcMain.handle('scripty:storage:run-backup', async () => getWorkspaceStorage().runBackupNow());
+  ipcMain.handle('scripty:storage:run-backup', async (_e, options) =>
+    getWorkspaceStorage().runBackupNow(options || {})
+  );
+  ipcMain.handle('scripty:storage:detach-backup', async () =>
+    getWorkspaceStorage().detachBackupFolder()
+  );
+  ipcMain.handle('scripty:storage:inspect-restore-sources', async () =>
+    getWorkspaceStorage().inspectRestoreSources()
+  );
+  ipcMain.handle('scripty:storage:restore-main-from-backup', async (_e, slotId) =>
+    getWorkspaceStorage().restoreMainFolderFromBackup(slotId)
+  );
   ipcMain.handle('scripty:storage:pick-backup-folder', async () => {
     const res = await dialog.showOpenDialog(mainWindow || undefined, {
       title: 'Choose Backup Folder',

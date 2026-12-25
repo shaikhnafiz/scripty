@@ -371,11 +371,29 @@
   animation: scriptyTooltipIn 135ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes scriptyCalmPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.9);
+  }
+}
+
+.animate-calm-pulse {
+  animation: scriptyCalmPulse 2.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-scripty-tooltip {
     animation: none;
     opacity: 1;
     transform: none;
+  }
+  .animate-calm-pulse {
+    animation: none;
   }
 }
 

@@ -1,4 +1,12 @@
 /// <reference types="vite/client" />
+import type {
+  BackupRunOptions,
+  PendingMassDeleteInfo,
+  PersistedBackupState,
+  QuitBackupProgressPayload,
+  RestoreMainResult,
+  RestoreSourcesInspection,
+} from './types/scripty';
 
 export type AppUpdateState =
   | 'idle'
@@ -42,6 +50,11 @@ export interface DesktopFolderStatus {
     writtenByAppVersion: string;
     currentSchemaVersion: number;
   } | null;
+  workspaceId?: string | null;
+  backupId?: string | null;
+  backupState?: PersistedBackupState;
+  pendingMassDelete?: PendingMassDeleteInfo | null;
+  pendingMissingManifest?: boolean;
 }
 
 export interface DesktopReadResult<T> {
@@ -63,6 +76,7 @@ export interface BackupHistorySummary {
 
 export interface BackupFolderInspection {
   sameFolder: boolean;
+  missingPreviousBackup?: boolean;
   invalidReason?: string;
   targetPath?: string;
   targetName?: string;
@@ -167,10 +181,12 @@ declare global {
       exportPdfFromHtml?: (htmlContent: string) => Promise<Uint8Array>;
       onUpdateStatus?: (callback: (status: AppUpdateStatus) => void) => () => void;
       onRequestFinalFlush?: (callback: () => void) => () => void;
+      onQuitBackupProgress?: (callback: (payload: QuitBackupProgressPayload) => void) => () => void;
       notifyFinalFlushDone?: () => void;
       storage?: {
         init: () => Promise<DesktopFolderStatus>;
         getStatus: () => Promise<DesktopFolderStatus>;
+        refreshStatus?: () => Promise<DesktopFolderStatus>;
         loadIndex: () => Promise<DesktopReadResult<unknown>>;
         saveIndex: (index: unknown) => Promise<boolean>;
         loadScript: (scriptId: string) => Promise<DesktopReadResult<unknown>>;
@@ -204,12 +220,15 @@ declare global {
         saveFont: (fontId: string, bytes: Uint8Array, fileName: string) => Promise<boolean>;
         loadFont: (fontId: string, fileName?: string) => Promise<Uint8Array | null>;
         deleteFont: (fontId: string, fileName?: string) => Promise<boolean>;
-        runBackupNow: () => Promise<string | null>;
+        runBackupNow: (options?: BackupRunOptions) => Promise<string | null>;
+        detachBackupFolder?: () => Promise<DesktopFolderStatus>;
+        inspectRestoreSources?: () => Promise<RestoreSourcesInspection>;
+        restoreMainFromBackup?: (slotId: 'current' | 'previous') => Promise<RestoreMainResult>;
         pickBackupFolder: () => Promise<DesktopFolderStatus | null>;
         pickBackupFolderInspect: () => Promise<BackupFolderInspection | null>;
         switchBackupFolder: (
           folderPath: string,
-          options?: { copyHistory?: boolean }
+          options?: { copyHistory?: boolean; resetBackupId?: boolean }
         ) => Promise<BackupSwitchResult>;
         inspectBackupHistory: (backupPath: string) => Promise<BackupHistorySummary>;
         copyBackupHistory: (

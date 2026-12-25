@@ -17,6 +17,7 @@ import {
   MoonStar,
   Palette,
   RefreshCw,
+  RotateCcw,
   RotateCw,
   Send,
   ShieldCheck,
@@ -41,7 +42,15 @@ import {
   loadGoogleFontsCatalog,
 } from '../services/fonts/googleFontsCatalog';
 import type { FolderConnectionStatus } from '../services/storage/StorageAdapter';
-import type { AppSettings, AppThemeMode, CustomFont, ScriptMetadata } from '../types/scripty';
+import type {
+  AppSettings,
+  AppThemeMode,
+  BackupRunOptions,
+  CustomFont,
+  RestoreMainResult,
+  RestoreSourcesInspection,
+  ScriptMetadata,
+} from '../types/scripty';
 import {
   ARCHIVE_RETENTION_PRESETS,
   clampRetentionDays,
@@ -80,7 +89,11 @@ interface SettingsViewProps {
   onApplyRetentionToExisting?: (days: number, basis: 'from-today' | 'from-archived') => void;
   onPickMainFolder: () => Promise<void>;
   onPickBackupFolder: () => Promise<void>;
-  onRunBackupNow: () => Promise<void>;
+  onRunBackupNow: (options?: BackupRunOptions) => Promise<void>;
+  onDetachBackupFolder?: () => Promise<void>;
+  onInspectRestoreSources?: () => Promise<RestoreSourcesInspection>;
+  onRestoreMainFolder?: (slotId: 'current' | 'previous') => Promise<RestoreMainResult>;
+  scrollToBackupNonce?: number;
 }
 
 const GITHUB_RELEASES_URL = 'https://github.com/shaikhnafiz/scripty/releases';
@@ -139,6 +152,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onPickMainFolder,
   onPickBackupFolder,
   onRunBackupNow,
+  onDetachBackupFolder,
+  onInspectRestoreSources,
+  onRestoreMainFolder,
+  scrollToBackupNonce = 0,
 }) => {
   const appVersion = useAppVersion();
   const [backingUp, setBackingUp] = useState(false);
@@ -176,6 +193,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const primaryFontInputRef = useRef<HTMLInputElement>(null);
   const secondaryFontInputRef = useRef<HTMLInputElement>(null);
+  const foldersSectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (scrollToBackupNonce > 0) {
+      foldersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [scrollToBackupNonce]);
 
   useEffect(() => {
     let active = true;
@@ -463,6 +487,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       : folderStatus.lastBackupAt || settings.lastBackupAt
     : undefined;
   const canRunBackup = folderStatus.fsSupported && folderStatus.backupFolderConnected;
+  const [restoreSources, setRestoreSources] = useState<RestoreSourcesInspection | null>(null);
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+  const [selectedRestoreSlot, setSelectedRestoreSlot] = useState<'current' | 'previous'>('current');
+  const [restoringMain, setRestoringMain] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isDesktopFs || !onInspectRestoreSources || !folderStatus.backupFolderConnected) {
+      return;
+    }
+    let active = true;
+    void onInspectRestoreSources().then((res) => {
+      if (active) setRestoreSources(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [
+    isDesktopFs,
+    onInspectRestoreSources,
+    folderStatus.backupFolderConnected,
+    folderStatus.backupFolderPath,
+    folderStatus.lastBackupAt,
+  ]);
+
+  const effectiveRestoreSources = canRunBackup ? restoreSources : null;
+  const hasAvailableRestoreSlot = Boolean(
+    canRunBackup && effectiveRestoreSources?.slots?.some((s) => s.available)
+  );
 
   const activeTheme: AppThemeMode = settings.theme ?? 'light';
 
@@ -547,7 +600,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </section>
 
       {/* Folders & Backup */}
-      <section className="space-y-4">
+      <section ref={foldersSectionRef} className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
@@ -577,10 +630,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onClick={async () => {
                 if (!canRunBackup) return;
                 setBackingUp(true);
-                await onRunBackupNow();
-                setBackingUp(false);
+                try {
+                  await onRunBackupNow();
+                } finally {
+                  setBackingUp(false);
+                }
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-card)] border border-[var(--sc-border)] hover:bg-[var(--sc-card-hover)] disabled:opacity-45 disabled:hover:bg-[var(--sc-card)] text-[14px] font-medium text-[var(--sc-text)] transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-card)] border border-[var(--sc-border)] hover:bg-[var(--sc-card-hover)] disabled:opacity-45 disabled:hover:bg-[var(--sc-card)] text-[14px] font-medium text-[var(--sc-text)] transition-colors shrink-0"
             >
               <RefreshCw className={`w-4 h-4 text-[var(--sc-accent)] ${backingUp ? 'animate-spin' : ''}`} />
               <span>{backingUp ? 'Backing up…' : 'Backup Now'}</span>
@@ -588,53 +644,227 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </Tooltip>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex items-center justify-between gap-4">
-            <div className="min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+          <div className="p-4 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold text-[var(--sc-muted)]">Main Folder</div>
               <div className="text-[16px] font-semibold text-[var(--sc-text)] truncate mt-0.5">
                 {folderStatus.mainFolderName || settings.mainFolderName || 'App Storage (Default)'}
               </div>
-              <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
-                Active scripts, spaces, and media.
-              </p>
+              {folderStatus.mainFolderPath ? (
+                <Tooltip content={folderStatus.mainFolderPath} side="top">
+                  <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 truncate">
+                    {folderStatus.mainFolderPath}
+                  </p>
+                </Tooltip>
+              ) : (
+                <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
+                  Active scripts, spaces, and media.
+                </p>
+              )}
+              {folderStatus.mainFolderPath && (
+                <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
+                  Active scripts, spaces, and media.
+                </p>
+              )}
             </div>
-            <button
-              onClick={onPickMainFolder}
-              disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] disabled:opacity-40 text-white text-[14px] font-medium hover:bg-[var(--sc-accent-cta-hover)] transition-colors"
-            >
-              <FolderOpen className="w-4 h-4" />
-              <span>Select</span>
-            </button>
+            <div className="self-center my-auto flex flex-col items-stretch gap-2 shrink-0 min-w-[118px]">
+              <button
+                type="button"
+                onClick={onPickMainFolder}
+                disabled={!folderStatus.fsSupported}
+                className="h-9 px-3.5 sq-sm w-full inline-flex items-center justify-center gap-2 bg-[var(--sc-accent-cta)] disabled:opacity-40 text-white text-[14px] font-medium hover:bg-[var(--sc-accent-cta-hover)] transition-colors"
+              >
+                <FolderOpen className="w-4 h-4 shrink-0" />
+                <span>Select</span>
+              </button>
+              <Tooltip
+                content={
+                  !isDesktopFs
+                    ? 'Desktop backup restore is available in the Scripty desktop app'
+                    : !canRunBackup
+                      ? 'Connect your Backup Folder first to restore'
+                      : !hasAvailableRestoreSlot
+                        ? 'No backup copy available yet to restore from'
+                        : 'Restore Main Folder from a Latest or Previous backup'
+                }
+                side="top"
+              >
+                <button
+                  type="button"
+                  disabled={!isDesktopFs || !hasAvailableRestoreSlot || restoringMain}
+                  onClick={async () => {
+                    if (!onInspectRestoreSources) return;
+                    setRestoreError(null);
+                    const fresh = await onInspectRestoreSources();
+                    setRestoreSources(fresh);
+                    const preferred =
+                      fresh.slots.find((s) => s.id === 'current' && s.available)?.id ||
+                      fresh.slots.find((s) => s.available)?.id ||
+                      'current';
+                    setSelectedRestoreSlot(preferred);
+                    setRestoreModalOpen(true);
+                  }}
+                  className="h-9 px-3.5 sq-sm w-full inline-flex items-center justify-center gap-2 bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] disabled:opacity-45 disabled:hover:bg-[var(--sc-bg)] text-[14px] font-medium text-[var(--sc-text)] transition-colors"
+                >
+                  <RotateCcw className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+                  <span>Restore</span>
+                </button>
+              </Tooltip>
+            </div>
           </div>
 
-          <div className="p-4 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex items-center justify-between gap-4">
-            <div className="min-w-0">
+          <div className="p-4 sq-md bg-[var(--sc-card)] border border-[var(--sc-border)] flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold text-[var(--sc-muted)]">Backup Folder</div>
               <div className="text-[16px] font-semibold text-[var(--sc-text)] truncate mt-0.5">
                 {backupFolderDisplay || 'Not selected'}
               </div>
+              {folderStatus.backupFolderPath && (
+                <Tooltip content={folderStatus.backupFolderPath} side="top">
+                  <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 truncate">
+                    {folderStatus.backupFolderPath}
+                  </p>
+                </Tooltip>
+              )}
               <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
                 {!hasBackupTarget
                   ? 'Select a folder for automatic copies.'
-                  : effectiveLastBackupAt
-                    ? `Last backed up: ${new Date(effectiveLastBackupAt).toLocaleTimeString()}${
-                        !folderStatus.backupFolderConnected ? ' (reconnect folder to update)' : ''
-                      }`
-                    : 'Not backed up yet.'}
+                  : !folderStatus.backupFolderConnected
+                    ? 'Drive or folder disconnected — reconnect to resume.'
+                    : effectiveLastBackupAt
+                      ? `Last backed up: ${new Date(effectiveLastBackupAt).toLocaleTimeString()}${
+                          folderStatus.backupState?.needsCatchUp ? ' · pending sync' : ''
+                        }`
+                      : 'Not backed up yet.'}
               </p>
             </div>
-            <button
-              onClick={onPickBackupFolder}
-              disabled={!folderStatus.fsSupported}
-              className="shrink-0 inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] disabled:opacity-40 text-[var(--sc-text)] text-[14px] font-medium hover:bg-[var(--sc-surface-hover)] transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4 text-[var(--sc-accent)]" />
-              <span>{backupFolderDisplay && !folderStatus.backupFolderConnected ? 'Reconnect' : 'Select'}</span>
-            </button>
+            <div className="self-center my-auto flex flex-col items-stretch gap-2 shrink-0 min-w-[118px]">
+              <button
+                type="button"
+                onClick={onPickBackupFolder}
+                disabled={!folderStatus.fsSupported}
+                className="h-9 px-3.5 sq-sm w-full inline-flex items-center justify-center gap-2 bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] disabled:opacity-40 text-[var(--sc-text)] text-[14px] font-medium hover:bg-[var(--sc-surface-hover)] transition-colors"
+              >
+                <ShieldCheck className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+                <span>{hasBackupTarget && !folderStatus.backupFolderConnected ? 'Reconnect' : 'Select'}</span>
+              </button>
+              {hasBackupTarget && onDetachBackupFolder && (
+                <button
+                  type="button"
+                  onClick={() => void onDetachBackupFolder()}
+                  className="h-9 px-3.5 sq-sm w-full inline-flex items-center justify-center bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] text-[var(--sc-text-secondary)] hover:text-[var(--sc-accent)] hover:border-[var(--sc-border-strong)] hover:bg-[var(--sc-accent-tint)] text-[14px] font-medium transition-colors"
+                >
+                  Detach
+                </button>
+              )}
+            </div>
           </div>
         </div>
+
+        {folderStatus.pendingMissingManifest && (
+          <div
+            role="alert"
+            className="px-4 py-3.5 sq-md border border-[var(--sc-border-strong)] bg-[var(--sc-accent-tint)] flex flex-wrap items-center justify-between gap-3 text-[14px]"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold text-[var(--sc-text)]">
+                  Backup folder is missing its previous backup record
+                </div>
+                <p className="text-[var(--sc-text-secondary)] leading-snug">
+                  This folder may have been emptied or formatted. Confirm creating a fresh backup or pick another folder.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={!canRunBackup || backingUp}
+                onClick={async () => {
+                  setBackingUp(true);
+                  try {
+                    await onRunBackupNow({ confirmFreshBackup: true });
+                  } finally {
+                    setBackingUp(false);
+                  }
+                }}
+                className="px-3.5 py-1.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-50 text-white text-[14px] font-medium transition-colors"
+              >
+                Confirm Fresh Backup
+              </button>
+            </div>
+          </div>
+        )}
+
+        {folderStatus.pendingMassDelete && (
+          <div
+            role="alert"
+            className="px-4 py-3.5 sq-md border border-[var(--sc-border-strong)] bg-[var(--sc-accent-tint)] flex flex-wrap items-center justify-between gap-3 text-[14px]"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-semibold text-[var(--sc-text)]">
+                  Large Deletion Hold ({folderStatus.pendingMassDelete.missingCount} of{' '}
+                  {folderStatus.pendingMassDelete.previousScriptCount} scripts missing)
+                </div>
+                <p className="text-[var(--sc-text-secondary)] leading-snug">
+                  Automatic backup paused so your backup copies are not replaced accidentally. Confirm only if you intended to delete these scripts.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={!canRunBackup || backingUp}
+                onClick={async () => {
+                  setBackingUp(true);
+                  try {
+                    await onRunBackupNow({ confirmMassDelete: true });
+                  } finally {
+                    setBackingUp(false);
+                  }
+                }}
+                className="px-3.5 py-1.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-50 text-white text-[14px] font-medium transition-colors"
+              >
+                Confirm Sync Deletions
+              </button>
+            </div>
+          </div>
+        )}
+
+        {!folderStatus.pendingMissingManifest &&
+          !folderStatus.pendingMassDelete &&
+          folderStatus.backupState?.lastErrorMessage && (
+            <div
+              role="status"
+              className="px-4 py-3 sq-sm border border-[var(--sc-border-strong)] bg-[var(--sc-accent-tint)] flex flex-wrap items-center justify-between gap-3 text-[14px] text-[var(--sc-text)]"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+                <span className="leading-snug">{folderStatus.backupState.lastErrorMessage}</span>
+              </div>
+              {canRunBackup && (
+                <button
+                  type="button"
+                  disabled={backingUp}
+                  onClick={async () => {
+                    setBackingUp(true);
+                    try {
+                      await onRunBackupNow();
+                    } finally {
+                      setBackingUp(false);
+                    }
+                  }}
+                  className="px-3 py-1 sq-xs bg-[var(--sc-bg)] border border-[var(--sc-border-neutral)] hover:bg-[var(--sc-surface-hover)] text-[14px] font-medium text-[var(--sc-text)] shrink-0 transition-colors"
+                >
+                  Retry Sync
+                </button>
+              )}
+            </div>
+          )}
 
         {backupNotice && (
           <div
@@ -1599,6 +1829,138 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {restoreModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => !restoringMain && setRestoreModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scripty-restore-main-modal-title"
+        >
+          <div
+            className="w-full max-w-lg bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="scripty-restore-main-modal-title"
+                  className="text-[20px] font-bold text-[var(--sc-text)]"
+                >
+                  Restore Main Folder from Backup
+                </h3>
+                <p className="text-[14px] text-[var(--sc-muted)] mt-1 leading-snug">
+                  Pick a backup copy to restore. Scripty saves an automatic safety snapshot of your current Main Folder before restoring.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={restoringMain}
+                onClick={() => setRestoreModalOpen(false)}
+                aria-label="Close restore picker"
+                className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {(effectiveRestoreSources?.slots || []).map((slot) => {
+                const selected = selectedRestoreSlot === slot.id && slot.available;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    disabled={!slot.available || restoringMain}
+                    onClick={() => {
+                      setSelectedRestoreSlot(slot.id);
+                      setRestoreError(null);
+                    }}
+                    className={`w-full px-4 py-3 sq-md border text-left transition-all ${
+                      selected
+                        ? 'bg-[var(--sc-accent-tint)] border-[var(--sc-accent)]'
+                        : 'bg-[var(--sc-card)] border-[var(--sc-border)] hover:bg-[var(--sc-card-hover)]'
+                    } disabled:opacity-50 disabled:hover:bg-[var(--sc-card)]`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[15px] font-semibold text-[var(--sc-text)]">
+                        {slot.label} Backup
+                      </span>
+                      <span
+                        className={`text-[14px] font-medium ${
+                          slot.available ? 'text-[var(--sc-accent)]' : 'text-[var(--sc-muted)]'
+                        }`}
+                      >
+                        {slot.available
+                          ? `${slot.scriptCount} ${slot.scriptCount === 1 ? 'script' : 'scripts'}`
+                          : 'Unavailable'}
+                      </span>
+                    </div>
+                    <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 tabular-nums">
+                      {slot.available
+                        ? slot.timestamp
+                          ? `Saved ${new Date(slot.timestamp).toLocaleString()}`
+                          : 'Verified backup copy ready'
+                        : slot.id === 'previous'
+                          ? 'No rotated previous backup copy exists yet.'
+                          : 'No verified latest backup copy found.'}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {restoreError && (
+              <div
+                role="alert"
+                className="px-3.5 py-2.5 sq-sm bg-[var(--sc-accent-tint)] border border-[var(--sc-border-strong)] text-[14px] text-[var(--sc-text)]"
+              >
+                {restoreError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={restoringMain}
+                onClick={() => setRestoreModalOpen(false)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] disabled:opacity-45"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  restoringMain ||
+                  !effectiveRestoreSources?.slots?.find(
+                    (s) => s.id === selectedRestoreSlot && s.available
+                  )
+                }
+                onClick={async () => {
+                  if (!onRestoreMainFolder) return;
+                  setRestoringMain(true);
+                  setRestoreError(null);
+                  try {
+                    const res = await onRestoreMainFolder(selectedRestoreSlot);
+                    if (res.ok) {
+                      setRestoreModalOpen(false);
+                    } else {
+                      setRestoreError(res.error || 'Could not restore Main Folder.');
+                    }
+                  } finally {
+                    setRestoringMain(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-45 text-white text-[14px] font-semibold transition-colors"
+              >
+                <RotateCcw className={`w-4 h-4 ${restoringMain ? 'animate-spin' : ''}`} />
+                <span>{restoringMain ? 'Restoring…' : 'Restore Selected Copy'}</span>
+              </button>
             </div>
           </div>
         </div>

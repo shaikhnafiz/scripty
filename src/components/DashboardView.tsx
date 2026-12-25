@@ -16,6 +16,7 @@ import {
   Plus,
   RotateCcw,
   Settings2,
+  ShieldAlert,
   SlidersHorizontal,
   Trash2,
   Type,
@@ -42,6 +43,9 @@ interface DashboardViewProps {
   widgets: DashboardWidget[];
   sectionOrder: DashboardSectionId[];
   templates: ScriptTemplate[];
+  backupAttention?: boolean;
+  backupAttentionLabel?: string;
+  onOpenBackupSettings?: () => void;
   onUpdateWidgets: (widgets: DashboardWidget[]) => void;
   onUpdateSectionOrder: (order: DashboardSectionId[]) => void;
   onRestoreDefaultWidgets: () => void;
@@ -179,6 +183,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   widgets,
   sectionOrder,
   templates,
+  backupAttention = false,
+  backupAttentionLabel = 'Backup paused · Reconnect',
+  onOpenBackupSettings,
   onUpdateWidgets,
   onUpdateSectionOrder,
   onRestoreDefaultWidgets,
@@ -1147,7 +1154,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {backupAttention && onOpenBackupSettings && (
+            <Tooltip content="Open Settings → Folders & Backup" side="bottom">
+              <button
+                type="button"
+                onClick={onOpenBackupSettings}
+                className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-accent-tint)] border border-[var(--sc-border-strong)] text-[var(--sc-accent)] text-[14px] font-medium hover:bg-[var(--sc-card-hover)] transition-colors"
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>{backupAttentionLabel}</span>
+              </button>
+            </Tooltip>
+          )}
+
           <Tooltip content="Pin a metric or recent scripts widget" side="bottom">
             <button
               type="button"

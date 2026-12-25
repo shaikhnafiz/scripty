@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History, Loader2 } from 'lucide-react';
+import { AlertCircle, History, Loader2, ShieldCheck, X } from 'lucide-react';
 import { ArchiveConfirmModal } from './components/ArchiveConfirmModal';
 import { ArchiveView } from './components/ArchiveView';
 import { DashboardView } from './components/DashboardView';
@@ -203,12 +203,32 @@ export function App() {
   );
   const [switchingBackupFolder, setSwitchingBackupFolder] = useState(false);
   const [backupSwitchPhase, setBackupSwitchPhase] = useState<string | null>(null);
+  const [pendingFreshBackupConfirm, setPendingFreshBackupConfirm] =
+    useState<BackupFolderInspection | null>(null);
   const [backupCardNotice, setBackupCardNotice] = useState<SettingsBackupNotice | null>(null);
+  const [backupDisconnectPopupOpen, setBackupDisconnectPopupOpen] = useState(false);
+  const [scrollToBackupNonce, setScrollToBackupNonce] = useState(0);
+  const [updateAvailableInfo, setUpdateAvailableInfo] = useState<{
+    available: boolean;
+    version?: string;
+    downloaded?: boolean;
+  }>({ available: false });
+  const [backupToast, setBackupToast] = useState<{
+    kind: 'success' | 'error';
+    title: string;
+    detail?: string;
+  } | null>(null);
+  const [quitBackupProgress, setQuitBackupProgress] = useState<{
+    phase: 'backing-up' | 'done' | 'deferred';
+    reason?: string;
+    lastBackupAt?: string;
+  } | null>(null);
 
   const saveDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveMaxWaitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const indexPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const indexFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const backupToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hydratingRef = useRef<{ scriptId: string; cancelled: boolean; promise: Promise<void> } | null>(
     null
   );
@@ -220,6 +240,29 @@ export function App() {
   const templatesRef = useRef<ScriptTemplate[]>([]);
   const startupUpdateRanRef = useRef(false);
   const notifiedUpdateKeyRef = useRef<string | null>(null);
+  const sessionDisconnectPromptShownRef = useRef(false);
+
+  const showBackupToast = useCallback(
+    (kind: 'success' | 'error', title: string, detail?: string) => {
+      if (backupToastTimerRef.current) {
+        clearTimeout(backupToastTimerRef.current);
+      }
+      setBackupToast({ kind, title, detail });
+      backupToastTimerRef.current = setTimeout(() => {
+        backupToastTimerRef.current = null;
+        setBackupToast(null);
+      }, 4000);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (backupToastTimerRef.current) {
+        clearTimeout(backupToastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     indexRef.current = index;
@@ -419,18 +462,43 @@ export function App() {
             : prev
         );
         setFolderStatus(storageService.getStatus());
+        setBackupCardNotice(null);
+      });
+
+      storageService.setOnBackupError((errorCode, errorMessage, nextStatus) => {
+        setFolderStatus(nextStatus);
+        if (errorCode && errorMessage && errorCode !== 'DISCONNECTED') {
+          setBackupCardNotice({ type: 'error', message: errorMessage });
+        }
       });
 
       storageService.setOnRecoveryNotice((message) => {
         setRecoveryNotice(message);
       });
 
+      const finalStatus = storageService.getStatus();
       if (mounted) {
         setIndex(loadedIndex);
         setTemplates(loadedTemplates);
         setActiveSpaceId(loadedIndex.spaces[0]?.id ?? null);
-        setFolderStatus(storageService.getStatus());
+        setFolderStatus(finalStatus);
         setLoading(false);
+      }
+
+      if (
+        mounted &&
+        finalStatus.backupFolderConnected &&
+        finalStatus.backupState?.needsCatchUp &&
+        !finalStatus.pendingMassDelete &&
+        !finalStatus.pendingMissingManifest &&
+        !finalStatus.downgradeLock
+      ) {
+        setTimeout(() => {
+          if (!mounted) return;
+          void storageService.runBackupNow().then(() => {
+            if (mounted) setFolderStatus(storageService.getStatus());
+          });
+        }, 1500);
       }
     }
 
@@ -444,16 +512,34 @@ export function App() {
     const runCleanup = () => {
       void cleanupExpiredArchives();
     };
+    const handleFocusReconnectProbe = () => {
+      runCleanup();
+      if (!storageService.isDesktopStorage) return;
+      void storageService.refreshDesktopStatus(true).then((nextStatus) => {
+        setFolderStatus(nextStatus);
+        if (
+          nextStatus.backupFolderConnected &&
+          nextStatus.backupState?.needsCatchUp &&
+          !nextStatus.pendingMassDelete &&
+          !nextStatus.pendingMissingManifest &&
+          !nextStatus.downgradeLock
+        ) {
+          void storageService.runBackupNow().then(() => {
+            setFolderStatus(storageService.getStatus());
+          });
+        }
+      });
+    };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        runCleanup();
+        handleFocusReconnectProbe();
       }
     };
-    window.addEventListener('focus', runCleanup);
+    window.addEventListener('focus', handleFocusReconnectProbe);
     document.addEventListener('visibilitychange', handleVisibility);
     const interval = setInterval(runCleanup, 60_000);
     return () => {
-      window.removeEventListener('focus', runCleanup);
+      window.removeEventListener('focus', handleFocusReconnectProbe);
       document.removeEventListener('visibilitychange', handleVisibility);
       clearInterval(interval);
     };
@@ -474,7 +560,25 @@ export function App() {
     const autoEnabled = Boolean(index.settings.autoUpdate);
     void desktop.setAutoUpdateEnabled?.(autoEnabled);
 
+    const syncUpdateIndicator = (status?: { state?: string; latestVersion?: string }) => {
+      if (!status) return;
+      if (status.state === 'available' || status.state === 'downloaded') {
+        setUpdateAvailableInfo({
+          available: true,
+          version: status.latestVersion || undefined,
+          downloaded: status.state === 'downloaded',
+        });
+      } else if (status.state === 'up-to-date') {
+        setUpdateAvailableInfo({ available: false });
+      }
+    };
+
+    void desktop.getUpdateStatus?.().then((status) => {
+      syncUpdateIndicator(status);
+    });
+
     const unsubscribe = desktop.onUpdateStatus?.((status) => {
+      syncUpdateIndicator(status);
       const ver = status.latestVersion || '';
       if (!ver) return;
       if (status.state === 'downloaded') {
@@ -507,6 +611,30 @@ export function App() {
       unsubscribe?.();
     };
   }, [index]);
+
+  useEffect(() => {
+    if (loading || !index) return;
+    if (sessionDisconnectPromptShownRef.current) return;
+    if (
+      folderStatus.mode === 'electron-fs' &&
+      Boolean(folderStatus.backupFolderPath) &&
+      folderStatus.backupFolderConnected === false &&
+      !folderStatus.mainFolderUnavailable
+    ) {
+      sessionDisconnectPromptShownRef.current = true;
+      const t = setTimeout(() => {
+        setBackupDisconnectPopupOpen(true);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [
+    loading,
+    index,
+    folderStatus.mode,
+    folderStatus.backupFolderPath,
+    folderStatus.backupFolderConnected,
+    folderStatus.mainFolderUnavailable,
+  ]);
 
   const persistIndex = (nextIndex: WorkspaceIndex) => {
     indexRef.current = nextIndex;
@@ -1322,6 +1450,9 @@ export function App() {
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('beforeunload', handleBeforeUnload);
+    const unsubQuitProgress = window.scriptyDesktop?.onQuitBackupProgress?.((payload) => {
+      setQuitBackupProgress(payload);
+    });
     const unsubFinalFlush = window.scriptyDesktop?.onRequestFinalFlush?.(() => {
       void (async () => {
         try {
@@ -1340,6 +1471,7 @@ export function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('beforeunload', handleBeforeUnload);
+      unsubQuitProgress?.();
       unsubFinalFlush?.();
     };
   }, [flushPendingSave]);
@@ -1864,7 +1996,8 @@ export function App() {
 
   const applyBackupSwitch = async (
     inspection: BackupFolderInspection,
-    copyHistory: boolean
+    copyHistory: boolean,
+    options: { resetBackupId?: boolean } = {}
   ) => {
     if (!inspection.targetPath || !indexRef.current) return;
     setSwitchingBackupFolder(true);
@@ -1876,6 +2009,7 @@ export function App() {
     try {
       const res = await storageService.switchBackupFolder(inspection.targetPath, {
         copyHistory,
+        resetBackupId: options.resetBackupId,
       });
       if (!res.ok) {
         setPendingBackupSwitch(null);
@@ -1931,6 +2065,21 @@ export function App() {
     }
   };
 
+  const hasBackupAttention = Boolean(
+    folderStatus.backupFolderPath &&
+      (!folderStatus.backupFolderConnected ||
+        folderStatus.pendingMissingManifest ||
+        folderStatus.pendingMassDelete ||
+        (folderStatus.backupState?.lastErrorCode &&
+          folderStatus.backupState.lastErrorCode !== 'DISCONNECTED'))
+  );
+
+  const backupAttentionLabel = folderStatus.pendingMassDelete
+    ? 'Backup paused · Review deletions'
+    : folderStatus.pendingMissingManifest
+      ? 'Backup paused · Confirm folder'
+      : 'Backup paused · Reconnect';
+
   return (
     <div
       className={`h-screen w-screen flex overflow-hidden scripty-font transition-colors duration-300 ${
@@ -1946,6 +2095,9 @@ export function App() {
         scriptCounts={scriptCountsBySpace}
         archivedCount={archivedScripts.length}
         writerDimmed={isNightWriterShell}
+        backupAttention={hasBackupAttention}
+        updateAvailable={updateAvailableInfo.available}
+        updateVersion={updateAvailableInfo.version}
         onSelectDashboard={() => {
           void flushPendingSave();
           setEditingTemplate(null);
@@ -2028,6 +2180,13 @@ export function App() {
               index.settings.dashboardSectionOrder || DEFAULT_DASHBOARD_SECTION_ORDER
             }
             templates={templates}
+            backupAttention={hasBackupAttention}
+            backupAttentionLabel={backupAttentionLabel}
+            onOpenBackupSettings={() => {
+              void flushPendingSave();
+              setWriterMode('off');
+              setActiveView('settings');
+            }}
             onUpdateWidgets={handleUpdateWidgets}
             onUpdateSectionOrder={handleUpdateSectionOrder}
             onRestoreDefaultWidgets={() => {
@@ -2205,6 +2364,10 @@ export function App() {
                 if (!inspection || inspection.invalidReason || !inspection.targetPath) {
                   return;
                 }
+                if (inspection.missingPreviousBackup) {
+                  setPendingFreshBackupConfirm(inspection);
+                  return;
+                }
                 if (inspection.oldHistory?.hasHistory && !inspection.sameFolder) {
                   setPendingBackupSwitch(inspection);
                   return;
@@ -2223,14 +2386,110 @@ export function App() {
                 setFolderStatus(nextStatus);
               }
             }}
-            onRunBackupNow={async () => {
-              await storageService.runBackupNow();
-              setFolderStatus(storageService.getStatus());
+            onRunBackupNow={async (options) => {
+              const ts = await storageService.runBackupNow(options);
+              const nextStatus = storageService.getStatus();
+              setFolderStatus(nextStatus);
+              if (ts) {
+                showBackupToast('success', 'Backup done');
+              } else {
+                showBackupToast(
+                  'error',
+                  'Backup could not complete',
+                  nextStatus.backupState?.lastErrorMessage ||
+                    'Check your Backup Folder connection in Settings.'
+                );
+              }
             }}
+            onDetachBackupFolder={async () => {
+              const nextStatus = await storageService.detachBackupFolder();
+              setFolderStatus(nextStatus);
+              setBackupCardNotice(null);
+              if (indexRef.current) {
+                handleUpdateSettings({
+                  ...indexRef.current.settings,
+                  backupFolderName: undefined,
+                  lastBackupAt: undefined,
+                });
+              }
+            }}
+            onInspectRestoreSources={() => storageService.inspectRestoreSources()}
+            onRestoreMainFolder={async (slotId) => {
+              await flushPendingSave();
+              const res = await storageService.restoreMainFolderFromBackup(slotId);
+              if (res.ok) {
+                await reloadWorkspaceFromStorage();
+              } else {
+                setFolderStatus(storageService.getStatus());
+              }
+              return res;
+            }}
+            scrollToBackupNonce={scrollToBackupNonce}
           />
         )}
         </main>
       </div>
+
+      {quitBackupProgress && (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] apple-popover border border-[var(--sc-border-strong)] bg-[var(--sc-bg)] px-4 py-2.5 shadow-lg flex items-center gap-3 text-[14px] text-[var(--sc-text)]"
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              quitBackupProgress.phase === 'backing-up'
+                ? 'bg-[var(--sc-accent)] animate-pulse'
+                : 'bg-[var(--sc-accent)]'
+            }`}
+          />
+          <span>
+            {quitBackupProgress.phase === 'backing-up'
+              ? 'Backing up recent changes before closing…'
+              : quitBackupProgress.phase === 'done'
+                ? 'Backup done'
+                : 'Backup deferred — will sync automatically next time'}
+          </span>
+        </div>
+      )}
+
+      {backupToast && (
+        <div
+          role={backupToast.kind === 'error' ? 'alert' : 'status'}
+          className="fixed bottom-4 right-4 z-[65] max-w-sm rounded-[14px] border border-[var(--sc-border-strong)] bg-[var(--sc-surface)] px-4 py-2.5 shadow-xl flex items-center justify-between gap-3 animate-apple-popover"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {backupToast.kind === 'success' ? (
+              <ShieldCheck className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0" />
+            )}
+            <div className="min-w-0">
+              <div className="text-[14px] font-semibold text-[var(--sc-text)] leading-snug">
+                {backupToast.title}
+              </div>
+              {backupToast.detail && (
+                <p className="text-[14px] text-[var(--sc-muted)] mt-0.5 leading-snug">
+                  {backupToast.detail}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss backup status"
+            onClick={() => {
+              if (backupToastTimerRef.current) {
+                clearTimeout(backupToastTimerRef.current);
+                backupToastTimerRef.current = null;
+              }
+              setBackupToast(null);
+            }}
+            className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] shrink-0 transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {recoveryNotice && (
         <div
@@ -2582,6 +2841,120 @@ export function App() {
                 className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-hover-neutral)] disabled:opacity-45"
               >
                 Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingFreshBackupConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => !switchingBackupFolder && setPendingFreshBackupConfirm(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scripty-fresh-backup-modal-title"
+        >
+          <div
+            className="w-full max-w-md bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3
+                id="scripty-fresh-backup-modal-title"
+                className="text-[20px] font-bold text-[var(--sc-text)]"
+              >
+                No Previous Backup Found in This Folder
+              </h3>
+              <p className="text-[14px] text-[var(--sc-muted)] mt-1.5 leading-relaxed">
+                This folder does not contain your previous backup history. Would you like to start a fresh backup here?
+              </p>
+            </div>
+
+            {switchingBackupFolder && backupSwitchPhase && (
+              <div
+                role="status"
+                className="px-4 py-2.5 sq-sm bg-[var(--sc-inset-soft)] border border-[var(--sc-border)] flex items-center gap-2.5 text-[14px] text-[var(--sc-accent)] font-medium"
+              >
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>{backupSwitchPhase}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={switchingBackupFolder}
+                onClick={() => setPendingFreshBackupConfirm(null)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)] disabled:opacity-45"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={switchingBackupFolder}
+                onClick={() => {
+                  const target = pendingFreshBackupConfirm;
+                  setPendingFreshBackupConfirm(null);
+                  void applyBackupSwitch(target, false, { resetBackupId: true });
+                }}
+                className="px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-55 text-white text-[14px] font-semibold transition-colors"
+              >
+                Start Fresh Backup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {backupDisconnectPopupOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4"
+          onClick={() => setBackupDisconnectPopupOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scripty-backup-disconnected-modal-title"
+        >
+          <div
+            className="w-full max-w-md bg-[var(--sc-bg)] border border-[var(--sc-border-strong)] sq-lg shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3
+                id="scripty-backup-disconnected-modal-title"
+                className="text-[20px] font-bold text-[var(--sc-text)]"
+              >
+                Backup Folder Disconnected
+              </h3>
+              <p className="text-[14px] text-[var(--sc-muted)] mt-1.5 leading-relaxed">
+                Your configured Backup Folder (
+                <strong className="text-[var(--sc-text)]">
+                  {folderStatus.backupFolderName || folderStatus.backupFolderPath}
+                </strong>
+                ) is not currently reachable. Your edits stay safe locally and will sync once reconnected.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setBackupDisconnectPopupOpen(false)}
+                className="px-4 py-2 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]"
+              >
+                OK
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBackupDisconnectPopupOpen(false);
+                  void flushPendingSave();
+                  setWriterMode('off');
+                  setActiveView('settings');
+                  setScrollToBackupNonce((n) => n + 1);
+                }}
+                className="px-4 py-2 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors"
+              >
+                Reconnect
               </button>
             </div>
           </div>

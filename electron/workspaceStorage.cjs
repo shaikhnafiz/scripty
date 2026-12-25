@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const CURRENT_SCHEMA_VERSION = 3;
 const MAX_SNAPSHOTS = 5;
 const SCRIPT_CHUNK_SIZE = 150;
+const SHUTDOWN_BACKUP_BUDGET_MS = 2500;
 let atomicWriteSeq = 0;
 
 function sha256Buffer(buf) {
@@ -167,21 +168,6 @@ function isPathWithin(parentDir, childPath) {
   return child.startsWith(prefix);
 }
 
-async function moveOrCopyFile(srcPath, destPath) {
-  await fsp.mkdir(path.dirname(destPath), { recursive: true });
-  try {
-    await fsp.rename(srcPath, destPath);
-  } catch (err) {
-    if (err && err.code === 'EXDEV') {
-      const buf = await fsp.readFile(srcPath);
-      await writeBinaryAtomic(destPath, buf);
-      await fsp.unlink(srcPath);
-    } else {
-      throw err;
-    }
-  }
-}
-
 function sanitizeRelPath(relPath) {
   const normalized = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
   const parts = normalized.split('/').filter((seg) => seg && seg !== '.' && seg !== '..');
@@ -198,8 +184,14 @@ function isPidAlive(pid) {
   }
 }
 
-function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs = [] }) {
+function createWorkspaceStorage({
+  userDataDir,
+  appVersion,
+  restrictedInstallDirs = [],
+  driveProbeRoots = null,
+}) {
   const configPath = path.join(userDataDir, 'workspace-config.json');
+  const backupStatePath = path.join(userDataDir, 'backup-state.json');
   const defaultMainFolder = path.join(userDataDir, 'ScriptyWorkspace');
   const resolvedRestrictedDirs = Array.from(
     new Set(
@@ -213,9 +205,23 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     mainFolderPath: defaultMainFolder,
     backupFolderPath: null,
     lastBackupAt: null,
+    workspaceId: null,
+    backupId: null,
+    backupRelPath: null,
     idbImported: false,
     lastKnownAppVersion: appVersion,
     lastResolvedDark: false,
+  };
+
+  let backupState = {
+    workspaceId: null,
+    needsCatchUp: false,
+    pendingSince: null,
+    lastAttemptedAt: null,
+    lastErrorCode: null,
+    lastErrorMessage: null,
+    pendingMassDelete: null,
+    pendingMissingManifest: false,
   };
 
   let mainFolderUnavailable = false;
@@ -226,6 +232,9 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
   let recoveryNotices = [];
   let writeQueue = Promise.resolve();
   let dirtyForBackup = false;
+  let activeBackupPromise = null;
+  let backupRerunRequested = false;
+  let backupStateSaveTimer = null;
 
   function pushNotice(msg) {
     if (msg && !recoveryNotices.includes(msg)) {
@@ -243,21 +252,145 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     await writeQueue;
   }
 
+  function computeWindowsDriveRelPath(targetPath) {
+    if (typeof targetPath !== 'string' || !targetPath.trim()) return null;
+    const resolved = path.resolve(targetPath);
+    const match = /^([A-Za-z]):\\(.+)$/.exec(resolved);
+    return match ? match[2] : null;
+  }
+
+  function classifyBackupError(err) {
+    const code = err && typeof err === 'object' ? String(err.code || '') : '';
+    const msg = err instanceof Error ? err.message : String(err || '');
+    if (code === 'ENOENT' || code === 'ENODEV') {
+      return {
+        errorCode: 'DISCONNECTED',
+        errorMessage: 'Backup drive was disconnected before backup finished.',
+      };
+    }
+    if (code === 'EPERM' || code === 'EACCES' || code === 'EROFS') {
+      return {
+        errorCode: 'EPERM',
+        errorMessage: 'Backup folder is read-only or permission was denied.',
+      };
+    }
+    if (code === 'EBUSY' || code === 'EAGAIN') {
+      return {
+        errorCode: 'EBUSY',
+        errorMessage: 'Backup folder is busy in another program. Retrying later.',
+      };
+    }
+    if (code === 'ENOSPC' || code === 'EDQUOT') {
+      return {
+        errorCode: 'ENOSPC',
+        errorMessage: 'Backup drive does not have enough free space.',
+      };
+    }
+    if (/aborted|timeout|deferred/i.test(msg)) {
+      return {
+        errorCode: 'ABORTED',
+        errorMessage: 'Backup deferred — will sync automatically when connected.',
+      };
+    }
+    return {
+      errorCode: 'UNKNOWN',
+      errorMessage: msg || 'Backup could not be completed right now.',
+    };
+  }
+
+  async function loadBackupState() {
+    try {
+      const raw = await fsp.readFile(backupStatePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        backupState = {
+          workspaceId:
+            typeof parsed.workspaceId === 'string' && parsed.workspaceId.trim()
+              ? parsed.workspaceId
+              : null,
+          needsCatchUp: Boolean(parsed.needsCatchUp),
+          pendingSince: typeof parsed.pendingSince === 'string' ? parsed.pendingSince : null,
+          lastAttemptedAt:
+            typeof parsed.lastAttemptedAt === 'string' ? parsed.lastAttemptedAt : null,
+          lastErrorCode: typeof parsed.lastErrorCode === 'string' ? parsed.lastErrorCode : null,
+          lastErrorMessage:
+            typeof parsed.lastErrorMessage === 'string' ? parsed.lastErrorMessage : null,
+          pendingMassDelete:
+            parsed.pendingMassDelete && typeof parsed.pendingMassDelete === 'object'
+              ? parsed.pendingMassDelete
+              : null,
+          pendingMissingManifest: Boolean(parsed.pendingMissingManifest),
+        };
+      }
+    } catch {
+      // Fresh backup state
+    }
+  }
+
+  async function saveBackupState() {
+    if (backupStateSaveTimer) {
+      clearTimeout(backupStateSaveTimer);
+      backupStateSaveTimer = null;
+    }
+    await writeBinaryAtomic(backupStatePath, JSON.stringify(backupState, null, 2));
+  }
+
+  function scheduleBackupStatePersist() {
+    if (backupStateSaveTimer) return;
+    backupStateSaveTimer = setTimeout(() => {
+      backupStateSaveTimer = null;
+      void saveBackupState().catch(() => {});
+    }, 350);
+  }
+
+  function markBackupDirty() {
+    dirtyForBackup = true;
+    const backupConnectedSync = Boolean(
+      config.backupFolderPath && fs.existsSync(config.backupFolderPath)
+    );
+    if (!backupConnectedSync && config.backupFolderPath && !backupState.needsCatchUp) {
+      backupState = {
+        ...backupState,
+        workspaceId: config.workspaceId,
+        needsCatchUp: true,
+        pendingSince: backupState.pendingSince || new Date().toISOString(),
+        lastErrorCode: 'DISCONNECTED',
+        lastErrorMessage: 'Backup folder disconnected while changes were saved.',
+      };
+      scheduleBackupStatePersist();
+    }
+  }
+
   async function loadConfig() {
     try {
       const raw = await fsp.readFile(configPath, 'utf8');
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
+        const bp =
+          typeof parsed.backupFolderPath === 'string' && parsed.backupFolderPath.trim()
+            ? parsed.backupFolderPath
+            : null;
         config = {
           mainFolderPath:
             typeof parsed.mainFolderPath === 'string' && parsed.mainFolderPath.trim()
               ? parsed.mainFolderPath
               : defaultMainFolder,
-          backupFolderPath:
-            typeof parsed.backupFolderPath === 'string' && parsed.backupFolderPath.trim()
-              ? parsed.backupFolderPath
-              : null,
+          backupFolderPath: bp,
           lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : null,
+          workspaceId:
+            typeof parsed.workspaceId === 'string' && parsed.workspaceId.trim()
+              ? parsed.workspaceId
+              : null,
+          backupId:
+            typeof parsed.backupId === 'string' && parsed.backupId.trim()
+              ? parsed.backupId
+              : null,
+          backupRelPath:
+            typeof parsed.backupRelPath === 'string' && parsed.backupRelPath.trim()
+              ? parsed.backupRelPath
+              : bp
+                ? computeWindowsDriveRelPath(bp)
+                : null,
           idbImported: Boolean(parsed.idbImported),
           lastKnownAppVersion:
             typeof parsed.lastKnownAppVersion === 'string'
@@ -277,6 +410,35 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
 
   function getMainDir() {
     return config.mainFolderPath;
+  }
+
+  async function ensureWorkspaceIdentity() {
+    if (mainFolderUnavailable) return null;
+    const idMarkerPath = path.join(getMainDir(), '.scripty-workspace-id');
+    try {
+      const existing = (await fsp.readFile(idMarkerPath, 'utf8')).trim();
+      if (existing) {
+        config.workspaceId = existing;
+        return existing;
+      }
+    } catch {
+      // Generate or adopt below
+    }
+
+    const candidateId =
+      typeof config.workspaceId === 'string' && config.workspaceId.trim()
+        ? config.workspaceId.trim()
+        : `ws_${crypto.randomUUID()}`;
+    config.workspaceId = candidateId;
+
+    if (!downgradeLock || downgradeUnlockedByUser) {
+      try {
+        await writeBinaryAtomic(idMarkerPath, candidateId);
+      } catch {
+        // Non-fatal on read-only media
+      }
+    }
+    return candidateId;
   }
 
   function getLockPath() {
@@ -412,10 +574,20 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       { label: `${path.basename(filePath)}.tmp`, path: `${filePath}.tmp` },
     ];
     if (config.backupFolderPath && backupRelativePath) {
-      candidates.push({
-        label: `backup/${backupRelativePath}`,
-        path: path.join(config.backupFolderPath, 'latest', backupRelativePath),
-      });
+      candidates.push(
+        {
+          label: `backup/current/${backupRelativePath}`,
+          path: path.join(config.backupFolderPath, 'slots', 'current', backupRelativePath),
+        },
+        {
+          label: `backup/previous/${backupRelativePath}`,
+          path: path.join(config.backupFolderPath, 'slots', 'previous', backupRelativePath),
+        },
+        {
+          label: `backup/${backupRelativePath}`,
+          path: path.join(config.backupFolderPath, 'latest', backupRelativePath),
+        }
+      );
     }
 
     for (const cand of candidates) {
@@ -858,6 +1030,156 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     }
   }
 
+  function getProbeRoots() {
+    if (Array.isArray(driveProbeRoots) && driveProbeRoots.length > 0) {
+      return driveProbeRoots.filter((r) => typeof r === 'string' && r.trim());
+    }
+    if (process.platform === 'win32') {
+      const roots = [];
+      for (let code = 67; code <= 90; code += 1) {
+        roots.push(`${String.fromCharCode(code)}:\\`);
+      }
+      return roots;
+    }
+    return [];
+  }
+
+  async function tryAutoRebindBackupDrive() {
+    if (!config.backupFolderPath || !config.backupId || !config.backupRelPath) return false;
+    if (await exists(config.backupFolderPath)) return false;
+
+    const isWindowsDrivePath = /^[A-Za-z]:\\/.test(config.backupFolderPath);
+    if (!isWindowsDrivePath && !Array.isArray(driveProbeRoots)) return false;
+
+    const candidateRoots = getProbeRoots();
+    const matches = [];
+    for (const root of candidateRoots) {
+      try {
+        if (!fs.existsSync(root)) continue;
+        const candidateDir = path.join(root, config.backupRelPath);
+        if (normalizePathKey(candidateDir) === normalizePathKey(config.backupFolderPath)) continue;
+        const manifest = await readManifestObject(path.join(candidateDir, 'backup-manifest.json'));
+        if (manifest && manifest.backupId === config.backupId) {
+          if (
+            config.workspaceId &&
+            typeof manifest.workspaceId === 'string' &&
+            manifest.workspaceId.trim() &&
+            manifest.workspaceId.trim() !== config.workspaceId
+          ) {
+            continue;
+          }
+          matches.push(candidateDir);
+        }
+      } catch {
+        // Ignore inaccessible drive root
+      }
+    }
+
+    if (matches.length === 1) {
+      config.backupFolderPath = matches[0];
+      config.backupRelPath = computeWindowsDriveRelPath(matches[0]) || config.backupRelPath;
+      await saveConfig();
+      if (backupState.lastErrorCode === 'DISCONNECTED') {
+        backupState = {
+          ...backupState,
+          workspaceId: config.workspaceId,
+          lastErrorCode: null,
+          lastErrorMessage: null,
+        };
+        await saveBackupState().catch(() => {});
+      }
+      pushNotice(`Reconnected Backup Folder at "${matches[0]}".`);
+      return true;
+    }
+
+    if (matches.length > 1) {
+      pushNotice(
+        'Multiple drives matched your Backup Folder. Open Settings to select the drive you want to use.'
+      );
+    }
+    return false;
+  }
+
+  async function syncBackupStalenessOnInit() {
+    await loadBackupState();
+    if (backupState.workspaceId && config.workspaceId && backupState.workspaceId !== config.workspaceId) {
+      backupState = {
+        workspaceId: config.workspaceId,
+        needsCatchUp: false,
+        pendingSince: null,
+        lastAttemptedAt: null,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        pendingMassDelete: null,
+        pendingMissingManifest: false,
+      };
+    } else {
+      backupState.workspaceId = config.workspaceId;
+    }
+
+    if (!config.backupFolderPath) {
+      backupState = {
+        workspaceId: config.workspaceId,
+        needsCatchUp: false,
+        pendingSince: null,
+        lastAttemptedAt: null,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        pendingMassDelete: null,
+        pendingMissingManifest: false,
+      };
+      await saveBackupState().catch(() => {});
+      return;
+    }
+
+    const connected = await checkBackupConnected();
+    if (connected && !config.backupId) {
+      const existingManifest = await readManifestObject(
+        path.join(config.backupFolderPath, 'backup-manifest.json')
+      );
+      if (typeof existingManifest.backupId === 'string' && existingManifest.backupId.trim()) {
+        config.backupId = existingManifest.backupId.trim();
+      }
+    }
+
+    const idxRes = await tryReadValidatedJsonFile(
+      path.join(getMainDir(), 'scripty-index.json'),
+      validateWorkspaceIndex
+    );
+    const indexUpdatedAt = idxRes.status === 'valid' && idxRes.data?.updatedAt ? String(idxRes.data.updatedAt) : '';
+    const lastBackupTs = config.lastBackupAt ? String(config.lastBackupAt) : '';
+    const indexNewerThanBackup = Boolean(
+      indexUpdatedAt && (!lastBackupTs || indexUpdatedAt > lastBackupTs)
+    );
+
+    if (connected) {
+      if (backupState.lastErrorCode === 'DISCONNECTED') {
+        backupState = {
+          ...backupState,
+          lastErrorCode: null,
+          lastErrorMessage: null,
+        };
+      }
+      if (backupState.needsCatchUp || indexNewerThanBackup) {
+        backupState.needsCatchUp = true;
+        backupState.pendingSince = backupState.pendingSince || new Date().toISOString();
+        dirtyForBackup = true;
+      }
+    } else if (backupState.needsCatchUp || indexNewerThanBackup) {
+      backupState = {
+        ...backupState,
+        needsCatchUp: true,
+        pendingSince: backupState.pendingSince || new Date().toISOString(),
+        lastErrorCode: 'DISCONNECTED',
+        lastErrorMessage:
+          'Backup folder is disconnected. Edits are saved locally and will sync when reconnected.',
+      };
+      dirtyForBackup = true;
+    }
+
+    await saveBackupState().catch(() => {});
+  }
+
   async function initWorkspace() {
     await loadConfig();
     mainFolderUnavailable = false;
@@ -870,14 +1192,18 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       if (!(await exists(config.mainFolderPath))) {
         mainFolderUnavailable = true;
         missingMainFolderPath = config.mainFolderPath;
+        await loadBackupState();
         return getStatus();
       }
     } else {
       await fsp.mkdir(config.mainFolderPath, { recursive: true });
     }
 
+    await ensureWorkspaceIdentity();
     await acquireLock();
     await migrateWorkspaceIfNeeded();
+    await tryAutoRebindBackupDrive();
+    await syncBackupStalenessOnInit();
     config.lastKnownAppVersion = appVersion;
     await saveConfig();
     return getStatus();
@@ -908,7 +1234,28 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       idbImported: config.idbImported,
       lockConflict,
       downgradeLock: downgradeUnlockedByUser ? null : downgradeLock,
+      workspaceId: config.workspaceId,
+      backupId: config.backupId,
+      backupState: { ...backupState },
+      pendingMassDelete: backupState.pendingMassDelete,
+      pendingMissingManifest: backupState.pendingMissingManifest,
     };
+  }
+
+  async function refreshStatus() {
+    if (!mainFolderUnavailable && config.backupFolderPath && !(await checkBackupConnected())) {
+      await tryAutoRebindBackupDrive();
+    }
+    const connected = await checkBackupConnected();
+    if (connected && backupState.lastErrorCode === 'DISCONNECTED') {
+      backupState = {
+        ...backupState,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+      };
+      await saveBackupState().catch(() => {});
+    }
+    return getStatus();
   }
 
   async function loadIndex() {
@@ -926,7 +1273,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     return enqueueWrite(async () => {
       const idxPath = path.join(getMainDir(), 'scripty-index.json');
       await writeJsonAtomic(idxPath, indexObj, validateWorkspaceIndex);
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -984,7 +1331,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     const opPath = getScriptOpLogPath(scriptId);
     await fsp.mkdir(path.dirname(opPath), { recursive: true });
     await fsp.appendFile(opPath, `${JSON.stringify({ ...entry, ts: Date.now() })}\n`, 'utf8');
-    dirtyForBackup = true;
+    markBackupDirty();
     return true;
   }
 
@@ -1124,7 +1471,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       };
       await writeJsonAtomic(manifestPath, nextManifest, validateScriptManifest, { compact: true });
       await clearScriptOpLog(safeId);
-      dirtyForBackup = true;
+      markBackupDirty();
       return { fallbackRequired: false };
     });
   }
@@ -1346,7 +1693,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
         );
         await writeBinaryAtomic(path.join(scriptsDir, cleanDocxName), Buffer.from(docxBytes));
       }
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1376,7 +1723,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       } catch {
         // Ignore missing
       }
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1395,7 +1742,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     return enqueueWrite(async () => {
       const tplPath = path.join(getMainDir(), 'templates', 'templates.json');
       await writeJsonAtomic(tplPath, templates, validateTemplatesList);
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1549,7 +1896,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
         manifest[safeId] = path.basename(safeRel);
         await saveMediaManifest(manifest);
       }
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1603,7 +1950,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       } catch {
         // Ignore if absent
       }
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1615,7 +1962,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       if (downgradeLock && !downgradeUnlockedByUser) return;
       const thumbPath = path.join(getMainDir(), 'media', 'thumbs', `${safeId}.webp`);
       await writeBinaryAtomic(thumbPath, Buffer.from(bytes));
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1639,7 +1986,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       if (downgradeLock && !downgradeUnlockedByUser) return;
       const displayPath = path.join(getMainDir(), 'media', 'display', `${safeId}.webp`);
       await writeBinaryAtomic(displayPath, Buffer.from(bytes));
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1686,7 +2033,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       const manifest = await loadFontManifest();
       manifest[safeId] = safeName;
       await saveFontManifest(manifest);
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1742,7 +2089,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       } catch {
         // Ignore
       }
-      dirtyForBackup = true;
+      markBackupDirty();
     });
   }
 
@@ -1752,7 +2099,13 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       if (!(await exists(dir))) return;
       const entries = await fsp.readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
-        if (entry.name.endsWith('.tmp') || entry.name.endsWith('.bak')) continue;
+        if (
+          entry.name.endsWith('.tmp') ||
+          entry.name.endsWith('.bak') ||
+          entry.name === 'oplog.ndjson'
+        ) {
+          continue;
+        }
         const full = path.join(dir, entry.name);
         const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
         if (entry.isDirectory()) {
@@ -1780,16 +2133,161 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     return collected;
   }
 
-  async function runBackupNow() {
+  function getScriptIdsFromFileKeys(keys) {
+    const ids = new Set();
+    for (const rawKey of keys) {
+      const key = String(rawKey || '').replace(/\\/g, '/');
+      const segMatch = /^scripts\/([^/]+)\/manifest\.json$/.exec(key);
+      if (segMatch && segMatch[1]) {
+        ids.add(segMatch[1]);
+        continue;
+      }
+      const legMatch = /^scripts\/([^/]+)\.json$/.exec(key);
+      if (legMatch && legMatch[1]) {
+        ids.add(legMatch[1]);
+      }
+    }
+    return ids;
+  }
+
+  async function resolveNonConflictingHistoryPath(targetPath) {
+    if (!(await exists(targetPath))) return targetPath;
+    const dir = path.dirname(targetPath);
+    const ext = path.extname(targetPath);
+    const base = path.basename(targetPath, ext);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    let candidate = path.join(dir, `${base}-${stamp}${ext}`);
+    let seq = 1;
+    while (await exists(candidate)) {
+      candidate = path.join(dir, `${base}-${stamp}-${seq}${ext}`);
+      seq += 1;
+    }
+    return candidate;
+  }
+
+  async function tryHardlinkOnly(srcPath, destPath) {
+    await fsp.mkdir(path.dirname(destPath), { recursive: true });
+    try {
+      await fsp.unlink(destPath);
+    } catch {
+      // Ignore if absent
+    }
+    try {
+      await fsp.link(srcPath, destPath);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function tryHardlinkOrCopy(srcPath, destPath) {
+    if (await tryHardlinkOnly(srcPath, destPath)) return;
+    await fsp.mkdir(path.dirname(destPath), { recursive: true });
+    await fsp.copyFile(srcPath, destPath);
+  }
+
+  function isSharedPoolRel(rel) {
+    return (
+      (rel.startsWith('media/') && rel !== 'media/media-manifest.json') ||
+      (rel.startsWith('fonts/') && rel !== 'fonts/font-manifest.json')
+    );
+  }
+
+  function manifestMatchesCurrentWorkspace(manifestObj, mainDir) {
+    const filesCount =
+      manifestObj?.files && typeof manifestObj.files === 'object'
+        ? Object.keys(manifestObj.files).length
+        : 0;
+    if (filesCount === 0) return true;
+    const mWorkspaceId =
+      typeof manifestObj.workspaceId === 'string' && manifestObj.workspaceId.trim()
+        ? manifestObj.workspaceId.trim()
+        : null;
+    if (mWorkspaceId && config.workspaceId) {
+      return mWorkspaceId === config.workspaceId;
+    }
+    const prevOwner =
+      typeof manifestObj.mainFolderPath === 'string' && manifestObj.mainFolderPath.trim()
+        ? manifestObj.mainFolderPath
+        : null;
+    if (!prevOwner) return true;
+    return normalizePathKey(prevOwner) === normalizePathKey(mainDir);
+  }
+
+  let activeBackupRunOptions = {};
+
+  async function executeSingleBackupPass(options = {}) {
+    const abortSignal = options?.abortSignal || null;
+    const checkAborted = () => {
+      if (abortSignal && abortSignal.aborted) {
+        throw Object.assign(new Error('Backup aborted on shutdown'), { code: 'ABORTED' });
+      }
+    };
+
     if (mainFolderUnavailable) return null;
-    if (!(await checkBackupConnected())) return null;
+    await ensureWorkspaceIdentity();
+    if (!config.backupFolderPath) return null;
+
+    if (!(await checkBackupConnected())) {
+      await tryAutoRebindBackupDrive();
+    }
+
+    if (!(await checkBackupConnected())) {
+      if (dirtyForBackup || backupState.needsCatchUp) {
+        const nowIso = new Date().toISOString();
+        backupState = {
+          ...backupState,
+          workspaceId: config.workspaceId,
+          needsCatchUp: true,
+          pendingSince: backupState.pendingSince || nowIso,
+          lastAttemptedAt: nowIso,
+          lastErrorCode: 'DISCONNECTED',
+          lastErrorMessage: 'Backup folder is disconnected. Connect it in Settings to sync.',
+        };
+        await saveBackupState().catch(() => {});
+      }
+      return null;
+    }
 
     await drainWrites();
+    checkAborted();
 
     const mainDir = getMainDir();
     const backupDir = config.backupFolderPath;
-    const latestDir = path.join(backupDir, 'latest');
+    const slotsRoot = path.join(backupDir, 'slots');
+    const currentSlotDir = path.join(slotsRoot, 'current');
+    const previousSlotDir = path.join(slotsRoot, 'previous');
+    const stagingSlotDir = path.join(slotsRoot, 'staging');
+    const sharedRoot = path.join(backupDir, 'shared');
+    const legacyLatestDir = path.join(backupDir, 'latest');
     const manifestPath = path.join(backupDir, 'backup-manifest.json');
+    const prevSlotManifestPath = path.join(previousSlotDir, '.slot-files.json');
+
+    const manifestExists = await exists(manifestPath);
+    const hasCurrentOrLegacy = (await exists(currentSlotDir)) || (await exists(legacyLatestDir));
+
+    if (
+      config.backupId &&
+      !manifestExists &&
+      !hasCurrentOrLegacy &&
+      !options.confirmFreshBackup
+    ) {
+      const nowIso = new Date().toISOString();
+      backupState = {
+        ...backupState,
+        workspaceId: config.workspaceId,
+        needsCatchUp: true,
+        pendingSince: backupState.pendingSince || nowIso,
+        lastAttemptedAt: nowIso,
+        lastErrorCode: 'MISSING_MANIFEST',
+        lastErrorMessage:
+          'This backup folder is empty or formatted and is missing its previous backup record. Confirm in Settings to create a fresh backup.',
+        pendingMissingManifest: true,
+        pendingMassDelete: null,
+      };
+      await saveBackupState().catch(() => {});
+      return null;
+    }
 
     let prevManifest = { files: {} };
     try {
@@ -1802,103 +2300,320 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       // Fresh backup manifest
     }
 
-    const prevOwner =
-      typeof prevManifest.mainFolderPath === 'string' && prevManifest.mainFolderPath.trim()
-        ? prevManifest.mainFolderPath
-        : null;
-    if (
-      prevOwner &&
-      normalizePathKey(prevOwner) !== normalizePathKey(mainDir) &&
-      Object.keys(prevManifest.files || {}).length > 0
-    ) {
-      pushNotice(
-        `Skipped backup to "${path.basename(backupDir)}" because it belongs to a different workspace (${path.basename(prevOwner)}). Select a dedicated Backup Folder in Settings.`
-      );
+    if (!manifestMatchesCurrentWorkspace(prevManifest, mainDir)) {
+      const prevLabel =
+        typeof prevManifest.mainFolderPath === 'string' && prevManifest.mainFolderPath.trim()
+          ? path.basename(prevManifest.mainFolderPath)
+          : 'another workspace';
+      const nowIso = new Date().toISOString();
+      const msg = `Skipped backup to "${path.basename(backupDir)}" because it belongs to a different workspace (${prevLabel}). Select a dedicated Backup Folder in Settings.`;
+      pushNotice(msg);
+      backupState = {
+        ...backupState,
+        workspaceId: config.workspaceId,
+        needsCatchUp: true,
+        pendingSince: backupState.pendingSince || nowIso,
+        lastAttemptedAt: nowIso,
+        lastErrorCode: 'EPERM',
+        lastErrorMessage: msg,
+      };
+      await saveBackupState().catch(() => {});
       return null;
     }
 
-    await fsp.mkdir(latestDir, { recursive: true });
-
     const liveFiles = await collectMirrorFiles(mainDir);
-    const nextFilesManifest = {};
-
-    for (const [rel, meta] of liveFiles.entries()) {
-      const destPath = path.join(latestDir, ...rel.split('/'));
-      const prevEntry = prevManifest.files[rel];
-      const destPresent = await exists(destPath);
-      if (
-        destPresent &&
-        prevEntry &&
-        prevEntry.size === meta.size &&
-        Math.abs((prevEntry.mtimeMs || 0) - meta.mtimeMs) < 2
-      ) {
-        nextFilesManifest[rel] = prevEntry;
-        continue;
-      }
-
-      const buf = await fsp.readFile(meta.full);
-      const hash = sha256Buffer(buf);
-      if (!destPresent || !prevEntry || prevEntry.sha256 !== hash) {
-        await writeBinaryAtomic(destPath, buf);
-      }
-      nextFilesManifest[rel] = {
-        size: meta.size,
-        mtimeMs: meta.mtimeMs,
-        sha256: hash,
-      };
+    const prevFileKeys = Object.keys(prevManifest.files || {});
+    const prevScriptIds = getScriptIdsFromFileKeys(prevFileKeys);
+    const liveScriptIds = getScriptIdsFromFileKeys(Array.from(liveFiles.keys()));
+    const missingScripts = [];
+    for (const sid of prevScriptIds) {
+      if (!liveScriptIds.has(sid)) missingScripts.push(sid);
     }
 
-    // Soft-delete files removed from main workspace into history/deleted-<YYYY-MM>/
-    const monthBucket = new Date().toISOString().slice(0, 7);
-    const deletedDir = path.join(backupDir, 'history', `deleted-${monthBucket}`);
-    for (const oldRel of Object.keys(prevManifest.files || {})) {
-      if (liveFiles.has(oldRel)) continue;
-      const oldDest = path.join(latestDir, ...oldRel.split('/'));
-      if (await exists(oldDest)) {
-        const archivePath = path.join(deletedDir, ...oldRel.split('/'));
-        await moveOrCopyFile(oldDest, archivePath);
-      }
-    }
-
-    const nowIso = new Date().toISOString();
-    await writeBinaryAtomic(
-      manifestPath,
-      JSON.stringify(
-        {
-          appVersion,
-          schemaVersion: CURRENT_SCHEMA_VERSION,
-          mainFolderPath: path.resolve(mainDir),
-          lastBackupAt: nowIso,
-          files: nextFilesManifest,
+    if (
+      prevScriptIds.size >= 5 &&
+      missingScripts.length >= 3 &&
+      missingScripts.length / prevScriptIds.size >= 0.4 &&
+      !options.confirmMassDelete
+    ) {
+      const nowIso = new Date().toISOString();
+      backupState = {
+        ...backupState,
+        workspaceId: config.workspaceId,
+        needsCatchUp: true,
+        pendingSince: backupState.pendingSince || nowIso,
+        lastAttemptedAt: nowIso,
+        lastErrorCode: 'MASS_DELETE_HOLD',
+        lastErrorMessage: `Backup paused: ${missingScripts.length} of ${prevScriptIds.size} backed-up scripts are missing from your Main Folder. Confirm in Settings to sync deletions.`,
+        pendingMassDelete: {
+          previousScriptCount: prevScriptIds.size,
+          currentScriptCount: liveScriptIds.size,
+          missingCount: missingScripts.length,
+          missingScriptIds: missingScripts.slice(0, 25),
         },
-        null,
-        2
-      )
-    );
+        pendingMissingManifest: false,
+      };
+      await saveBackupState().catch(() => {});
+      return null;
+    }
 
-    config.lastBackupAt = nowIso;
-    await saveConfig();
-    dirtyForBackup = false;
-    return nowIso;
+    const seedSourceDir = (await exists(currentSlotDir))
+      ? currentSlotDir
+      : (await exists(legacyLatestDir))
+        ? legacyLatestDir
+        : null;
+
+    try {
+      await fsp.rm(stagingSlotDir, { recursive: true, force: true });
+      await fsp.mkdir(stagingSlotDir, { recursive: true });
+      await fsp.mkdir(sharedRoot, { recursive: true });
+
+      const nextFilesManifest = {};
+
+      for (const [rel, meta] of liveFiles.entries()) {
+        checkAborted();
+        const prevEntry = prevManifest.files?.[rel];
+        const relParts = rel.split('/');
+        const stagingDest = path.join(stagingSlotDir, ...relParts);
+
+        if (isSharedPoolRel(rel)) {
+          const sharedDest = path.join(sharedRoot, ...relParts);
+          const sharedPresent = await exists(sharedDest);
+          const seedCandidate = seedSourceDir ? path.join(seedSourceDir, ...relParts) : null;
+
+          if (
+            sharedPresent &&
+            prevEntry &&
+            prevEntry.size === meta.size &&
+            Math.abs((prevEntry.mtimeMs || 0) - meta.mtimeMs) < 2
+          ) {
+            await tryHardlinkOnly(sharedDest, stagingDest);
+            nextFilesManifest[rel] = prevEntry;
+            continue;
+          }
+
+          if (
+            !sharedPresent &&
+            seedCandidate &&
+            (await exists(seedCandidate)) &&
+            prevEntry &&
+            prevEntry.size === meta.size &&
+            Math.abs((prevEntry.mtimeMs || 0) - meta.mtimeMs) < 2
+          ) {
+            await tryHardlinkOrCopy(seedCandidate, sharedDest);
+            await tryHardlinkOnly(sharedDest, stagingDest);
+            nextFilesManifest[rel] = prevEntry;
+            continue;
+          }
+
+          const buf = await fsp.readFile(meta.full);
+          checkAborted();
+          const hash = sha256Buffer(buf);
+          if (!sharedPresent || !prevEntry || prevEntry.sha256 !== hash) {
+            await writeBinaryAtomic(sharedDest, buf);
+          }
+          await tryHardlinkOnly(sharedDest, stagingDest);
+          nextFilesManifest[rel] = {
+            size: meta.size,
+            mtimeMs: meta.mtimeMs,
+            sha256: hash,
+          };
+          continue;
+        }
+
+        const seedCandidate = seedSourceDir ? path.join(seedSourceDir, ...relParts) : null;
+        if (
+          seedCandidate &&
+          (await exists(seedCandidate)) &&
+          prevEntry &&
+          prevEntry.size === meta.size &&
+          Math.abs((prevEntry.mtimeMs || 0) - meta.mtimeMs) < 2
+        ) {
+          await tryHardlinkOrCopy(seedCandidate, stagingDest);
+          nextFilesManifest[rel] = prevEntry;
+          continue;
+        }
+
+        const buf = await fsp.readFile(meta.full);
+        checkAborted();
+        const hash = sha256Buffer(buf);
+        if (
+          seedCandidate &&
+          (await exists(seedCandidate)) &&
+          prevEntry &&
+          prevEntry.sha256 === hash
+        ) {
+          await tryHardlinkOrCopy(seedCandidate, stagingDest);
+        } else {
+          await writeBinaryAtomic(stagingDest, buf);
+        }
+        nextFilesManifest[rel] = {
+          size: meta.size,
+          mtimeMs: meta.mtimeMs,
+          sha256: hash,
+        };
+      }
+
+      checkAborted();
+
+      // Atomic slot rotation: current -> previous, staging -> current
+      await writeBinaryAtomic(
+        path.join(stagingSlotDir, '.slot-files.json'),
+        JSON.stringify(Object.keys(nextFilesManifest))
+      );
+
+      if (await exists(previousSlotDir)) {
+        await fsp.rm(previousSlotDir, { recursive: true, force: true });
+      }
+      if (await exists(currentSlotDir)) {
+        await fsp.rename(currentSlotDir, previousSlotDir);
+      } else if (await exists(legacyLatestDir)) {
+        await fsp.rename(legacyLatestDir, previousSlotDir);
+      }
+      await fsp.rename(stagingSlotDir, currentSlotDir);
+
+      // Keep shared/ pool tidy: keep files referenced by slots/current OR slots/previous
+      const prevSlotKeep = new Set();
+      try {
+        if (await exists(prevSlotManifestPath)) {
+          const arr = JSON.parse(await fsp.readFile(prevSlotManifestPath, 'utf8'));
+          if (Array.isArray(arr)) {
+            for (const item of arr) prevSlotKeep.add(String(item));
+          }
+        } else {
+          for (const k of prevFileKeys) prevSlotKeep.add(k);
+        }
+      } catch {
+        for (const k of prevFileKeys) prevSlotKeep.add(k);
+      }
+
+      const sweepOrphanShared = async (dir, relBase) => {
+        if (!(await exists(dir))) return;
+        const entries = await fsp.readdir(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          const full = path.join(dir, entry.name);
+          const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            await sweepOrphanShared(full, rel);
+          } else if (entry.isFile()) {
+            if (!nextFilesManifest[rel] && !prevSlotKeep.has(rel)) {
+              try {
+                await fsp.unlink(full);
+              } catch {
+                // Non-fatal
+              }
+            }
+          }
+        }
+      };
+      await sweepOrphanShared(path.join(sharedRoot, 'media'), 'media');
+      await sweepOrphanShared(path.join(sharedRoot, 'fonts'), 'fonts');
+
+      const nowIso = new Date().toISOString();
+      const backupIdToUse =
+        config.backupId ||
+        (typeof prevManifest.backupId === 'string' && prevManifest.backupId.trim()
+          ? prevManifest.backupId.trim()
+          : `bak_${crypto.randomUUID()}`);
+      const backupRelPath = computeWindowsDriveRelPath(backupDir) || config.backupRelPath || null;
+
+      await writeBinaryAtomic(
+        manifestPath,
+        JSON.stringify(
+          {
+            appVersion,
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            workspaceId: config.workspaceId,
+            backupId: backupIdToUse,
+            mainFolderPath: path.resolve(mainDir),
+            lastBackupAt: nowIso,
+            activeSlot: 'current',
+            files: nextFilesManifest,
+          },
+          null,
+          2
+        )
+      );
+
+      config.backupId = backupIdToUse;
+      config.backupRelPath = backupRelPath;
+      config.lastBackupAt = nowIso;
+      await saveConfig();
+
+      backupState = {
+        workspaceId: config.workspaceId,
+        needsCatchUp: false,
+        pendingSince: null,
+        lastAttemptedAt: nowIso,
+        lastErrorCode: null,
+        lastErrorMessage: null,
+        pendingMassDelete: null,
+        pendingMissingManifest: false,
+      };
+      await saveBackupState().catch(() => {});
+
+      dirtyForBackup = false;
+      return nowIso;
+    } catch (err) {
+      try {
+        await fsp.rm(stagingSlotDir, { recursive: true, force: true });
+      } catch {
+        // Ignore cleanup failure
+      }
+      const nowIso = new Date().toISOString();
+      const classified = classifyBackupError(err);
+      backupState = {
+        ...backupState,
+        workspaceId: config.workspaceId,
+        needsCatchUp: true,
+        pendingSince: backupState.pendingSince || nowIso,
+        lastAttemptedAt: nowIso,
+        lastErrorCode: classified.errorCode,
+        lastErrorMessage: classified.errorMessage,
+      };
+      await saveBackupState().catch(() => {});
+      return null;
+    }
+  }
+
+  async function runBackupNow(options = {}) {
+    if (activeBackupPromise) {
+      backupRerunRequested = true;
+      activeBackupRunOptions = { ...activeBackupRunOptions, ...options };
+      return activeBackupPromise;
+    }
+    activeBackupRunOptions = { ...options };
+    const runLoop = (async () => {
+      let lastResult = null;
+      do {
+        backupRerunRequested = false;
+        const passOpts = { ...activeBackupRunOptions };
+        activeBackupRunOptions = {};
+        lastResult = await executeSingleBackupPass(passOpts);
+      } while (backupRerunRequested);
+      return lastResult;
+    })();
+    activeBackupPromise = runLoop;
+    try {
+      return await runLoop;
+    } finally {
+      activeBackupPromise = null;
+    }
   }
 
   async function resolveEffectiveBackupDir(resolvedBackupTarget) {
     const manifestPath = path.join(resolvedBackupTarget, 'backup-manifest.json');
     const existingManifest = await readManifestObject(manifestPath);
-    const existingOwner =
-      typeof existingManifest.mainFolderPath === 'string' && existingManifest.mainFolderPath.trim()
-        ? existingManifest.mainFolderPath
-        : null;
     const existingFilesCount =
       existingManifest.files && typeof existingManifest.files === 'object'
         ? Object.keys(existingManifest.files).length
         : 0;
 
-    if (
-      existingOwner &&
-      existingFilesCount > 0 &&
-      normalizePathKey(existingOwner) !== normalizePathKey(getMainDir())
-    ) {
+    if (existingFilesCount > 0 && !manifestMatchesCurrentWorkspace(existingManifest, getMainDir())) {
+      const existingOwner =
+        typeof existingManifest.mainFolderPath === 'string' && existingManifest.mainFolderPath.trim()
+          ? existingManifest.mainFolderPath
+          : null;
       const slug =
         (path.basename(getMainDir()) || 'workspace')
           .replace(/[^a-zA-Z0-9_-]/g, '-')
@@ -1942,6 +2657,21 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       previousBackupPath && normalizePathKey(previousBackupPath) === normalizePathKey(effectiveBackupDir)
     );
 
+    const targetManifestExists = await exists(
+      path.join(effectiveBackupDir, 'backup-manifest.json')
+    );
+    const targetHasBaseline =
+      (await exists(path.join(effectiveBackupDir, 'slots', 'current', 'scripty-index.json'))) ||
+      (await exists(path.join(effectiveBackupDir, 'latest', 'scripty-index.json')));
+    const wasPreviousConfiguredAndDisconnected = Boolean(
+      previousBackupPath && !(await checkBackupConnected()) && (config.backupId || config.lastBackupAt)
+    );
+    const missingPreviousBackup = Boolean(
+      (wasPreviousConfiguredAndDisconnected || (sameFolder && config.backupId)) &&
+        !targetManifestExists &&
+        !targetHasBaseline
+    );
+
     const oldHistory =
       previousBackupPath && !sameFolder
         ? await inspectBackupHistory(previousBackupPath)
@@ -1956,6 +2686,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
 
     return {
       sameFolder,
+      missingPreviousBackup,
       targetPath: check.resolved,
       targetName: path.basename(check.resolved),
       effectiveTargetPath: effectiveBackupDir,
@@ -1970,6 +2701,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
 
   async function switchBackupFolder(folderPath, options = {}) {
     const copyHistory = Boolean(options && options.copyHistory);
+    const resetBackupId = Boolean(options && options.resetBackupId);
     const check = validateFolderChoice(folderPath, 'backup');
     if (!check.valid) {
       pushNotice(check.reason);
@@ -1989,6 +2721,9 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       check.resolved
     );
     const previousBackupDir = config.backupFolderPath;
+    const previousBackupId = config.backupId;
+    const previousBackupRelPath = config.backupRelPath;
+    const previousLastBackupAt = config.lastBackupAt;
 
     try {
       await fsp.mkdir(effectiveBackupDir, { recursive: true });
@@ -2026,12 +2761,25 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     }
 
     config.backupFolderPath = effectiveBackupDir;
+    const existingTargetManifest = await readManifestObject(
+      path.join(effectiveBackupDir, 'backup-manifest.json')
+    );
+    config.backupId =
+      !resetBackupId &&
+      typeof existingTargetManifest.backupId === 'string' &&
+      existingTargetManifest.backupId.trim()
+        ? existingTargetManifest.backupId.trim()
+        : null;
+    config.backupRelPath = computeWindowsDriveRelPath(effectiveBackupDir);
     let backupTs = null;
     try {
       await saveConfig();
-      backupTs = await runBackupNow();
+      backupTs = await runBackupNow({ confirmFreshBackup: true });
     } catch (err) {
       config.backupFolderPath = previousBackupDir;
+      config.backupId = previousBackupId;
+      config.backupRelPath = previousBackupRelPath;
+      config.lastBackupAt = previousLastBackupAt;
       try {
         await saveConfig();
       } catch {
@@ -2046,7 +2794,13 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     }
 
     if (!backupTs) {
+      const failMessage =
+        backupState.lastErrorMessage ||
+        'Backup could not be completed in the selected folder. Previous Backup Folder was restored.';
       config.backupFolderPath = previousBackupDir;
+      config.backupId = previousBackupId;
+      config.backupRelPath = previousBackupRelPath;
+      config.lastBackupAt = previousLastBackupAt;
       try {
         await saveConfig();
       } catch {
@@ -2054,7 +2808,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       }
       return {
         ok: false,
-        error: 'Backup could not be completed in the selected folder. Previous Backup Folder was restored.',
+        error: failMessage,
         status: getStatus(),
       };
     }
@@ -2065,6 +2819,379 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       lastBackupAt: backupTs,
       historyCopyResult,
     };
+  }
+
+  async function detachBackupFolder() {
+    config.backupFolderPath = null;
+    config.backupId = null;
+    config.backupRelPath = null;
+    config.lastBackupAt = null;
+    dirtyForBackup = false;
+    backupState = {
+      workspaceId: config.workspaceId,
+      needsCatchUp: false,
+      pendingSince: null,
+      lastAttemptedAt: null,
+      lastErrorCode: null,
+      lastErrorMessage: null,
+      pendingMassDelete: null,
+      pendingMissingManifest: false,
+    };
+    await saveConfig();
+    await saveBackupState().catch(() => {});
+    return getStatus();
+  }
+
+  async function pruneBackupHistory(retentionDays = 90) {
+    const days = Number(retentionDays);
+    if (!Number.isFinite(days) || days < 1) {
+      return { ok: false, deletedFolders: 0, freedBytes: 0, error: 'Retention must be at least 1 day.' };
+    }
+    if (!config.backupFolderPath || !(await checkBackupConnected())) {
+      return {
+        ok: false,
+        deletedFolders: 0,
+        freedBytes: 0,
+        error: 'Backup folder must be connected to clean up old history.',
+      };
+    }
+
+    const historyDir = path.join(config.backupFolderPath, 'history');
+    if (!(await exists(historyDir))) {
+      return { ok: true, deletedFolders: 0, freedBytes: 0 };
+    }
+
+    const cutoffMs = Date.now() - days * 24 * 60 * 60 * 1000;
+    const entries = await fsp.readdir(historyDir, { withFileTypes: true });
+    let deletedFolders = 0;
+    let freedBytes = 0;
+
+    const getFolderStats = async (dir) => {
+      let latestMtime = 0;
+      let totalBytes = 0;
+      const walkStats = async (d) => {
+        const items = await fsp.readdir(d, { withFileTypes: true });
+        for (const item of items) {
+          const full = path.join(d, item.name);
+          if (item.isDirectory()) {
+            await walkStats(full);
+          } else if (item.isFile()) {
+            const st = await fsp.stat(full);
+            totalBytes += st.size;
+            if (st.mtimeMs > latestMtime) latestMtime = st.mtimeMs;
+          }
+        }
+      };
+      await walkStats(dir);
+      return { latestMtime, totalBytes };
+    };
+
+    for (const entry of entries) {
+      // Strictly limit legacy cleanup to deleted-<YYYY-MM> buckets; never touch slots, shared, or pre-* safety snapshots
+      if (!entry.isDirectory() || !entry.name.startsWith('deleted-')) continue;
+      const fullPath = path.join(historyDir, entry.name);
+      const { latestMtime, totalBytes } = await getFolderStats(fullPath);
+      const monthMatch = /^deleted-(\d{4})-(\d{2})$/.exec(entry.name);
+      let monthEndMs = latestMtime;
+      if (monthMatch) {
+        const yr = Number(monthMatch[1]);
+        const mo = Number(monthMatch[2]);
+        monthEndMs = new Date(yr, mo, 0, 23, 59, 59, 999).getTime();
+      }
+      const effectiveAgeMs = Math.max(latestMtime || 0, monthEndMs || 0);
+      if (effectiveAgeMs > 0 && effectiveAgeMs < cutoffMs) {
+        await fsp.rm(fullPath, { recursive: true, force: true });
+        deletedFolders += 1;
+        freedBytes += totalBytes;
+      }
+    }
+
+    return { ok: true, deletedFolders, freedBytes };
+  }
+
+  async function inspectRestoreSources() {
+    if (!config.backupFolderPath || !(await checkBackupConnected())) {
+      return {
+        connected: false,
+        backupFolderPath: config.backupFolderPath,
+        slots: [
+          { id: 'current', label: 'Latest', available: false, timestamp: null, scriptCount: 0 },
+          { id: 'previous', label: 'Previous', available: false, timestamp: null, scriptCount: 0 },
+        ],
+      };
+    }
+
+    const backupDir = config.backupFolderPath;
+    const manifestObj = await readManifestObject(path.join(backupDir, 'backup-manifest.json'));
+    const currentSlotDir = path.join(backupDir, 'slots', 'current');
+    const legacyLatestDir = path.join(backupDir, 'latest');
+    const previousSlotDir = path.join(backupDir, 'slots', 'previous');
+
+    const inspectSlot = async (slotId, dirCandidates) => {
+      for (const cand of dirCandidates) {
+        const idxPath = path.join(cand.dir, 'scripty-index.json');
+        const idxRes = await tryReadValidatedJsonFile(idxPath, validateWorkspaceIndex);
+        if (idxRes.status === 'valid' && idxRes.data) {
+          let fallbackTs = null;
+          try {
+            const st = await fsp.stat(idxPath);
+            fallbackTs = st.mtime.toISOString();
+          } catch {
+            // Ignore stat fallback error
+          }
+          const manifestMatch =
+            slotId === 'current' &&
+            typeof manifestObj.lastBackupAt === 'string' &&
+            manifestObj.lastBackupAt.trim()
+              ? manifestObj.lastBackupAt.trim()
+              : null;
+          const ts =
+            manifestMatch ||
+            (typeof idxRes.data.writtenAt === 'string' && idxRes.data.writtenAt.trim()
+              ? idxRes.data.writtenAt.trim()
+              : typeof idxRes.data.updatedAt === 'string' && idxRes.data.updatedAt.trim()
+                ? idxRes.data.updatedAt.trim()
+                : fallbackTs);
+
+          return {
+            id: slotId,
+            label: slotId === 'current' ? 'Latest' : 'Previous',
+            available: true,
+            timestamp: ts,
+            scriptCount: Array.isArray(idxRes.data.scripts) ? idxRes.data.scripts.length : 0,
+            isLegacy: Boolean(cand.isLegacy),
+          };
+        }
+      }
+      return {
+        id: slotId,
+        label: slotId === 'current' ? 'Latest' : 'Previous',
+        available: false,
+        timestamp: null,
+        scriptCount: 0,
+      };
+    };
+
+    const currentInfo = await inspectSlot('current', [
+      { dir: currentSlotDir, isLegacy: false },
+      { dir: legacyLatestDir, isLegacy: true },
+    ]);
+    const previousInfo = await inspectSlot('previous', [{ dir: previousSlotDir, isLegacy: false }]);
+
+    return {
+      connected: true,
+      backupFolderPath: backupDir,
+      slots: [currentInfo, previousInfo],
+    };
+  }
+
+  async function restoreMainFolderFromBackup(slotId = 'current') {
+    if (mainFolderUnavailable) {
+      return {
+        ok: false,
+        error: 'Main folder is currently unavailable.',
+        status: getStatus(),
+      };
+    }
+    if (downgradeLock && !downgradeUnlockedByUser) {
+      return {
+        ok: false,
+        error: 'Workspace is in read-only downgrade protection mode. Unlock editing first before restoring.',
+        status: getStatus(),
+      };
+    }
+    if (!config.backupFolderPath || !(await checkBackupConnected())) {
+      return {
+        ok: false,
+        error: 'Backup folder is disconnected. Connect it before restoring.',
+        status: getStatus(),
+      };
+    }
+
+    await drainWrites();
+
+    const mainDir = getMainDir();
+    const backupDir = config.backupFolderPath;
+    const currentSlotDir = path.join(backupDir, 'slots', 'current');
+    const legacyLatestDir = path.join(backupDir, 'latest');
+    const previousSlotDir = path.join(backupDir, 'slots', 'previous');
+    const sharedRoot = path.join(backupDir, 'shared');
+    const rootManifest = await readManifestObject(path.join(backupDir, 'backup-manifest.json'));
+
+    let sourceSlotDir = null;
+    if (slotId === 'previous') {
+      if (await exists(path.join(previousSlotDir, 'scripty-index.json'))) {
+        sourceSlotDir = previousSlotDir;
+      }
+    } else if (await exists(path.join(currentSlotDir, 'scripty-index.json'))) {
+      sourceSlotDir = currentSlotDir;
+    } else if (await exists(path.join(legacyLatestDir, 'scripty-index.json'))) {
+      sourceSlotDir = legacyLatestDir;
+    }
+
+    if (!sourceSlotDir) {
+      return {
+        ok: false,
+        error:
+          slotId === 'previous'
+            ? 'Previous backup slot is not available in this Backup Folder.'
+            : 'No valid Latest backup copy was found in this Backup Folder.',
+        status: getStatus(),
+      };
+    }
+
+    const slotIdxRes = await tryReadValidatedJsonFile(
+      path.join(sourceSlotDir, 'scripty-index.json'),
+      validateWorkspaceIndex
+    );
+    if (slotIdxRes.status !== 'valid' || !slotIdxRes.data) {
+      return {
+        ok: false,
+        error: 'The selected backup copy has a damaged or unreadable workspace index.',
+        status: getStatus(),
+      };
+    }
+
+    const restoreStagingDir = path.join(
+      mainDir,
+      `.restore-staging-${process.pid}-${Date.now()}`
+    );
+
+    try {
+      await fsp.mkdir(restoreStagingDir, { recursive: true });
+      await copyDirFiltered(
+        sourceSlotDir,
+        restoreStagingDir,
+        new Set(['.slot-files.json', 'snapshots', 'quarantine', '.scripty.lock'])
+      );
+
+      // Resolve any media/font assets living in backup's deduplicated shared/ pool
+      const sharedRelCandidates = new Set();
+      try {
+        const slotFilesRaw = await fsp.readFile(
+          path.join(sourceSlotDir, '.slot-files.json'),
+          'utf8'
+        );
+        const parsedKeys = JSON.parse(slotFilesRaw);
+        if (Array.isArray(parsedKeys)) {
+          for (const k of parsedKeys) {
+            if (typeof k === 'string' && isSharedPoolRel(k)) sharedRelCandidates.add(k);
+          }
+        }
+      } catch {
+        // Fallback to manifest keys or shared directory walk
+      }
+
+      if (slotId !== 'previous' && rootManifest.files && typeof rootManifest.files === 'object') {
+        for (const k of Object.keys(rootManifest.files)) {
+          if (isSharedPoolRel(k)) sharedRelCandidates.add(k);
+        }
+      }
+
+      // Legacy / partial fallback: ensure indexed media & custom fonts are hydrated from shared/ if missing
+      if (sharedRelCandidates.size === 0 && (await exists(sharedRoot))) {
+        const walkSharedFallback = async (dir, relBase) => {
+          if (!(await exists(dir))) return;
+          const entries = await fsp.readdir(dir, { withFileTypes: true });
+          for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) {
+              await walkSharedFallback(full, rel);
+            } else if (entry.isFile()) {
+              sharedRelCandidates.add(rel);
+            }
+          }
+        };
+        await walkSharedFallback(path.join(sharedRoot, 'media'), 'media');
+        await walkSharedFallback(path.join(sharedRoot, 'fonts'), 'fonts');
+      }
+
+      for (const rel of sharedRelCandidates) {
+        const relParts = rel.split('/');
+        const stagedTarget = path.join(restoreStagingDir, ...relParts);
+        if (await exists(stagedTarget)) continue;
+        const sharedSrc = path.join(sharedRoot, ...relParts);
+        if (await exists(sharedSrc)) {
+          const buf = await fsp.readFile(sharedSrc);
+          await writeBinaryAtomic(stagedTarget, buf);
+        }
+      }
+
+      // Re-validate staged workspace index before mutating the active Main Folder
+      const stagedIdxCheck = await tryReadValidatedJsonFile(
+        path.join(restoreStagingDir, 'scripty-index.json'),
+        validateWorkspaceIndex
+      );
+      if (stagedIdxCheck.status !== 'valid' || !stagedIdxCheck.data) {
+        throw new Error('Staged restore verification failed.');
+      }
+
+      // Guardrail: create an automatic pre-restore safety snapshot before overwriting live data
+      const snapshotPath = await createSnapshot('pre-restore');
+
+      await releaseLock();
+
+      for (const sub of ['scripts', 'templates', 'media', 'fonts']) {
+        await fsp.rm(path.join(mainDir, sub), { recursive: true, force: true });
+        const stagedSub = path.join(restoreStagingDir, sub);
+        if (await exists(stagedSub)) {
+          await copyDirFiltered(stagedSub, path.join(mainDir, sub));
+        }
+      }
+
+      for (const oldFile of ['scripty-index.json', 'scripty-index.json.bak']) {
+        try {
+          await fsp.unlink(path.join(mainDir, oldFile));
+        } catch {
+          // Ignore absent
+        }
+      }
+
+      const stagedIndexText = await fsp.readFile(
+        path.join(restoreStagingDir, 'scripty-index.json'),
+        'utf8'
+      );
+      await writeBinaryAtomic(path.join(mainDir, 'scripty-index.json'), stagedIndexText);
+
+      const idMarkerPath = path.join(mainDir, '.scripty-workspace-id');
+      if (!config.workspaceId && typeof rootManifest.workspaceId === 'string' && rootManifest.workspaceId.trim()) {
+        config.workspaceId = rootManifest.workspaceId.trim();
+      }
+      await ensureWorkspaceIdentity();
+      if (config.workspaceId) {
+        await writeBinaryAtomic(idMarkerPath, config.workspaceId).catch(() => {});
+      }
+
+      await acquireLock();
+      downgradeLock = null;
+      downgradeUnlockedByUser = false;
+      await migrateWorkspaceIfNeeded();
+      await updateBackupManifestOwner(mainDir, config.workspaceId).catch(() => {});
+      await syncBackupStalenessOnInit();
+      await saveConfig();
+
+      pushNotice(
+        `Restored Main Folder from your ${slotId === 'previous' ? 'Previous' : 'Latest'} backup. A safety snapshot was saved in Main Folder snapshots.`
+      );
+      return {
+        ok: true,
+        restoredFrom: slotId,
+        snapshotPath,
+        status: getStatus(),
+      };
+    } catch (err) {
+      await acquireLock().catch(() => {});
+      return {
+        ok: false,
+        error: `Restore failed safely without replacing your Main Folder: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+        status: getStatus(),
+      };
+    } finally {
+      await fsp.rm(restoreStagingDir, { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   async function setBackupFolderPath(folderPath, options = {}) {
@@ -2119,13 +3246,16 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     };
   }
 
-  async function updateBackupManifestOwner(newMainDir) {
+  async function updateBackupManifestOwner(newMainDir, workspaceIdOverride = null) {
     if (!config.backupFolderPath) return;
     const manifestPath = path.join(config.backupFolderPath, 'backup-manifest.json');
     if (!(await exists(manifestPath))) return;
     const parsed = await readManifestObject(manifestPath);
     if (!parsed || !parsed.files || typeof parsed.files !== 'object') return;
     parsed.mainFolderPath = path.resolve(newMainDir);
+    if (workspaceIdOverride || config.workspaceId) {
+      parsed.workspaceId = workspaceIdOverride || config.workspaceId;
+    }
     await writeBinaryAtomic(manifestPath, JSON.stringify(parsed, null, 2));
   }
 
@@ -2143,7 +3273,14 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     }
 
     await drainWrites();
-    await fsp.mkdir(resolvedTarget, { recursive: true });
+    try {
+      await fsp.mkdir(resolvedTarget, { recursive: true });
+    } catch (err) {
+      pushNotice(
+        `Could not open selected Main Folder: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return getStatus();
+    }
 
     const targetIndexPath = path.join(resolvedTarget, 'scripty-index.json');
     const targetIdxRes = await tryReadValidatedJsonFile(targetIndexPath, validateWorkspaceIndex);
@@ -2151,182 +3288,233 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       ? await loadIndex()
       : { status: 'missing', data: null };
 
-    if (targetIdxRes.status !== 'valid' || strategy === 'replace-target') {
-      // Snapshot target folder first if it had an existing workspace
-      if (targetIdxRes.status === 'valid') {
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        await copyDirFiltered(
-          resolvedTarget,
-          path.join(resolvedTarget, 'snapshots', `pre-replace-${stamp}`),
-          new Set(['snapshots', 'quarantine', '.scripty.lock'])
-        );
-      }
-      if (!mainFolderUnavailable && (await exists(resolvedCurrent))) {
-        await copyDirFiltered(
-          resolvedCurrent,
-          resolvedTarget,
-          new Set(['snapshots', 'quarantine', '.scripty.lock']),
-          { indexLast: true }
-        );
-      }
-      if (!mainFolderUnavailable) {
-        await updateBackupManifestOwner(resolvedTarget);
-      }
-    } else if (strategy === 'use-target') {
-      if (!mainFolderUnavailable && curIdxRes.data) {
-        await createSnapshot('pre-folder-switch');
-      }
-      if (config.backupFolderPath) {
-        const prevBackupDir = config.backupFolderPath;
-        const prevBackupName = path.basename(prevBackupDir);
-        const manifestObj = await readManifestObject(path.join(prevBackupDir, 'backup-manifest.json'));
-        const prevOwner =
-          typeof manifestObj.mainFolderPath === 'string' && manifestObj.mainFolderPath.trim()
-            ? manifestObj.mainFolderPath
+    try {
+      if (targetIdxRes.status !== 'valid' || strategy === 'replace-target') {
+        // Snapshot target folder first if it had an existing workspace
+        if (targetIdxRes.status === 'valid') {
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+          await copyDirFiltered(
+            resolvedTarget,
+            path.join(resolvedTarget, 'snapshots', `pre-replace-${stamp}`),
+            new Set(['snapshots', 'quarantine', '.scripty.lock'])
+          );
+        }
+        if (!mainFolderUnavailable && (await exists(resolvedCurrent))) {
+          await copyDirFiltered(
+            resolvedCurrent,
+            resolvedTarget,
+            new Set(['snapshots', 'quarantine', '.scripty.lock']),
+            { indexLast: true }
+          );
+        }
+        if (!mainFolderUnavailable) {
+          await updateBackupManifestOwner(resolvedTarget, config.workspaceId);
+          markBackupDirty();
+        }
+      } else if (strategy === 'use-target') {
+        if (!mainFolderUnavailable && curIdxRes.data) {
+          await createSnapshot('pre-folder-switch');
+        }
+        if (config.backupFolderPath) {
+          const prevBackupDir = config.backupFolderPath;
+          const prevBackupName = path.basename(prevBackupDir);
+          const manifestObj = await readManifestObject(path.join(prevBackupDir, 'backup-manifest.json'));
+          const sameAsPrevious = manifestMatchesCurrentWorkspace(manifestObj, resolvedCurrent);
+          if (
+            (dirtyForBackup || backupState.needsCatchUp) &&
+            !mainFolderUnavailable &&
+            (await checkBackupConnected()) &&
+            sameAsPrevious
+          ) {
+            try {
+              await runBackupNow();
+            } catch {
+              // Non-fatal final backup flush before switching workspaces
+            }
+          }
+          const targetIdMarker = (await exists(path.join(resolvedTarget, '.scripty-workspace-id')))
+            ? (await fsp.readFile(path.join(resolvedTarget, '.scripty-workspace-id'), 'utf8')).trim()
             : null;
-        if (
-          dirtyForBackup &&
-          !mainFolderUnavailable &&
-          (await checkBackupConnected()) &&
-          (!prevOwner || normalizePathKey(prevOwner) === normalizePathKey(resolvedCurrent))
-        ) {
-          try {
-            await runBackupNow();
-          } catch {
-            // Non-fatal final backup flush before switching workspaces
+          const backupBelongsToTarget =
+            (targetIdMarker &&
+              typeof manifestObj.workspaceId === 'string' &&
+              manifestObj.workspaceId.trim() === targetIdMarker) ||
+            (typeof manifestObj.mainFolderPath === 'string' &&
+              normalizePathKey(manifestObj.mainFolderPath) === normalizePathKey(resolvedTarget));
+
+          if (!backupBelongsToTarget) {
+            config.backupFolderPath = null;
+            config.backupId = null;
+            config.backupRelPath = null;
+            config.lastBackupAt = null;
+            dirtyForBackup = false;
+            backupState = {
+              workspaceId: targetIdMarker || null,
+              needsCatchUp: false,
+              pendingSince: null,
+              lastAttemptedAt: null,
+              lastErrorCode: null,
+              lastErrorMessage: null,
+              pendingMassDelete: null,
+              pendingMissingManifest: false,
+            };
+            await saveBackupState().catch(() => {});
+            pushNotice(
+              `Switched to "${path.basename(resolvedTarget)}". Detached previous Backup Folder "${prevBackupName}" so your prior workspace backups stay intact.`
+            );
           }
         }
-        if (!prevOwner || normalizePathKey(prevOwner) !== normalizePathKey(resolvedTarget)) {
-          config.backupFolderPath = null;
-          config.lastBackupAt = null;
-          dirtyForBackup = false;
-          pushNotice(
-            `Switched to "${path.basename(resolvedTarget)}". Detached previous Backup Folder "${prevBackupName}" so your prior workspace backups stay intact.`
-          );
+      } else if (strategy === 'merge-newer' && curIdxRes.data) {
+        await createSnapshot('pre-folder-merge');
+        const targetIdx = targetIdxRes.data;
+        const curIdx = curIdxRes.data;
+
+        const spaceMap = new Map();
+        for (const sp of targetIdx.spaces) spaceMap.set(sp.id, sp);
+        for (const sp of curIdx.spaces) {
+          if (!spaceMap.has(sp.id)) spaceMap.set(sp.id, sp);
         }
-      }
-    } else if (strategy === 'merge-newer' && curIdxRes.data) {
-      await createSnapshot('pre-folder-merge');
-      const targetIdx = targetIdxRes.data;
-      const curIdx = curIdxRes.data;
 
-      const spaceMap = new Map();
-      for (const sp of targetIdx.spaces) spaceMap.set(sp.id, sp);
-      for (const sp of curIdx.spaces) {
-        if (!spaceMap.has(sp.id)) spaceMap.set(sp.id, sp);
-      }
-
-      const scriptMetaMap = new Map();
-      const targetMetaIds = new Set();
-      for (const sc of targetIdx.scripts) {
-        scriptMetaMap.set(sc.id, sc);
-        targetMetaIds.add(sc.id);
-      }
-      const winnerFromCurrentIds = [];
-      for (const sc of curIdx.scripts) {
-        const existing = scriptMetaMap.get(sc.id);
-        if (!existing || String(sc.updatedAt || '') > String(existing.updatedAt || '')) {
+        const scriptMetaMap = new Map();
+        for (const sc of targetIdx.scripts) {
           scriptMetaMap.set(sc.id, sc);
-          winnerFromCurrentIds.push(sc.id);
         }
-      }
+        const winnerFromCurrentIds = [];
+        for (const sc of curIdx.scripts) {
+          const existing = scriptMetaMap.get(sc.id);
+          if (!existing || String(sc.updatedAt || '') > String(existing.updatedAt || '')) {
+            scriptMetaMap.set(sc.id, sc);
+            winnerFromCurrentIds.push(sc.id);
+          }
+        }
 
-      // Copy media & fonts without overwriting existing files or clobbering target manifests
-      await copyDirFiltered(
-        path.join(resolvedCurrent, 'media'),
-        path.join(resolvedTarget, 'media'),
-        new Set(['media-manifest.json']),
-        { overwriteExisting: false }
-      );
-      await copyDirFiltered(
-        path.join(resolvedCurrent, 'fonts'),
-        path.join(resolvedTarget, 'fonts'),
-        new Set(['font-manifest.json']),
-        { overwriteExisting: false }
-      );
-
-      const mergedMediaManifest = {
-        ...(await readManifestObject(path.join(resolvedCurrent, 'media', 'media-manifest.json'))),
-        ...(await readManifestObject(path.join(resolvedTarget, 'media', 'media-manifest.json'))),
-      };
-      if (Object.keys(mergedMediaManifest).length > 0) {
-        await writeBinaryAtomic(
-          path.join(resolvedTarget, 'media', 'media-manifest.json'),
-          JSON.stringify(mergedMediaManifest, null, 2)
+        // Copy media & fonts without overwriting existing files or clobbering target manifests
+        await copyDirFiltered(
+          path.join(resolvedCurrent, 'media'),
+          path.join(resolvedTarget, 'media'),
+          new Set(['media-manifest.json']),
+          { overwriteExisting: false }
         );
-      }
-
-      const mergedFontManifest = {
-        ...(await readManifestObject(path.join(resolvedCurrent, 'fonts', 'font-manifest.json'))),
-        ...(await readManifestObject(path.join(resolvedTarget, 'fonts', 'font-manifest.json'))),
-      };
-      if (Object.keys(mergedFontManifest).length > 0) {
-        await writeBinaryAtomic(
-          path.join(resolvedTarget, 'fonts', 'font-manifest.json'),
-          JSON.stringify(mergedFontManifest, null, 2)
+        await copyDirFiltered(
+          path.join(resolvedCurrent, 'fonts'),
+          path.join(resolvedTarget, 'fonts'),
+          new Set(['font-manifest.json']),
+          { overwriteExisting: false }
         );
-      }
 
-      for (const sid of winnerFromCurrentIds) {
-        const srcSegmentedDir = path.join(resolvedCurrent, 'scripts', sid);
-        const srcDoc = path.join(resolvedCurrent, 'scripts', `${sid}.json`);
-        if (await exists(path.join(srcSegmentedDir, 'manifest.json'))) {
-          await copyDirFiltered(srcSegmentedDir, path.join(resolvedTarget, 'scripts', sid));
-        } else if (await exists(srcDoc)) {
+        const mergedMediaManifest = {
+          ...(await readManifestObject(path.join(resolvedCurrent, 'media', 'media-manifest.json'))),
+          ...(await readManifestObject(path.join(resolvedTarget, 'media', 'media-manifest.json'))),
+        };
+        if (Object.keys(mergedMediaManifest).length > 0) {
           await writeBinaryAtomic(
-            path.join(resolvedTarget, 'scripts', `${sid}.json`),
-            await fsp.readFile(srcDoc)
+            path.join(resolvedTarget, 'media', 'media-manifest.json'),
+            JSON.stringify(mergedMediaManifest, null, 2)
           );
         }
-      }
 
-      // Merge templates
-      const targetTplRes = await tryReadValidatedJsonFile(
-        path.join(resolvedTarget, 'templates', 'templates.json'),
-        validateTemplatesList
-      );
-      const curTplRes = await loadTemplates();
-      const tplMap = new Map();
-      for (const t of targetTplRes.data || []) tplMap.set(t.id, t);
-      for (const t of curTplRes.data || []) {
-        const ex = tplMap.get(t.id);
-        if (!ex || String(t.updatedAt || '') > String(ex.updatedAt || '')) {
-          tplMap.set(t.id, t);
+        const mergedFontManifest = {
+          ...(await readManifestObject(path.join(resolvedCurrent, 'fonts', 'font-manifest.json'))),
+          ...(await readManifestObject(path.join(resolvedTarget, 'fonts', 'font-manifest.json'))),
+        };
+        if (Object.keys(mergedFontManifest).length > 0) {
+          await writeBinaryAtomic(
+            path.join(resolvedTarget, 'fonts', 'font-manifest.json'),
+            JSON.stringify(mergedFontManifest, null, 2)
+          );
         }
-      }
-      await writeJsonAtomic(
-        path.join(resolvedTarget, 'templates', 'templates.json'),
-        Array.from(tplMap.values()),
-        validateTemplatesList
-      );
 
-      const mergedIndex = {
-        ...targetIdx,
-        ...curIdx,
-        spaces: Array.from(spaceMap.values()),
-        scripts: Array.from(scriptMetaMap.values()),
-        media: { ...(targetIdx.media || {}), ...(curIdx.media || {}) },
-        settings: {
-          ...targetIdx.settings,
-          ...curIdx.settings,
-          mainFolderName: path.basename(resolvedTarget),
-        },
-        updatedAt: new Date().toISOString(),
-      };
-      await writeJsonAtomic(targetIndexPath, mergedIndex, validateWorkspaceIndex);
-      await updateBackupManifestOwner(resolvedTarget);
-      dirtyForBackup = true;
+        for (const sid of winnerFromCurrentIds) {
+          const srcSegmentedDir = path.join(resolvedCurrent, 'scripts', sid);
+          const destSegmentedDir = path.join(resolvedTarget, 'scripts', sid);
+          const srcDoc = path.join(resolvedCurrent, 'scripts', `${sid}.json`);
+          if (await exists(path.join(srcSegmentedDir, 'manifest.json'))) {
+            await copyDirFiltered(srcSegmentedDir, destSegmentedDir);
+            // Prune stale trailing chunks from a previously longer target script
+            const srcManRes = await tryReadValidatedJsonFile(
+              path.join(srcSegmentedDir, 'manifest.json'),
+              validateScriptManifest
+            );
+            if (srcManRes.status === 'valid' && srcManRes.data) {
+              const keepChunkFiles = new Set(
+                srcManRes.data.chunkIds.map((cid) => `${path.basename(cid)}.json`)
+              );
+              const destChunksDir = path.join(destSegmentedDir, 'chunks');
+              if (await exists(destChunksDir)) {
+                const entries = await fsp.readdir(destChunksDir, { withFileTypes: true });
+                for (const entry of entries) {
+                  if (entry.isFile() && !keepChunkFiles.has(entry.name)) {
+                    await fsp.unlink(path.join(destChunksDir, entry.name)).catch(() => {});
+                  }
+                }
+              }
+            }
+          } else if (await exists(srcDoc)) {
+            await writeBinaryAtomic(
+              path.join(resolvedTarget, 'scripts', `${sid}.json`),
+              await fsp.readFile(srcDoc)
+            );
+          }
+        }
+
+        // Merge templates
+        const targetTplRes = await tryReadValidatedJsonFile(
+          path.join(resolvedTarget, 'templates', 'templates.json'),
+          validateTemplatesList
+        );
+        const curTplRes = await loadTemplates();
+        const tplMap = new Map();
+        for (const t of targetTplRes.data || []) tplMap.set(t.id, t);
+        for (const t of curTplRes.data || []) {
+          const ex = tplMap.get(t.id);
+          if (!ex || String(t.updatedAt || '') > String(ex.updatedAt || '')) {
+            tplMap.set(t.id, t);
+          }
+        }
+        await writeJsonAtomic(
+          path.join(resolvedTarget, 'templates', 'templates.json'),
+          Array.from(tplMap.values()),
+          validateTemplatesList
+        );
+
+        const mergedIndex = {
+          ...targetIdx,
+          ...curIdx,
+          spaces: Array.from(spaceMap.values()),
+          scripts: Array.from(scriptMetaMap.values()),
+          media: { ...(curIdx.media || {}), ...(targetIdx.media || {}) },
+          settings: {
+            ...targetIdx.settings,
+            ...curIdx.settings,
+            mainFolderName: path.basename(resolvedTarget),
+          },
+          updatedAt: new Date().toISOString(),
+        };
+        await writeJsonAtomic(targetIndexPath, mergedIndex, validateWorkspaceIndex);
+        await updateBackupManifestOwner(resolvedTarget, config.workspaceId);
+        markBackupDirty();
+      }
+    } catch (err) {
+      pushNotice(
+        `Could not finish switching Main Folder (${err instanceof Error ? err.message : String(err)}). Kept your active Main Folder unchanged.`
+      );
+      return getStatus();
     }
 
     await releaseLock();
     config.mainFolderPath = resolvedTarget;
+    if (strategy === 'use-target') {
+      config.workspaceId = null;
+    }
     mainFolderUnavailable = false;
     missingMainFolderPath = null;
     downgradeLock = null;
     downgradeUnlockedByUser = false;
-    await saveConfig();
+    await ensureWorkspaceIdentity();
     await acquireLock();
     await migrateWorkspaceIfNeeded();
+    await syncBackupStalenessOnInit();
+    await saveConfig();
     return getStatus();
   }
 
@@ -2394,7 +3582,7 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
       await writeJsonAtomic(idxPath, bundle.index, validateWorkspaceIndex);
       config.idbImported = true;
       await saveConfig();
-      dirtyForBackup = true;
+      markBackupDirty();
     });
 
     return true;
@@ -2465,16 +3653,100 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     return list;
   }
 
-  async function shutdown() {
+  async function shutdown(onProgress) {
+    const notify = typeof onProgress === 'function' ? onProgress : () => {};
     await drainWrites();
-    if (dirtyForBackup && (await checkBackupConnected())) {
-      try {
-        await runBackupNow();
-      } catch {
-        // Non-fatal on shutdown
+
+    let result = { flushed: false, deferred: false, errorCode: null };
+    const needsFlush = Boolean(dirtyForBackup || backupState.needsCatchUp);
+
+    if (needsFlush && !mainFolderUnavailable && config.backupFolderPath) {
+      if (!(await checkBackupConnected())) {
+        await tryAutoRebindBackupDrive();
       }
+      const connected = await checkBackupConnected();
+      if (!connected) {
+        const nowIso = new Date().toISOString();
+        backupState = {
+          ...backupState,
+          workspaceId: config.workspaceId,
+          needsCatchUp: true,
+          pendingSince: backupState.pendingSince || nowIso,
+          lastAttemptedAt: nowIso,
+          lastErrorCode: 'DISCONNECTED',
+          lastErrorMessage:
+            'Backup folder is disconnected. Edits are saved locally and will sync when reconnected.',
+        };
+        await saveBackupState().catch(() => {});
+        notify({ phase: 'deferred', reason: 'disconnected' });
+        result = { flushed: false, deferred: true, errorCode: 'DISCONNECTED' };
+      } else {
+        notify({ phase: 'backing-up' });
+        const controller = new AbortController();
+        const budgetTimer = setTimeout(() => {
+          controller.abort();
+        }, SHUTDOWN_BACKUP_BUDGET_MS);
+
+        let hardTimer = null;
+        try {
+          const backupAttempt = runBackupNow({ abortSignal: controller.signal });
+          const ceilingPromise = new Promise((resolve) => {
+            hardTimer = setTimeout(() => {
+              controller.abort();
+              resolve(null);
+            }, SHUTDOWN_BACKUP_BUDGET_MS + 350);
+          });
+
+          const ts = await Promise.race([backupAttempt, ceilingPromise]);
+          if (ts) {
+            notify({ phase: 'done', lastBackupAt: ts });
+            result = { flushed: true, deferred: false, errorCode: null };
+          } else {
+            const nowIso = new Date().toISOString();
+            backupState = {
+              ...backupState,
+              workspaceId: config.workspaceId,
+              needsCatchUp: true,
+              pendingSince: backupState.pendingSince || nowIso,
+              lastAttemptedAt: nowIso,
+              lastErrorCode:
+                backupState.lastErrorCode && backupState.lastErrorCode !== 'DISCONNECTED'
+                  ? backupState.lastErrorCode
+                  : 'ABORTED',
+              lastErrorMessage:
+                backupState.lastErrorMessage ||
+                'Backup timed out while closing and will resume automatically next launch.',
+            };
+            await saveBackupState().catch(() => {});
+            notify({ phase: 'deferred', reason: backupState.lastErrorCode || 'timeout' });
+            result = { flushed: false, deferred: true, errorCode: backupState.lastErrorCode };
+          }
+        } catch {
+          const nowIso = new Date().toISOString();
+          backupState = {
+            ...backupState,
+            workspaceId: config.workspaceId,
+            needsCatchUp: true,
+            pendingSince: backupState.pendingSince || nowIso,
+            lastAttemptedAt: nowIso,
+            lastErrorCode: 'ABORTED',
+            lastErrorMessage:
+              'Backup timed out while closing and will resume automatically next launch.',
+          };
+          await saveBackupState().catch(() => {});
+          notify({ phase: 'deferred', reason: 'timeout' });
+          result = { flushed: false, deferred: true, errorCode: 'ABORTED' };
+        } finally {
+          clearTimeout(budgetTimer);
+          if (hardTimer) clearTimeout(hardTimer);
+        }
+      }
+    } else if (backupStateSaveTimer) {
+      await saveBackupState().catch(() => {});
     }
+
     await releaseLock();
+    return result;
   }
 
   async function setThemeHint(isDark) {
@@ -2495,6 +3767,8 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     initWorkspace,
     setThemeHint,
     getStatus,
+    refreshStatus,
+    getBackupState: () => ({ ...backupState }),
     loadIndex,
     saveIndex,
     loadScript,
@@ -2519,6 +3793,10 @@ function createWorkspaceStorage({ userDataDir, appVersion, restrictedInstallDirs
     deleteFontFile,
     runBackupNow,
     setBackupFolderPath,
+    detachBackupFolder,
+    pruneBackupHistory,
+    inspectRestoreSources,
+    restoreMainFolderFromBackup,
     inspectTargetBackupFolder,
     inspectBackupHistory,
     copyBackupHistory,

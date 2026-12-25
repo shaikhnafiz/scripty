@@ -1,4 +1,8 @@
 import type {
+  BackupErrorCode,
+  BackupRunOptions,
+  RestoreMainResult,
+  RestoreSourcesInspection,
   ScriptBlock,
   ScriptDocument,
   ScriptMetadata,
@@ -109,6 +113,11 @@ class StorageService {
   private lastSavedChunksCache = new Map<string, ScriptBlock[][]>();
   private desktopStatusCache: FolderConnectionStatus | null = null;
   private onBackupComplete?: (timestamp: string) => void;
+  private onBackupError?: (
+    errorCode: BackupErrorCode | null,
+    errorMessage: string | null | undefined,
+    status: FolderConnectionStatus
+  ) => void;
   private onRecoveryNotice?: (message: string) => void;
 
   private get desktopStorage() {
@@ -125,6 +134,16 @@ class StorageService {
 
   setOnBackupComplete(cb: (timestamp: string) => void): void {
     this.onBackupComplete = cb;
+  }
+
+  setOnBackupError(
+    cb: (
+      errorCode: BackupErrorCode | null,
+      errorMessage: string | null | undefined,
+      status: FolderConnectionStatus
+    ) => void
+  ): void {
+    this.onBackupError = cb;
   }
 
   private emitRecoveryIfAny(): void {
@@ -194,9 +213,13 @@ class StorageService {
     await this.syncDesktopNotices();
   }
 
-  async refreshDesktopStatus(): Promise<FolderConnectionStatus> {
+  async refreshDesktopStatus(probeReconnect = false): Promise<FolderConnectionStatus> {
     if (this.desktopStorage) {
-      this.desktopStatusCache = (await this.desktopStorage.getStatus()) as FolderConnectionStatus;
+      if (probeReconnect && this.desktopStorage.refreshStatus) {
+        this.desktopStatusCache = (await this.desktopStorage.refreshStatus()) as FolderConnectionStatus;
+      } else {
+        this.desktopStatusCache = (await this.desktopStorage.getStatus()) as FolderConnectionStatus;
+      }
       await this.syncDesktopNotices();
       return this.desktopStatusCache;
     }
@@ -300,7 +323,7 @@ class StorageService {
 
   async switchBackupFolder(
     folderPath: string,
-    options: { copyHistory?: boolean } = {}
+    options: { copyHistory?: boolean; resetBackupId?: boolean } = {}
   ): Promise<BackupSwitchResult> {
     if (!this.desktopStorage?.switchBackupFolder) {
       return {
@@ -842,16 +865,66 @@ class StorageService {
   scheduleBackup(debounceMs = 1200): void {
     if (this.backupTimer) clearTimeout(this.backupTimer);
     this.backupTimer = setTimeout(() => {
-      void this.runBackupNow();
+      void this.runBackupNow().catch(() => {
+        // Surfacing handled via backupState / onBackupError
+      });
     }, debounceMs);
   }
 
-  async runBackupNow(): Promise<string | null> {
+  async detachBackupFolder(): Promise<FolderConnectionStatus> {
+    if (this.desktopStorage?.detachBackupFolder) {
+      const next = (await this.desktopStorage.detachBackupFolder()) as FolderConnectionStatus;
+      this.desktopStatusCache = next;
+      await this.syncDesktopNotices();
+      return next;
+    }
+    return this.getStatus();
+  }
+
+  async inspectRestoreSources(): Promise<RestoreSourcesInspection> {
+    if (this.desktopStorage?.inspectRestoreSources) {
+      return this.desktopStorage.inspectRestoreSources();
+    }
+    return {
+      connected: false,
+      slots: [],
+    };
+  }
+
+  async restoreMainFolderFromBackup(
+    slotId: 'current' | 'previous'
+  ): Promise<RestoreMainResult> {
+    if (this.desktopStorage?.restoreMainFromBackup) {
+      const res = await this.desktopStorage.restoreMainFromBackup(slotId);
+      if (res.status) {
+        this.desktopStatusCache = res.status as FolderConnectionStatus;
+      }
+      await this.syncDesktopNotices();
+      return res;
+    }
+    return {
+      ok: false,
+      error: 'Main folder restore is available in the desktop app.',
+      status: this.getStatus(),
+    };
+  }
+
+  async runBackupNow(options?: BackupRunOptions): Promise<string | null> {
     if (this.desktopStorage) {
-      const ts = await this.desktopStorage.runBackupNow();
-      this.desktopStatusCache = (await this.desktopStorage.getStatus()) as FolderConnectionStatus;
-      if (ts && this.onBackupComplete) {
-        this.onBackupComplete(ts);
+      const ts = await this.desktopStorage.runBackupNow(options);
+      const nextStatus = (await this.desktopStorage.getStatus()) as FolderConnectionStatus;
+      this.desktopStatusCache = nextStatus;
+      await this.syncDesktopNotices();
+      if (ts) {
+        if (this.onBackupComplete) {
+          this.onBackupComplete(ts);
+        }
+      } else if (nextStatus.backupState?.lastErrorCode && this.onBackupError) {
+        this.onBackupError(
+          nextStatus.backupState.lastErrorCode,
+          nextStatus.backupState.lastErrorMessage,
+          nextStatus
+        );
       }
       return ts;
     }
