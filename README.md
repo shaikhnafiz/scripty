@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>A free, open-source, local-first offline scriptwriting studio for Windows—crafted for solo YouTubers, video essayists, and storytellers.</strong>
+  <strong>A free, open-source, local-first offline scriptwriting studio for Windows  crafted for solo YouTubers, video essayists, and storytellers.</strong>
 </p>
 
 <p align="center">
