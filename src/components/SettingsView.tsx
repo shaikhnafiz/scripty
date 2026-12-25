@@ -21,7 +21,6 @@ import {
   RotateCw,
   Send,
   ShieldCheck,
-  Sparkles,
   Star,
   Sun,
   Type,
@@ -1191,7 +1190,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => setReleaseNotesOpen(true)}
                   className="inline-flex items-center gap-2 px-3.5 py-2 sq-sm bg-[var(--sc-card)] border border-[var(--sc-border)] hover:bg-[var(--sc-card-hover)] text-[14px] font-medium text-[var(--sc-accent)] transition-colors"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <ArrowUpCircle className="w-4 h-4" />
                   <span>Release Notes</span>
                 </button>
                 <button
@@ -1285,7 +1284,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
               {updateStatus.state === 'available' && (
                 <>
-                  <Sparkles className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
+                  <ArrowUpCircle className="w-4 h-4 text-[var(--sc-accent)] shrink-0 mt-0.5" />
                   <span className="min-w-0 flex-1 text-[var(--sc-text)] break-words [overflow-wrap:anywhere]">
                     <strong className="text-[var(--sc-accent)]">
                       v{updateStatus.latestVersion || 'New version'}
@@ -1735,7 +1734,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="px-6 py-5 border-b border-[var(--sc-border)] flex items-start justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[var(--sc-accent)]" />
+                  <ArrowUpCircle className="w-4 h-4 text-[var(--sc-accent)]" />
                   <span className="text-[14px] font-semibold uppercase tracking-wider text-[var(--sc-accent)]">
                     Update Available
                   </span>

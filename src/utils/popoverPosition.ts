@@ -31,10 +31,14 @@ export function computeApplePopoverPosition(
 
   const spaceBelow = vh - anchor.bottom - pad - offset;
   const spaceAbove = anchor.top - pad - offset;
-  const shouldFlipUp = spaceBelow < Math.min(estimatedHeight, 220) && spaceAbove > spaceBelow;
+  const shouldFlipUp = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
 
   const placement: 'bottom' | 'top' = shouldFlipUp ? 'top' : 'bottom';
-  const availableHeight = Math.max(140, placement === 'bottom' ? spaceBelow : spaceAbove);
+  const maxViewportHeight = Math.max(140, vh - pad * 2);
+  const availableHeight = Math.min(
+    maxViewportHeight,
+    Math.max(140, placement === 'bottom' ? spaceBelow : spaceAbove)
+  );
   const clampedHeight = Math.min(estimatedHeight, availableHeight);
 
   let top =
@@ -44,6 +48,9 @@ export function computeApplePopoverPosition(
 
   if (top + clampedHeight > vh - pad) {
     top = Math.max(pad, vh - clampedHeight - pad);
+  }
+  if (top < pad) {
+    top = pad;
   }
 
   let left = options?.align === 'right' ? anchor.right - menuWidth : anchor.left;

@@ -2884,6 +2884,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   );
 
   const computeWriterRowOpacity = (blockIndex: number): number => {
+    if (!writingEffectsEnabled) return 1;
     if (focusedBlockIndex === -1) return 1;
     const isBelowActive = blockIndex > focusedBlockIndex;
     const dist = Math.abs(blockIndex - focusedBlockIndex);
@@ -4065,55 +4066,59 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
               <hr className="border-[var(--sc-border-neutral)]" />
 
-              {/* Compact Lightweight Export Bar */}
+              {/* Compact Balanced 2x2 Export Grid */}
               <div className="space-y-1.5">
                 <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                   Export
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div data-export-grid="true" className="grid grid-cols-2 gap-2">
                   <button
+                    type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       void handleExportDocx();
                     }}
-                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileText className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
+                    <FileText className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
                     <span className="text-[13.5px] font-medium">DOCX</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       void handleExportPdf();
                     }}
                     disabled={exportingPdf}
-                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] disabled:opacity-50 transition-colors"
+                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] disabled:opacity-50 transition-colors"
                   >
-                    <FileDown className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
+                    <FileDown className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
                     <span className="text-[13.5px] font-medium">
                       {exportingPdf ? 'Exporting...' : 'PDF'}
                     </span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       const file = triggerTextScriptDownload(docRef.current, 'txt', allBadges);
                       showToast(`Exported ${file}`);
                     }}
-                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileText className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
+                    <FileText className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
                     <span className="text-[13.5px] font-medium">TXT</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       const file = triggerTextScriptDownload(docRef.current, 'md', allBadges);
                       showToast(`Exported ${file}`);
                     }}
-                    className="h-9 px-3 sq-sm hover:bg-[var(--sc-hover-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileDown className="w-[18px] h-[18px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
+                    <FileDown className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
                     <span className="text-[13.5px] font-medium">Markdown</span>
                   </button>
                 </div>
@@ -4389,16 +4394,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             } ${
               isNightWriter
                 ? `writer-mode-paper writer-mode-night writer-typewriter-paper ${
-                    writerModePrefs.lineFocusDimming || typewriterSliderActive
+                    writingEffectsEnabled && (writerModePrefs.lineFocusDimming || typewriterSliderActive)
                       ? 'writer-line-dimming'
                       : ''
                   } border-0 shadow-none`
                 : isDayWriter
                   ? `writer-mode-paper writer-mode-day writer-typewriter-paper ${
-                      typewriterSliderActive ? 'writer-line-dimming' : ''
+                      writingEffectsEnabled && typewriterSliderActive ? 'writer-line-dimming' : ''
                     } border border-black/[0.08] shadow-[0_12px_36px_rgba(62,52,34,0.08)]`
                   : `standard-dark-paper bg-[var(--sc-paper)] border border-[var(--sc-border-neutral)] shadow-[0_2px_8px_rgba(0,0,0,0.06),0_12px_32px_rgba(0,0,0,0.1)] ${
-                      typewriterSliderActive ? 'writer-mode-paper writer-line-dimming' : ''
+                      writingEffectsEnabled && typewriterSliderActive
+                        ? 'writer-mode-paper writer-line-dimming'
+                        : ''
                     }`
             }`}
             style={{ fontFamily: fontStack }}
@@ -4576,13 +4583,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   const isFocused = focusedBlockId === block.id;
                   const isDimmed =
                     writingEffectsEnabled && focusedBlockId !== null && !isFocused;
-                  const writerRowOpacity = computeWriterRowOpacity(index);
+                  const writerRowOpacity = writingEffectsEnabled
+                    ? computeWriterRowOpacity(index)
+                    : 1;
                   const showFloatingColorBar =
                     colorPaletteBlockId === block.id &&
                     !(slashState?.blockId === block.id) &&
                     !(hashState?.blockId === block.id);
                   const applyBlockMask =
                     isFocused &&
+                    writingEffectsEnabled &&
                     typewriterSliderActive &&
                     !selectionInfo &&
                     !slashState &&
@@ -6377,7 +6387,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           const targetBlock = doc.blocks.find((b) => b.id === turnIntoMenu.blockId);
           if (!targetBlock) return null;
           const targetIndex = doc.blocks.findIndex((b) => b.id === targetBlock.id);
-          const pos = computeApplePopoverPosition(turnIntoMenu.anchor, 240, 410);
+          const pos = computeApplePopoverPosition(turnIntoMenu.anchor, 240, 480);
           const turnIntoOptions: Array<{
             type: BlockType;
             label: string;
@@ -6416,14 +6426,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             <div
               ref={floatingPortalRef}
               data-panel-dark={isPanelDark ? 'true' : undefined}
+              data-grip-menu-portal="true"
               style={{
                 position: 'fixed',
                 top: pos.top,
                 left: pos.left,
-                maxHeight: pos.maxHeight,
+                maxHeight: Math.min(pos.maxHeight, typeof window !== 'undefined' ? window.innerHeight - 24 : pos.maxHeight),
                 zIndex: 9999,
               }}
-              className="w-[240px] apple-popover p-2 overflow-y-auto animate-apple-popover"
+              className="w-[240px] apple-popover p-2 overflow-y-auto overscroll-contain animate-apple-popover"
             >
               {convertibleTypes.has(targetBlock.type) && (
                 <div className="mb-2">

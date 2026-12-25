@@ -760,7 +760,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         No matching icons
                       </div>
                     ) : (
-                      <div className="grid grid-cols-6 gap-1.5 max-h-[156px] overflow-y-auto pr-0.5">
+                      <div className="grid grid-cols-6 gap-1.5 max-h-[168px] overflow-y-auto p-1.5">
                         {filteredIcons.map(({ id, label, Icon }) => {
                           const active = newIcon === id;
                           return (
@@ -771,7 +771,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 onClick={() => setNewIcon(id)}
                                 className={`h-10 sq-xs flex items-center justify-center transition-all ${
                                   active
-                                    ? 'bg-[var(--sc-inset)] ring-1 ring-[var(--sc-accent)] shadow-2xs'
+                                    ? 'bg-[var(--sc-inset)] ring-2 ring-[var(--sc-accent)] shadow-2xs'
                                     : 'bg-[var(--sc-bg)] text-[var(--sc-text-secondary)] hover:bg-[var(--sc-surface)] hover:text-[var(--sc-text)]'
                                 }`}
                               >
