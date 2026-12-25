@@ -11,6 +11,11 @@ interface AppleColorPickerPopoverProps {
   onChangeColor: (hex: string | undefined) => void;
   onClose: () => void;
   portalRef?: React.RefObject<HTMLDivElement | null>;
+  darkMode?: boolean;
+  title?: string;
+  curatedColors?: string[];
+  hideReset?: boolean;
+  zIndex?: number;
 }
 
 const CURATED_TEXT_SWATCHES = [
@@ -114,6 +119,11 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
   onChangeColor,
   onClose,
   portalRef,
+  darkMode,
+  title,
+  curatedColors,
+  hideReset = false,
+  zIndex = 9999,
 }) => {
   const fallbackHex = target === 'text' ? '#800020' : '#FCE7F3';
   const initialHex = normalizeHex(value || '') || fallbackHex;
@@ -198,7 +208,11 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
   };
 
   const curatedSwatches =
-    target === 'text' ? CURATED_TEXT_SWATCHES : CURATED_HIGHLIGHT_SWATCHES;
+    curatedColors && curatedColors.length > 0
+      ? curatedColors
+      : target === 'text'
+        ? CURATED_TEXT_SWATCHES
+        : CURATED_HIGHLIGHT_SWATCHES;
   const activeHex = hsvToHex(hsv.h, hsv.s, hsv.v);
   const pos = computeApplePopoverPosition(anchor, 288, 360, { align: 'right', offset: 8 });
 
@@ -206,31 +220,34 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
     <div
       ref={setCombinedRef}
       data-inspector-portal="true"
+      data-panel-dark={darkMode ? 'true' : undefined}
       onMouseDown={(e) => e.stopPropagation()}
       style={{
         position: 'fixed',
         top: pos.top,
         left: pos.left,
         maxHeight: pos.maxHeight,
-        zIndex: 9999,
+        zIndex,
       }}
-      className="w-[288px] rounded-[16px] bg-[var(--sc-surface)] backdrop-blur-2xl border border-[var(--sc-border-strong)] shadow-[0_14px_40px_rgba(0,0,0,0.28)] p-4 animate-apple-popover space-y-3.5 overflow-y-auto select-none"
+      className="app-ui-font w-[288px] rounded-[16px] bg-[var(--sc-surface)] backdrop-blur-2xl border border-[var(--sc-border-strong)] shadow-[0_14px_40px_rgba(0,0,0,0.28)] p-4 animate-apple-popover space-y-3.5 overflow-y-auto select-none"
     >
       <div className="flex items-center justify-between">
         <span className="text-[14px] font-semibold text-[var(--sc-text)]">
-          {target === 'text' ? 'Text Color' : 'Highlight Fill'}
+          {title || (target === 'text' ? 'Text Color' : 'Highlight Fill')}
         </span>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              onChangeColor(undefined);
-              onClose();
-            }}
-            className="text-[13px] font-medium text-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)] transition-colors"
-          >
-            Reset
-          </button>
+          {!hideReset && (
+            <button
+              type="button"
+              onClick={() => {
+                onChangeColor(undefined);
+                onClose();
+              }}
+              className="text-[13px] font-medium text-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)] transition-colors"
+            >
+              Reset
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Check, Pencil, Pipette, Plus, Tag, Trash2, X } from 'lucide-react';
 import type { ScriptBadge } from '../../types/scripty';
 import {
@@ -10,6 +10,8 @@ import {
   resolveBadgeColorHex,
 } from '../../utils/badges';
 import { createId } from '../../utils/metrics';
+import type { AnchorRect } from '../../utils/popoverPosition';
+import { AppleColorPickerPopover } from '../AppleColorPickerPopover';
 
 interface CustomBadgesModalProps {
   customBadges: ScriptBadge[];
@@ -17,6 +19,17 @@ interface CustomBadgesModalProps {
   onChangeCustomBadges: (next: ScriptBadge[]) => void;
   onClose: () => void;
 }
+
+const BADGE_CURATED_HEXES = [
+  '#B57B2E',
+  '#800020',
+  '#D45060',
+  '#7C4B6E',
+  '#4B647A',
+  '#4D7358',
+  '#12A89D',
+  '#248A3D',
+];
 
 export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   customBadges,
@@ -29,6 +42,11 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editColor, setEditColor] = useState<string>('rose');
+  const [pickerAnchor, setPickerAnchor] = useState<{
+    mode: 'new' | 'edit';
+    anchor: AnchorRect;
+  } | null>(null);
+  const pickerPortalRef = useRef<HTMLDivElement | null>(null);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +60,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
     };
     onChangeCustomBadges([...customBadges, created]);
     setNewLabel('');
+    setPickerAnchor(null);
   };
 
   const handleSaveEdit = (id: string) => {
@@ -53,20 +72,26 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
       )
     );
     setEditingId(null);
+    setPickerAnchor(null);
   };
 
   const handleDelete = (id: string) => {
     onChangeCustomBadges(customBadges.filter((b) => b.id !== id));
-    if (editingId === id) setEditingId(null);
+    if (editingId === id) {
+      setEditingId(null);
+      setPickerAnchor(null);
+    }
   };
 
   const renderColorRow = (
+    mode: 'new' | 'edit',
     activeColor: string,
     onSelect: (color: string) => void,
     inputAriaLabel: string
   ) => {
     const customHex = normalizeHexBadgeColor(activeColor);
     const pickerValue = resolveBadgeColorHex(activeColor);
+    const pickerOpenForRow = pickerAnchor?.mode === mode;
     return (
       <div className="flex flex-wrap items-center gap-2">
         {BADGE_COLOR_CHOICES.map((c) => (
@@ -75,7 +100,10 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             type="button"
             title={c.label}
             aria-label={`${inputAriaLabel} preset ${c.label}`}
-            onClick={() => onSelect(c.id)}
+            onClick={() => {
+              onSelect(c.id);
+              if (pickerOpenForRow) setPickerAnchor(null);
+            }}
             className={`w-5 h-5 rounded-full transition-transform ${
               activeColor === c.id
                 ? 'scale-110 ring-2 ring-[var(--sc-accent)] ring-offset-1 ring-offset-[var(--sc-surface)]'
@@ -85,11 +113,31 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
           />
         ))}
 
-        {/* Pencil / Eyedropper trigger backed by native OS/Chromium color picker */}
-        <label
-          title="Pick any custom color"
-          className={`relative inline-flex items-center gap-1.5 px-2 py-1 sq-xs text-[12px] font-medium border cursor-pointer transition-all ${
-            customHex
+        {/* Reuses Scripty's built-in AppleColorPickerPopover (HSV canvas, Hue, Hex, Swatches) */}
+        <button
+          type="button"
+          title="Open Scripty Custom Color Picker"
+          aria-label={inputAriaLabel}
+          aria-expanded={pickerOpenForRow}
+          onClick={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            setPickerAnchor((cur) =>
+              cur?.mode === mode
+                ? null
+                : {
+                    mode,
+                    anchor: {
+                      top: r.top,
+                      left: r.left,
+                      bottom: r.bottom,
+                      right: r.right,
+                    },
+                  }
+            );
+          }}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12px] font-medium border cursor-pointer transition-all ${
+            customHex || pickerOpenForRow
               ? 'border-[var(--sc-accent)] bg-[var(--sc-accent-tint)] text-[var(--sc-accent)]'
               : 'border-[var(--sc-border-neutral)] bg-[var(--sc-surface)] text-[var(--sc-text-secondary)] hover:border-[var(--sc-accent-soft)] hover:text-[var(--sc-accent)]'
           }`}
@@ -99,15 +147,8 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             style={{ backgroundColor: pickerValue }}
           />
           <Pipette className="w-3.5 h-3.5 shrink-0" />
-          <span>{customHex || 'Custom'}</span>
-          <input
-            type="color"
-            aria-label={inputAriaLabel}
-            value={pickerValue}
-            onChange={(e) => onSelect(e.target.value.toUpperCase())}
-            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-          />
-        </label>
+          <span>{customHex || 'Custom Color'}</span>
+        </button>
       </div>
     );
   };
@@ -120,7 +161,14 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
       data-panel-dark={isDark ? 'true' : undefined}
       className="app-ui-font fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        const target = e.target as Node;
+        if (pickerPortalRef.current && pickerPortalRef.current.contains(target)) return;
+        if (e.target === e.currentTarget) {
+          setPickerAnchor(null);
+          onClose();
+        } else if (pickerAnchor) {
+          setPickerAnchor(null);
+        }
       }}
     >
       <div className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-5">
@@ -205,6 +253,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                               handleSaveEdit(badge.id);
                             } else if (e.key === 'Escape') {
                               setEditingId(null);
+                              setPickerAnchor(null);
                             }
                           }}
                           className="flex-1 min-w-0 px-2.5 py-1.5 sq-xs bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[13.5px] text-[var(--sc-text)] outline-none focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
@@ -219,7 +268,10 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setEditingId(null)}
+                          onClick={() => {
+                            setEditingId(null);
+                            setPickerAnchor(null);
+                          }}
                           aria-label="Cancel badge edit"
                           className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-surface)]"
                         >
@@ -227,6 +279,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                         </button>
                       </div>
                       {renderColorRow(
+                        'edit',
                         editColor,
                         setEditColor,
                         `Edit color for ${badge.label}`
@@ -260,6 +313,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                           setEditingId(badge.id);
                           setEditLabel(badge.label);
                           setEditColor(normalizeBadgeColorId(badge.color));
+                          setPickerAnchor(null);
                         }}
                         aria-label={`Edit badge ${badge.label}`}
                         className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
@@ -308,10 +362,34 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             <span className="block text-[12.5px] text-[var(--sc-muted)]">
               Badge Color (Presets or Custom Picker):
             </span>
-            {renderColorRow(newColor, setNewColor, 'New badge native color picker')}
+            {renderColorRow('new', newColor, setNewColor, 'New badge custom color picker')}
           </div>
         </form>
       </div>
+
+      {pickerAnchor && (
+        <AppleColorPickerPopover
+          key={pickerAnchor.mode}
+          anchor={pickerAnchor.anchor}
+          target="text"
+          title={pickerAnchor.mode === 'edit' ? 'Edit Badge Color' : 'Custom Badge Color'}
+          value={resolveBadgeColorHex(pickerAnchor.mode === 'edit' ? editColor : newColor)}
+          curatedColors={BADGE_CURATED_HEXES}
+          hideReset
+          darkMode={isDark}
+          zIndex={10050}
+          portalRef={pickerPortalRef}
+          onChangeColor={(hex) => {
+            if (!hex) return;
+            if (pickerAnchor.mode === 'edit') {
+              setEditColor(hex);
+            } else {
+              setNewColor(hex);
+            }
+          }}
+          onClose={() => setPickerAnchor(null)}
+        />
+      )}
     </div>
   );
 };

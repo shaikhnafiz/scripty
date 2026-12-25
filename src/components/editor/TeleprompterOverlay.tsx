@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -6,6 +7,7 @@ import {
   Pause,
   Play,
   Plus,
+  RotateCcw,
   ScrollText,
   SquareStack,
   X,
@@ -24,8 +26,6 @@ interface TeleprompterOverlayProps {
   fontStack: string;
   onExit: (lastBlockId: string | null) => void;
 }
-
-const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5] as const;
 
 type TeleprompterSegment =
   | { kind: 'text'; text: string }
@@ -147,6 +147,10 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const floatScrollTopRef = useRef<number>(0);
 
+  const isDesktopApp = Boolean(
+    typeof window !== 'undefined' && window.scriptyDesktop?.isDesktop
+  );
+
   const safeIndex = cueBlocks.length === 0 ? 0 : Math.min(currentIndex, cueBlocks.length - 1);
   const activeBlock = cueBlocks[safeIndex] ?? null;
 
@@ -164,10 +168,6 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     onExit(cueBlocks[safeIndex]?.id ?? initialBlockId);
   }, [cueBlocks, initialBlockId, onExit, safeIndex]);
 
-  // Global keyboard handler:
-  // - Esc always exits
-  // - Space toggles Play/Pause strictly in Scroll mode (ignored safely in Cue mode)
-  // - Arrows step blocks in Cue mode, or nudge scroll in Scroll mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -212,7 +212,6 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [goToIndex, handleExit, safeIndex, viewMode]);
 
-  // Continuous sub-pixel-accurate scroll rAF loop in Scroll mode
   useEffect(() => {
     if (!playing || viewMode !== 'scroll') return;
     const el = scrollContainerRef.current;
@@ -220,7 +219,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     floatScrollTopRef.current = el.scrollTop;
     let lastTime = performance.now();
     let rafId = 0;
-    const pxPerSec = Math.max(26, (wpm / 145) * 52 * speedMult);
+    const pxPerSec = Math.max(22, (wpm / 145) * 52 * speedMult);
 
     const step = (now: number) => {
       const dt = Math.min(0.1, (now - lastTime) / 1000);
@@ -290,27 +289,39 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
   const prevBlock = safeIndex > 0 ? cueBlocks[safeIndex - 1] : null;
   const nextBlock = safeIndex < cueBlocks.length - 1 ? cueBlocks[safeIndex + 1] : null;
 
-  return (
+  const content = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Teleprompter Cue Mode"
       data-panel-dark={isDark ? 'true' : undefined}
-      className={`fixed inset-0 z-50 flex flex-col transition-colors duration-200 ${
+      className={`fixed inset-0 z-[90] flex flex-col transition-colors duration-200 window-no-drag ${
         isDark ? 'bg-[#120F0E] text-[#F5EFE6]' : 'bg-[#FFF9F2] text-[#1D1D1F]'
       }`}
     >
-      {/* Interactive Top Control Bar (blur on click prevents Space from double-firing buttons) */}
+      {/* Reserve top 36px Electron titleBarOverlay drag strip so native -/□/× controls never overlap toolbar */}
+      {isDesktopApp && (
+        <div
+          aria-hidden="true"
+          data-teleprompter-title-clearance="true"
+          className={`h-[36px] w-full shrink-0 window-drag-region ${
+            isDark ? 'bg-[#181312]' : 'bg-[#FFFDF9]'
+          }`}
+        />
+      )}
+
+      {/* Interactive Control Bar (explicit z-30 and window-no-drag) */}
       <header
-        className={`relative z-30 app-ui-font px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
+        data-teleprompter-header="true"
+        className={`relative z-30 window-no-drag app-ui-font px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 transition-opacity duration-200 ${
           viewMode === 'scroll' && playing
-            ? 'opacity-45 hover:opacity-100 focus-within:opacity-100'
+            ? 'opacity-50 hover:opacity-100 focus-within:opacity-100'
             : 'opacity-100'
         } ${
           isDark ? 'bg-[#181312]/95 border-white/[0.08]' : 'bg-[#FFFDF9]/95 border-[#E6DDD0]'
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 window-no-drag">
           {viewMode === 'scroll' ? (
             <button
               type="button"
@@ -366,13 +377,13 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
           </span>
 
           {title && (
-            <span className="hidden md:inline text-[13.5px] text-[var(--sc-muted-soft)] truncate max-w-[260px]">
+            <span className="hidden lg:inline text-[13.5px] text-[var(--sc-muted-soft)] truncate max-w-[240px]">
               · {title}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 window-no-drag">
           {/* Cue (Manual Stepper) vs Scroll (Classic Prompter) mode switcher */}
           <div
             role="radiogroup"
@@ -453,32 +464,47 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
             </button>
           </div>
 
-          {/* Speed multiplier (active for Scroll pacing) */}
+          {/* Custom Speed Slider (with numeric readout + quick 1.0x reset) */}
           {viewMode === 'scroll' && (
-            <div
-              role="group"
-              aria-label="Scroll speed"
-              className="inline-flex items-center p-0.5 sq-sm bg-[var(--sc-inset)]/65 border border-[var(--sc-border-neutral)]"
-            >
-              {SPEED_OPTIONS.map((sp) => (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 sq-sm bg-[var(--sc-inset)]/65 border border-[var(--sc-border-neutral)]">
+              <span className="text-[11.5px] font-medium text-[var(--sc-muted)] select-none">
+                Speed
+              </span>
+              <input
+                type="range"
+                aria-label="Teleprompter scroll speed"
+                min={0.5}
+                max={2.5}
+                step={0.05}
+                value={speedMult}
+                onChange={(e) => {
+                  const val = Number.parseFloat(e.target.value);
+                  if (Number.isFinite(val)) setSpeedMult(val);
+                }}
+                onMouseUp={(e) => e.currentTarget.blur()}
+                className="w-24 h-1.5 accent-[var(--sc-accent)] cursor-pointer"
+              />
+              <span
+                data-teleprompter-speed-readout="true"
+                className="text-[12.5px] font-semibold text-[var(--sc-accent)] tabular-nums w-11 text-right"
+              >
+                {speedMult.toFixed(2).replace(/\.?0+$/, (m) => (m === '.00' ? '.0' : ''))}x
+              </span>
+              {Math.abs(speedMult - 1) > 0.01 && (
                 <button
-                  key={sp}
                   type="button"
-                  aria-pressed={speedMult === sp}
+                  title="Reset speed to 1.0x"
+                  aria-label="Reset teleprompter speed to 1.0x"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.currentTarget.blur();
-                    setSpeedMult(sp);
+                    setSpeedMult(1);
                   }}
-                  className={`px-2 py-1 sq-xs text-[12px] font-medium tabular-nums transition-colors cursor-pointer ${
-                    speedMult === sp
-                      ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs'
-                      : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
-                  }`}
+                  className="p-1 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] cursor-pointer"
                 >
-                  {sp}x
+                  <RotateCcw className="w-3.5 h-3.5" />
                 </button>
-              ))}
+              )}
             </div>
           )}
 
@@ -537,15 +563,39 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         </div>
       ) : (
         <div className="relative flex-1 overflow-hidden">
+          {/* Top Soft Blur & Fade Vignette */}
+          <div
+            aria-hidden="true"
+            data-teleprompter-edge="top"
+            className={`pointer-events-none absolute top-0 inset-x-0 h-28 z-20 backdrop-blur-[2px] ${
+              isDark
+                ? 'bg-gradient-to-b from-[#120F0E] via-[#120F0E]/75 to-transparent'
+                : 'bg-gradient-to-b from-[#FFF9F2] via-[#FFF9F2]/75 to-transparent'
+            }`}
+          />
+
           {/* Subtle Center Focal Reading Band */}
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[140px] border-y z-10 ${
+            data-teleprompter-focal-band="true"
+            className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[144px] border-y z-10 ${
               isDark
-                ? 'bg-white/[0.02] border-white/[0.06]'
-                : 'bg-[#800020]/[0.025] border-[#800020]/[0.07]'
+                ? 'bg-white/[0.025] border-white/[0.07]'
+                : 'bg-[#800020]/[0.028] border-[#800020]/[0.08]'
             }`}
           />
+
+          {/* Bottom Soft Blur & Fade Vignette */}
+          <div
+            aria-hidden="true"
+            data-teleprompter-edge="bottom"
+            className={`pointer-events-none absolute bottom-0 inset-x-0 h-28 z-20 backdrop-blur-[2px] ${
+              isDark
+                ? 'bg-gradient-to-t from-[#120F0E] via-[#120F0E]/75 to-transparent'
+                : 'bg-gradient-to-t from-[#FFF9F2] via-[#FFF9F2]/75 to-transparent'
+            }`}
+          />
+
           <div
             ref={scrollContainerRef}
             onScroll={() => {
@@ -587,4 +637,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
       </footer>
     </div>
   );
+
+  if (typeof document === 'undefined') return content;
+  return createPortal(content, document.body);
 };
