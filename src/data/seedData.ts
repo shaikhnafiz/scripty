@@ -117,6 +117,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backupDebounceMs: 1200,
   defaultArchiveRetentionDays: 30,
   autoUpdate: false,
+  customBadges: [],
+  timingPacing: {
+    enabled: false,
+    wpm: 145,
+  },
   futureCloudSync: {
     enabled: false,
     provider: null,

@@ -25,6 +25,7 @@ interface AppleSelectProps {
   menuMinWidth?: number;
   align?: 'left' | 'right';
   ariaLabel?: string;
+  darkMode?: boolean;
 }
 
 export const AppleSelect: React.FC<AppleSelectProps> = ({
@@ -37,6 +38,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
   menuMinWidth,
   align = 'left',
   ariaLabel,
+  darkMode = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
@@ -211,6 +213,7 @@ export const AppleSelect: React.FC<AppleSelectProps> = ({
           <div
             ref={menuRef}
             data-apple-dropdown-portal="true"
+            data-panel-dark={darkMode ? 'true' : undefined}
             role="listbox"
             tabIndex={-1}
             onKeyDown={handleKeyDown}

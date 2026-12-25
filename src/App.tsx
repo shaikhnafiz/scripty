@@ -59,6 +59,7 @@ import {
   isScriptArchived,
   isScriptExpired,
 } from './utils/archive';
+import { normalizeCustomBadges } from './utils/badges';
 import { resolveBodyTypographyPreset } from './utils/bodyTypography';
 import {
   collectScriptMediaRefs,
@@ -68,6 +69,7 @@ import {
   extractFirstInlineImageId,
   extractInfoTable,
   normalizeTemplateKeyword,
+  normalizeTimingPacingPrefs,
 } from './utils/metrics';
 
 const PERMANENT_WIDGET_KINDS = new Set<WidgetKind>([
@@ -434,6 +436,8 @@ export function App() {
       const mergedSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...loadedIndex.settings,
+        customBadges: normalizeCustomBadges(loadedIndex.settings?.customBadges),
+        timingPacing: normalizeTimingPacingPrefs(loadedIndex.settings?.timingPacing),
         lastBackupAt: hasKnownBackupTarget ? loadedIndex.settings?.lastBackupAt : undefined,
         dashboardWidgets: migratedWidgets,
         dashboardSectionOrder: cleanedSections,
@@ -659,6 +663,19 @@ export function App() {
     }
     return counts;
   }, [activeScripts]);
+
+  const rawCustomBadges = index?.settings?.customBadges;
+  const normalizedCustomBadges = useMemo(
+    () => normalizeCustomBadges(rawCustomBadges),
+    [rawCustomBadges]
+  );
+
+  const tpEnabled = index?.settings?.timingPacing?.enabled;
+  const tpWpm = index?.settings?.timingPacing?.wpm;
+  const normalizedTimingPacing = useMemo(
+    () => normalizeTimingPacingPrefs({ enabled: tpEnabled, wpm: tpWpm }),
+    [tpEnabled, tpWpm]
+  );
 
   const handleCreateSpace = async (payload: CreateSpacePayload) => {
     const currentIndex = indexRef.current;
@@ -2261,6 +2278,8 @@ export function App() {
             writingEffectsEnabled={index.settings.writingEffectsEnabled}
             writerMode={activeWriterMode}
             writerModePrefs={defaultWriterPrefs}
+            customBadges={normalizedCustomBadges}
+            timingPacingPrefs={normalizedTimingPacing}
             saveStatus={saveStatus}
             onFlushSave={() => void flushPendingSave()}
             onToggleWritingEffects={() =>
@@ -2276,6 +2295,20 @@ export function App() {
                 writerModePrefs: nextPrefs,
               })
             }
+            onUpdateCustomBadges={(nextBadges) => {
+              const current = indexRef.current?.settings || index.settings;
+              handleUpdateSettings({
+                ...current,
+                customBadges: normalizeCustomBadges(nextBadges),
+              });
+            }}
+            onUpdateTimingPacingPrefs={(nextTiming) => {
+              const current = indexRef.current?.settings || index.settings;
+              handleUpdateSettings({
+                ...current,
+                timingPacing: normalizeTimingPacingPrefs(nextTiming),
+              });
+            }}
             onChange={editingTemplate ? handleTemplateDraftChange : handleEditorChange}
             onPatchScriptById={editingTemplate ? undefined : patchScriptById}
             readOnlyReason={

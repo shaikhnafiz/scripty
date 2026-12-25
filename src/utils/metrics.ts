@@ -4,12 +4,56 @@ import type {
   InfoTableData,
   ProgressPropertyValue,
   ScriptBlock,
+  TimingPacingPrefs,
 } from '../types/scripty';
+
+const WORD_CHAR_RE = /[\p{L}\p{N}]/u;
+
+export const DEFAULT_SPEAKING_WPM = 145;
+export const MIN_SPEAKING_WPM = 90;
+export const MAX_SPEAKING_WPM = 240;
+
+export function clampSpeakingWpm(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_SPEAKING_WPM;
+  return Math.min(MAX_SPEAKING_WPM, Math.max(MIN_SPEAKING_WPM, Math.round(num)));
+}
+
+export function normalizeTimingPacingPrefs(
+  prefs?: Partial<TimingPacingPrefs> | null
+): TimingPacingPrefs {
+  return {
+    enabled: Boolean(prefs?.enabled),
+    wpm: clampSpeakingWpm(prefs?.wpm),
+  };
+}
+
+export function estimateSpeakingSeconds(words: number, wpm: number): number {
+  if (!Number.isFinite(words) || words <= 0) return 0;
+  const safeWpm = clampSpeakingWpm(wpm);
+  return Math.max(1, Math.round((words / safeWpm) * 60));
+}
+
+export function formatCompactSpeakingTime(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0s';
+  const secs = Math.round(totalSeconds);
+  if (secs < 60) return `~${secs}s`;
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  return rem === 0 ? `~${mins}m` : `~${mins}m ${rem}s`;
+}
 
 export function countWordsInText(text: string): number {
   const cleaned = text.trim();
   if (!cleaned) return 0;
-  return cleaned.split(/\s+/).filter(Boolean).length;
+  let count = 0;
+  const tokens = cleaned.split(/\s+/);
+  for (const token of tokens) {
+    if (token && WORD_CHAR_RE.test(token)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 const blockWordCountCache = new WeakMap<ScriptBlock, number>();

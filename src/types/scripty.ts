@@ -79,6 +79,7 @@ export interface ScriptBlock {
   textColor?: string;
   highlightColor?: string;
   collapsed?: boolean;
+  badges?: string[];
   tableData?: string[][];
   infoTable?: InfoTableData;
   imageId?: string;
@@ -177,6 +178,7 @@ export interface TemplateBlockDraft {
   textColor?: string;
   highlightColor?: string;
   collapsed?: boolean;
+  badges?: string[];
   tableData?: string[][];
   infoTable?: InfoTableData;
 }
@@ -245,6 +247,20 @@ export interface FutureCloudSyncHook {
 }
 
 export type AppThemeMode = 'light' | 'dark' | 'system';
+
+export type BadgeColorId = 'burgundy' | 'rose' | 'amber' | 'sage' | 'slate' | 'plum';
+
+export interface ScriptBadge {
+  id: string;
+  label: string;
+  color: BadgeColorId | string;
+  builtIn?: boolean;
+}
+
+export interface TimingPacingPrefs {
+  enabled: boolean;
+  wpm: number;
+}
 
 export type BackupErrorCode =
   | 'DISCONNECTED'
@@ -325,6 +341,8 @@ export interface AppSettings {
   lastBackupAt?: string;
   defaultArchiveRetentionDays?: number;
   autoUpdate?: boolean;
+  customBadges?: ScriptBadge[];
+  timingPacing?: TimingPacingPrefs;
   /** Reserved unused hook for future Google Drive sync; intentionally disabled. */
   futureCloudSync: FutureCloudSyncHook;
 }

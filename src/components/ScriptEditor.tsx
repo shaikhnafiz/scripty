@@ -34,18 +34,21 @@ import {
   Heading6,
   Image as ImageIcon,
   Info,
+  LayoutTemplate,
   List,
   ListCollapse,
   ListOrdered,
   MessageSquareQuote,
   Mic,
   Minus,
+  MonitorPlay,
   MoonStar,
   MoreVertical,
   Palette,
   Pencil,
   Pilcrow,
   Pipette,
+  Plus,
   Quote,
   RectangleVertical,
   Redo2,
@@ -55,6 +58,8 @@ import {
   Sparkles,
   Sun,
   Table as TableIcon,
+  Tag,
+  Timer,
   Trash2,
   Type,
   Undo2,
@@ -62,6 +67,11 @@ import {
   X,
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
+import {
+  instantiateSceneSnippetBlocks,
+  SCENE_SNIPPET_TEMPLATES,
+  type SceneSnippetTemplate,
+} from '../data/snippetTemplates';
 import { triggerBlobDownload } from '../services/export/docxExport';
 import { generateDocxBlobInBackground } from '../services/export/docxWorkerClient';
 import { generateAndDownloadPdf } from '../services/export/pdfExport';
@@ -83,31 +93,39 @@ import type {
   CardDisplayMode,
   CustomFont,
   InfoTableData,
+  ScriptBadge,
   ScriptBlock,
   ScriptDocument,
   ScriptTemplate,
   ScriptTypography,
   SpotlightIntensity,
+  TimingPacingPrefs,
   WriterMode,
   WriterModePrefs,
 } from '../types/scripty';
+import { getBadgeVisualStyle, resolveAllBadges } from '../utils/badges';
 import {
   BODY_TYPOGRAPHY_PRESETS,
   buildBodyTypographyStyle,
   resolveBodyTypographyPreset,
 } from '../utils/bodyTypography';
 import {
+  clampSpeakingWpm,
   collectScriptMediaRefs,
   computeIncrementalScriptMetrics,
   computeScriptMetrics,
+  countBlockWords,
   countBlocksWords,
   createId,
   ensureTrailingParagraph,
+  estimateSpeakingSeconds,
   extractFirstInlineImageId,
   extractInfoTable,
+  formatCompactSpeakingTime,
   formatDuration,
   metricsFromWordCount,
   normalizeTemplateKeyword,
+  normalizeTimingPacingPrefs,
 } from '../utils/metrics';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
 import { isDarkInkColor, resolveThemeHighlight, useIsDarkTheme } from '../utils/theme';
@@ -119,6 +137,7 @@ import {
   stripTrailingTriggerFromBlock,
 } from '../utils/richText';
 import { AppleColorPickerPopover } from './AppleColorPickerPopover';
+import { CustomBadgesModal } from './editor/CustomBadgesModal';
 import { FindReplaceBar } from './editor/FindReplaceBar';
 import { InlineBubbleMenu } from './editor/InlineBubbleMenu';
 import { AudioBlockView, VideoBlockView } from './editor/MediaBlocks';
@@ -128,6 +147,7 @@ import {
   type RichSelectionInfo,
 } from './editor/RichInlineField';
 import { ScriptPropertiesInspector } from './editor/ScriptPropertiesInspector';
+import { TeleprompterOverlay } from './editor/TeleprompterOverlay';
 import { WriterSpotlightOverlay } from './editor/WriterSpotlightOverlay';
 import { FontPickerDropdown } from './FontPickerDropdown';
 import { MediaImage } from './MediaImage';
@@ -144,12 +164,16 @@ interface ScriptEditorProps {
   writingEffectsEnabled: boolean;
   writerMode?: WriterMode;
   writerModePrefs?: WriterModePrefs;
+  customBadges?: ScriptBadge[];
+  timingPacingPrefs?: TimingPacingPrefs;
   saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
   readOnlyReason?: string | null;
   onFlushSave?: () => void;
   onToggleWritingEffects: () => void;
   onChangeWriterMode?: (next: WriterMode) => void;
   onUpdateWriterModePrefs?: (next: WriterModePrefs) => void;
+  onUpdateCustomBadges?: (next: ScriptBadge[]) => void;
+  onUpdateTimingPacingPrefs?: (next: TimingPacingPrefs) => void;
   onChange: (doc: ScriptDocument) => void;
   onPatchScriptById?: (
     scriptId: string,
@@ -184,7 +208,7 @@ interface ScriptEditorProps {
 interface SlashItem {
   id: string;
   label: string;
-  category: 'Database' | 'Headings' | 'Blocks' | 'Media';
+  category: 'Database' | 'Headings' | 'Blocks' | 'Scene Templates' | 'Media';
   icon: React.ReactNode;
   keywords: string;
   action: (blockId: string) => void;
@@ -361,39 +385,49 @@ function applyHistoryPatch(
   return next;
 }
 
-function estimateBlockHeight(block: ScriptBlock): number {
+function estimateBlockHeight(block: ScriptBlock, showTimingMeta = false): number {
+  const isSpeakable =
+    block.type !== 'divider' &&
+    block.type !== 'infotable' &&
+    block.type !== 'image' &&
+    block.type !== 'audio' &&
+    block.type !== 'video';
+  const metaExtra =
+    (showTimingMeta && isSpeakable ? 18 : 0) +
+    (block.badges && block.badges.length > 0 && !(showTimingMeta && isSpeakable) ? 22 : 0);
+
   switch (block.type) {
     case 'divider':
       return 34;
     case 'image':
-      return 320;
+      return 320 + (block.badges?.length ? 22 : 0);
     case 'audio':
-      return 136;
+      return 136 + (block.badges?.length ? 22 : 0);
     case 'video':
-      return 260;
+      return 260 + (block.badges?.length ? 22 : 0);
     case 'table':
-      return 84 + Math.max(1, block.tableData?.length ?? 2) * 44;
+      return 84 + Math.max(1, block.tableData?.length ?? 2) * 44 + metaExtra;
     case 'heading1':
-      return 54;
+      return 54 + metaExtra;
     case 'heading2':
-      return 46;
+      return 46 + metaExtra;
     case 'heading3':
     case 'heading4':
     case 'heading5':
     case 'heading6':
-      return 40;
+      return 40 + metaExtra;
     case 'toggle': {
       const lines =
         Math.max(1, Math.ceil((block.content || '').length / 68)) +
         ((block.content || '').match(/\n/g)?.length ?? 0);
-      return block.collapsed ? 56 : 56 + lines * 26;
+      return (block.collapsed ? 56 : 56 + lines * 26) + metaExtra;
     }
     default: {
       const text = block.content || '';
       const lines =
         Math.max(1, Math.ceil(text.length / 72)) + (text.match(/\n/g)?.length ?? 0);
       const extraPad = block.highlightColor ? 28 : 12;
-      return Math.max(36, lines * 28 + extraPad);
+      return Math.max(36, lines * 28 + extraPad) + metaExtra;
     }
   }
 }
@@ -435,12 +469,16 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     typewriterSliderEnabled: true,
     lampEnabled: true,
   },
+  customBadges = [],
+  timingPacingPrefs,
   saveStatus = 'saved',
   readOnlyReason = null,
   onFlushSave,
   onToggleWritingEffects,
   onChangeWriterMode,
   onUpdateWriterModePrefs,
+  onUpdateCustomBadges,
+  onUpdateTimingPacingPrefs,
   onChange,
   onPatchScriptById,
   onBack,
@@ -499,6 +537,41 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     blockId: string;
     anchor: AnchorRect;
   } | null>(null);
+  const [badgePopover, setBadgePopover] = useState<{
+    blockId: string;
+    anchor: AnchorRect;
+  } | null>(null);
+  const [teleprompterOpen, setTeleprompterOpen] = useState(false);
+  const [badgesModalOpen, setBadgesModalOpen] = useState(false);
+
+  const timingEnabled = Boolean(timingPacingPrefs?.enabled);
+  const timingWpm = timingPacingPrefs?.wpm;
+  const timingPrefs = useMemo(
+    () => normalizeTimingPacingPrefs({ enabled: timingEnabled, wpm: timingWpm }),
+    [timingEnabled, timingWpm]
+  );
+  const timingPrefsRef = useRef<TimingPacingPrefs>(timingPrefs);
+  useEffect(() => {
+    timingPrefsRef.current = timingPrefs;
+  }, [timingPrefs]);
+
+  const updateTimingPacing = useCallback(
+    (patch: Partial<TimingPacingPrefs>) => {
+      const next = normalizeTimingPacingPrefs({ ...timingPrefsRef.current, ...patch });
+      timingPrefsRef.current = next;
+      onUpdateTimingPacingPrefs?.(next);
+    },
+    [onUpdateTimingPacingPrefs]
+  );
+
+  const allBadges = useMemo(() => resolveAllBadges(customBadges), [customBadges]);
+  const badgeById = useMemo(() => {
+    const map = new Map<string, ScriptBadge>();
+    for (const badge of allBadges) {
+      map.set(badge.id, badge);
+    }
+    return map;
+  }, [allBadges]);
   const [dragBlockId, setDragBlockId] = useState<string | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<{
     blockId: string;
@@ -824,6 +897,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         x.textColor !== y.textColor ||
         x.highlightColor !== y.highlightColor ||
         x.collapsed !== y.collapsed ||
+        (x.badges?.join('|') || '') !== (y.badges?.join('|') || '') ||
         x.imageId !== y.imageId ||
         x.imageCaption !== y.imageCaption ||
         x.audioId !== y.audioId ||
@@ -1154,6 +1228,71 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     []
   );
 
+  const insertSceneSnippet = useCallback(
+    (snippet: SceneSnippetTemplate, targetBlockId?: string, stripSlash = false) => {
+      const baseBlocks =
+        stripSlash && targetBlockId ? stripTrigger(targetBlockId, '/') : docRef.current.blocks;
+      const inserted = instantiateSceneSnippetBlocks(snippet);
+      if (inserted.length === 0) return;
+
+      const resolvedTargetId = targetBlockId ?? focusedBlockId;
+      const targetIdx = resolvedTargetId
+        ? baseBlocks.findIndex((b) => b.id === resolvedTargetId)
+        : -1;
+      const targetBlk = targetIdx >= 0 ? baseBlocks[targetIdx] : undefined;
+      const shouldReplaceBlankTarget =
+        targetBlk !== undefined &&
+        targetBlk.type === 'paragraph' &&
+        targetBlk.content.trim() === '' &&
+        (!targetBlk.badges || targetBlk.badges.length === 0);
+
+      const next = [...baseBlocks];
+      if (shouldReplaceBlankTarget) {
+        next.splice(targetIdx, 1, ...inserted);
+      } else if (targetIdx >= 0) {
+        next.splice(targetIdx + 1, 0, ...inserted);
+      } else {
+        const lastIdx = next.length - 1;
+        const lastBlk = next[lastIdx];
+        if (
+          lastIdx >= 0 &&
+          lastBlk.type === 'paragraph' &&
+          lastBlk.content.trim() === '' &&
+          (!lastBlk.badges || lastBlk.badges.length === 0)
+        ) {
+          next.splice(lastIdx, 1, ...inserted);
+        } else {
+          next.push(...inserted);
+        }
+      }
+
+      setSlashState(null);
+      updateDoc(next, undefined, { immediateHistory: true });
+      focusBlockAtEnd(inserted[0].id);
+      showToast(`Inserted ${snippet.label}`);
+    },
+    [focusBlockAtEnd, focusedBlockId, showToast, stripTrigger, updateDoc]
+  );
+
+  const toggleBlockBadge = useCallback(
+    (blockId: string, badgeId: string) => {
+      const next = docRef.current.blocks.map((b) => {
+        if (b.id !== blockId) return b;
+        const current = Array.isArray(b.badges) ? b.badges : [];
+        const exists = current.includes(badgeId);
+        const updated = exists
+          ? current.filter((id) => id !== badgeId)
+          : [...current, badgeId];
+        return {
+          ...b,
+          badges: updated.length > 0 ? updated : undefined,
+        };
+      });
+      updateDoc(next, undefined, { immediateHistory: true });
+    },
+    [updateDoc]
+  );
+
   const convertBlockType = useCallback(
     (blockId: string, newType: BlockType, extra?: Partial<ScriptBlock>) => {
       const next = docRef.current.blocks.map((b) => {
@@ -1301,6 +1440,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         keywords: 'divider hr line break ---',
         action: (blockId) => convertBlockType(blockId, 'divider'),
       },
+      ...SCENE_SNIPPET_TEMPLATES.map((snippet) => ({
+        id: `tpl:${snippet.id}`,
+        label: snippet.label,
+        category: 'Scene Templates' as const,
+        icon: <LayoutTemplate className="w-5 h-5" />,
+        keywords: snippet.keywords,
+        action: (blockId: string) => insertSceneSnippet(snippet, blockId, true),
+      })),
       {
         id: 'image',
         label: 'Image',
@@ -1335,7 +1482,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           convertBlockType(blockId, 'video', { videoUrl: '', videoCaption: '' }),
       },
     ];
-  }, [stripTrigger, updateDoc, convertBlockType]);
+  }, [stripTrigger, updateDoc, convertBlockType, insertSceneSnippet]);
 
   const filteredSlashItems = useMemo(() => {
     if (!slashState) return [];
@@ -2078,7 +2225,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, [inspectorOpen, findOpen]);
 
   useEffect(() => {
-    if (!turnIntoMenu && !customColorPopover && !colorPaletteBlockId && !calloutIconMenu) return;
+    if (
+      !turnIntoMenu &&
+      !customColorPopover &&
+      !colorPaletteBlockId &&
+      !calloutIconMenu &&
+      !badgePopover
+    )
+      return;
     const handleOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (floatingPortalRef.current && floatingPortalRef.current.contains(target)) {
@@ -2090,6 +2244,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       setTurnIntoMenu(null);
       setCustomColorPopover(null);
       setCalloutIconMenu(null);
+      setBadgePopover(null);
       if (activeBlockRowRef.current && activeBlockRowRef.current.contains(target)) {
         return;
       }
@@ -2099,6 +2254,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       if (e.key === 'Escape') {
         if (customColorPopover) {
           setCustomColorPopover(null);
+        } else if (badgePopover) {
+          setBadgePopover(null);
         } else if (calloutIconMenu) {
           setCalloutIconMenu(null);
         } else if (turnIntoMenu) {
@@ -2114,7 +2271,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [turnIntoMenu, customColorPopover, colorPaletteBlockId, calloutIconMenu]);
+  }, [turnIntoMenu, customColorPopover, colorPaletteBlockId, calloutIconMenu, badgePopover]);
 
   useEffect(() => {
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
@@ -2158,6 +2315,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         turnIntoMenu ||
         customColorPopover ||
         calloutIconMenu ||
+        badgePopover ||
+        badgesModalOpen ||
+        teleprompterOpen ||
         colorPaletteBlockId ||
         selectionInfo ||
         findOpen ||
@@ -2185,6 +2345,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     turnIntoMenu,
     customColorPopover,
     calloutIconMenu,
+    badgePopover,
+    badgesModalOpen,
+    teleprompterOpen,
     colorPaletteBlockId,
     selectionInfo,
     findOpen,
@@ -2395,7 +2558,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         continue;
       }
       const measured = blockHeightsRef.current.get(b.id);
-      const rawH = measured ?? estimateBlockHeight(b);
+      const rawH = measured ?? estimateBlockHeight(b, timingPrefs.enabled);
       const gap = i < len - 1 ? BLOCK_ROW_GAP : 0;
       const totalSlotH = rawH + gap;
       slots[i] = { top: y, height: totalSlotH };
@@ -2403,7 +2566,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     }
     return { slots, idMap, totalHeight: y };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.blocks, layoutVersion]);
+  }, [doc.blocks, layoutVersion, timingPrefs.enabled]);
 
   useLayoutEffect(() => {
     blockLayoutsRef.current = blockLayoutSummary.slots;
@@ -2670,6 +2833,28 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           </Tooltip>
 
           <div ref={rightPanelsRef} className="relative flex items-center gap-1.5">
+            <Tooltip content="Teleprompter / Cue Mode" side="bottom">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setFindOpen(false);
+                  setInspectorOpen(false);
+                  setTeleprompterOpen(true);
+                }}
+                aria-label="Open Teleprompter"
+                className={`p-2 sq-sm transition-colors ${
+                  teleprompterOpen
+                    ? 'bg-[var(--sc-accent-cta)] text-white'
+                    : isNightWriter
+                      ? 'text-[#E6DDD0] hover:bg-white/[0.08]'
+                      : 'text-[var(--sc-text)] hover:bg-[var(--sc-hover-neutral)]'
+                }`}
+              >
+                <MonitorPlay className="w-[18px] h-[18px]" />
+              </button>
+            </Tooltip>
+
             <Tooltip content="Find & Replace (Cmd/Ctrl+F)" side="bottom">
               <button
                 type="button"
@@ -2942,6 +3127,155 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   <hr className="border-[var(--sc-border-neutral)]" />
                 </>
               )}
+
+              {/* Voiceover Timing & Pacing */}
+              {onUpdateTimingPacingPrefs && (
+                <>
+                  <div className="space-y-2.5">
+                    <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+                      Voiceover & Pacing
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={timingPrefs.enabled}
+                      onClick={() =>
+                        updateTimingPacing({
+                          enabled: !timingPrefsRef.current.enabled,
+                        })
+                      }
+                      className="w-full flex items-center justify-between gap-4 px-2 py-1.5 sq-sm hover:bg-[var(--sc-hover-neutral)] transition-colors"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Timer
+                          className={`w-5 h-5 shrink-0 transition-colors ${
+                            timingPrefs.enabled
+                              ? 'text-[var(--sc-accent)]'
+                              : 'text-[var(--sc-text-secondary)]'
+                          }`}
+                          strokeWidth={1.85}
+                        />
+                        <span className="text-[14px] font-medium text-[var(--sc-text)] truncate">
+                          Show Timing & Pacing
+                        </span>
+                      </span>
+                      <TactileSwitch checked={timingPrefs.enabled} />
+                    </button>
+
+                    <div className="px-2.5 py-2.5 sq-md bg-[var(--sc-inset)]/55 space-y-2">
+                      <div className="flex items-center justify-between gap-2 px-0.5">
+                        <span className="text-[12.5px] font-medium text-[var(--sc-text-secondary)]">
+                          Speaking Speed
+                        </span>
+                        <span className="text-[12.5px] font-semibold text-[var(--sc-accent)] tabular-nums">
+                          {timingPrefs.wpm} wpm
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex-1 grid grid-cols-3 gap-1 p-0.5 sq-sm bg-[var(--sc-inset-deep)]/75">
+                          {[130, 145, 160].map((presetWpm) => {
+                            const active = timingPrefs.wpm === presetWpm;
+                            return (
+                              <button
+                                key={presetWpm}
+                                type="button"
+                                onClick={() => updateTimingPacing({ wpm: presetWpm })}
+                                className={`py-1 sq-xs text-[12.5px] font-medium tabular-nums transition-all ${
+                                  active
+                                    ? 'bg-[var(--sc-surface)] text-[var(--sc-accent)] shadow-2xs ring-1 ring-[var(--sc-border-neutral)]'
+                                    : 'text-[var(--sc-muted)] hover:text-[var(--sc-text)]'
+                                }`}
+                              >
+                                {presetWpm}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="inline-flex items-center gap-0.5 p-0.5 sq-sm bg-[var(--sc-inset-deep)]/75 shrink-0">
+                          <button
+                            type="button"
+                            aria-label="Decrease speaking WPM"
+                            onClick={() =>
+                              updateTimingPacing({
+                                wpm: clampSpeakingWpm(timingPrefsRef.current.wpm - 5),
+                              })
+                            }
+                            className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)]"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Increase speaking WPM"
+                            onClick={() =>
+                              updateTimingPacing({
+                                wpm: clampSpeakingWpm(timingPrefsRef.current.wpm + 5),
+                              })
+                            }
+                            className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)]"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <hr className="border-[var(--sc-border-neutral)]" />
+                </>
+              )}
+
+              {/* Cue Mode & Production Badges */}
+              <div className="space-y-2">
+                <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+                  Teleprompter & Cue Badges
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setTeleprompterOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 sq-sm hover:bg-[var(--sc-hover-neutral)] transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <MonitorPlay
+                      className="w-[18px] h-[18px] text-[var(--sc-accent)]/85 shrink-0"
+                      strokeWidth={1.85}
+                    />
+                    <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
+                      Teleprompter / Cue Mode
+                    </span>
+                  </span>
+                  <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-muted)] text-[11.5px] font-medium shrink-0">
+                    Space
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setBadgesModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 sq-sm hover:bg-[var(--sc-hover-neutral)] transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Tag
+                      className="w-[18px] h-[18px] text-[var(--sc-accent)]/85 shrink-0"
+                      strokeWidth={1.85}
+                    />
+                    <span className="text-[13.5px] font-medium text-[var(--sc-text)] truncate">
+                      Cue Badges
+                    </span>
+                  </span>
+                  <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[11.5px] font-medium tabular-nums shrink-0">
+                    {allBadges.length}
+                  </span>
+                </button>
+              </div>
+
+              <hr className="border-[var(--sc-border-neutral)]" />
 
               {/* Visuals */}
               <div className="space-y-2.5">
@@ -3281,6 +3615,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 <div className="px-1 text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                   Templates
                 </div>
+
+                {/* Built-in Reusable Scene / Hook / CTA Blocks */}
+                <div className="space-y-1.5">
+                  <div className="px-1 text-[12px] font-medium text-[var(--sc-muted-soft)]">
+                    Insert Scene / Hook / CTA
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SCENE_SNIPPET_TEMPLATES.map((snippet) => (
+                      <Tooltip key={snippet.id} content={snippet.shortDesc} side="top">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuOpen(false);
+                            insertSceneSnippet(snippet);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sq-xs bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] text-[12.5px] font-medium text-[var(--sc-text)] transition-colors"
+                        >
+                          <LayoutTemplate className="w-3.5 h-3.5 text-[var(--sc-accent)]/85 shrink-0" />
+                          <span>{snippet.label}</span>
+                        </button>
+                      </Tooltip>
+                    ))}
+                  </div>
+                </div>
+
                 <button
                   onClick={() => {
                     setMenuOpen(false);
@@ -3764,7 +4123,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-4 h-4 shrink-0 text-[var(--sc-accent)]/80" />
-                <span>{formatDuration(doc.metadata.durationMinutes)}</span>
+                <span>
+                  {timingPrefs.enabled
+                    ? `${formatCompactSpeakingTime(
+                        estimateSpeakingSeconds(doc.metadata.wordCount, timingPrefs.wpm)
+                      )} · ${timingPrefs.wpm} wpm`
+                    : formatDuration(doc.metadata.durationMinutes)}
+                </span>
               </span>
             </div>
 
@@ -3929,7 +4294,45 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <span className="h-[2.5px] flex-1 bg-[#D45060] rounded-full" />
                       </div>
                     )}
-                    {/* Top-Right Hover-Only Color Trigger Button (Hidden at rest even on active block; matches left grip) */}
+                    {/* Top-Right Hover-Only Cue Badge + Color Trigger Buttons (Hidden at rest; never steal selection/IME focus) */}
+                    <Tooltip content="Attach Cue Badges" side="top">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTurnIntoMenu(null);
+                          setColorPaletteBlockId(null);
+                          setCustomColorPopover(null);
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setBadgePopover((cur) =>
+                            cur?.blockId === block.id
+                              ? null
+                              : {
+                                  blockId: block.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                }
+                          );
+                        }}
+                        aria-label="Attach block cue badges"
+                        aria-expanded={badgePopover?.blockId === block.id}
+                        className={`absolute ${
+                          hasHighlight ? 'right-11 top-2.5' : 'right-10 top-1.5'
+                        } z-20 w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                          badgePopover?.blockId === block.id
+                            ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
+                            : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
+                        }`}
+                      >
+                        <Tag className="w-[16px] h-[16px]" />
+                      </button>
+                    </Tooltip>
+
                     <Tooltip content="Text & Highlight Colors" side="top">
                       <button
                         type="button"
@@ -4195,6 +4598,85 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     className={`script-block-content ${applyBlockMask ? 'writer-block-rail-mask' : ''}`}
                     style={{ '--writer-row-opacity': writerRowOpacity } as React.CSSProperties}
                   >
+                  {(() => {
+                    const isSpeakableBlock =
+                      block.type !== 'divider' &&
+                      block.type !== 'image' &&
+                      block.type !== 'audio' &&
+                      block.type !== 'video';
+                    const showTimingLine = timingPrefs.enabled && isSpeakableBlock;
+                    const resolvedBlockBadges = (block.badges || [])
+                      .map((id) => badgeById.get(id))
+                      .filter((b): b is ScriptBadge => Boolean(b));
+                    if (!showTimingLine && resolvedBlockBadges.length === 0) return null;
+                    const blkWords = showTimingLine ? countBlockWords(block) : 0;
+                    const blkSecs = showTimingLine
+                      ? estimateSpeakingSeconds(blkWords, timingPrefs.wpm)
+                      : 0;
+
+                    return (
+                      <div
+                        data-block-meta-line="true"
+                        className="app-ui-font flex flex-wrap items-center gap-1.5 mb-1 select-none min-h-[18px]"
+                      >
+                        {showTimingLine && (
+                          <span
+                            className={`text-[11.5px] font-medium tabular-nums tracking-tight ${
+                              isWriterAny ? 'text-[#7A6857]' : 'text-[var(--sc-muted-soft)]'
+                            } ${blkWords > 0 ? 'opacity-85' : 'opacity-45'}`}
+                          >
+                            {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
+                          </span>
+                        )}
+                        {showTimingLine && resolvedBlockBadges.length > 0 && (
+                          <span
+                            className={`text-[11px] ${
+                              isWriterAny ? 'text-[#8C7862]/45' : 'text-[var(--sc-muted-soft)]/50'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            ·
+                          </span>
+                        )}
+                        {resolvedBlockBadges.map((badge) => {
+                          const style = getBadgeVisualStyle(badge.color, isPaperDark);
+                          return (
+                            <button
+                              key={badge.id}
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setBadgePopover({
+                                  blockId: block.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                });
+                              }}
+                              title={`${badge.label} — click to edit cues`}
+                              className="inline-flex items-center gap-1 px-1.5 py-[1px] sq-xs text-[11px] font-semibold leading-tight border transition-opacity hover:opacity-90"
+                              style={{
+                                backgroundColor: style.bg,
+                                borderColor: style.border,
+                                color: style.text,
+                              }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: style.dot }}
+                              />
+                              <span>{badge.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
 
                   {block.type === 'divider' && (
                     <div className="py-3 flex items-center gap-2">
@@ -5499,6 +5981,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           return createPortal(
             <div
               ref={floatingPortalRef}
+              data-panel-dark={isPanelDark ? 'true' : undefined}
               style={{
                 position: 'fixed',
                 top: pos.top,
@@ -5542,6 +6025,54 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   <hr className="my-2 border-[var(--sc-border-neutral)]" />
                 </div>
               )}
+
+              <div className="mb-2">
+                <div className="px-2.5 py-1 flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
+                    Cue Badges
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTurnIntoMenu(null);
+                      setBadgesModalOpen(true);
+                    }}
+                    className="text-[12px] font-medium text-[var(--sc-accent)] hover:underline"
+                  >
+                    Manage
+                  </button>
+                </div>
+                <div className="px-2 py-1 flex flex-wrap gap-1.5">
+                  {allBadges.map((badge) => {
+                    const attached = Boolean(targetBlock.badges?.includes(badge.id));
+                    const style = getBadgeVisualStyle(badge.color, isPanelDark);
+                    return (
+                      <button
+                        key={badge.id}
+                        type="button"
+                        onClick={() => toggleBlockBadge(targetBlock.id, badge.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 sq-xs text-[12px] font-medium border transition-all ${
+                          attached
+                            ? 'ring-1 ring-[var(--sc-accent)]'
+                            : 'opacity-70 hover:opacity-100'
+                        }`}
+                        style={{
+                          backgroundColor: style.bg,
+                          borderColor: style.border,
+                          color: style.text,
+                        }}
+                      >
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: style.dot }}
+                        />
+                        <span>{badge.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <hr className="my-2 border-[var(--sc-border-neutral)]" />
+              </div>
 
               <div className="space-y-0.5">
                 {targetBlock.type !== 'toggle' &&
@@ -5743,6 +6274,104 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
             document.body
           );
         })()}
+
+      {/* PORTAL: Block Cue Badges Picker */}
+      {badgePopover &&
+        (() => {
+          const targetBlock = doc.blocks.find((b) => b.id === badgePopover.blockId);
+          if (!targetBlock) return null;
+          const pos = computeApplePopoverPosition(badgePopover.anchor, 250, 260);
+          return createPortal(
+            <div
+              ref={floatingPortalRef}
+              data-panel-dark={isPanelDark ? 'true' : undefined}
+              onMouseDown={(e) => e.preventDefault()}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                maxHeight: pos.maxHeight,
+                zIndex: 9999,
+              }}
+              className="app-ui-font w-[250px] apple-popover p-3 animate-apple-popover space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+                  Cue Badges
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBadgePopover(null);
+                    setBadgesModalOpen(true);
+                  }}
+                  className="text-[12px] font-medium text-[var(--sc-accent)] hover:underline"
+                >
+                  Manage Badges
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {allBadges.map((badge) => {
+                  const active = Boolean(targetBlock.badges?.includes(badge.id));
+                  const style = getBadgeVisualStyle(badge.color, isPanelDark);
+                  return (
+                    <button
+                      key={badge.id}
+                      type="button"
+                      onClick={() => toggleBlockBadge(targetBlock.id, badge.id)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium border transition-all ${
+                        active
+                          ? 'ring-2 ring-[var(--sc-accent)]/70'
+                          : 'opacity-75 hover:opacity-100'
+                      }`}
+                      style={{
+                        backgroundColor: style.bg,
+                        borderColor: style.border,
+                        color: style.text,
+                      }}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: style.dot }}
+                      />
+                      <span>{badge.label}</span>
+                      {active && <Check className="w-3 h-3 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
+
+      {badgesModalOpen && (
+        <CustomBadgesModal
+          customBadges={customBadges}
+          isDark={isPanelDark}
+          onChangeCustomBadges={(next) => onUpdateCustomBadges?.(next)}
+          onClose={() => setBadgesModalOpen(false)}
+        />
+      )}
+
+      {teleprompterOpen && (
+        <TeleprompterOverlay
+          title={doc.metadata.title}
+          blocks={doc.blocks}
+          initialBlockId={focusedBlockId}
+          allBadges={allBadges}
+          wpm={timingPrefs.wpm}
+          isDark={isPanelDark}
+          fontStack={fontStack}
+          onExit={(lastBlockId) => {
+            setTeleprompterOpen(false);
+            if (lastBlockId) {
+              focusBlockAtEnd(lastBlockId);
+            }
+          }}
+        />
+      )}
     </div>
   );
 };
