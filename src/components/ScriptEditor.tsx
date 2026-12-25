@@ -2330,18 +2330,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   useEffect(() => {
     const handleGlobalShortcuts = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (!mod) return;
-
-      const key = e.key.toLowerCase();
-      if (key === 'f') {
-        e.preventDefault();
-        setMenuOpen(false);
-        setInspectorOpen(false);
-        setFindOpen(true);
-        return;
-      }
-
       const target = e.target as HTMLElement | null;
       const isNativeField =
         target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
@@ -2351,7 +2339,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         target?.closest('[data-editor-code]') !== null ||
         target?.closest('[data-editor-title]') !== null;
 
-      if (mod && e.shiftKey && !e.altKey && e.code === 'KeyB' && !e.isComposing) {
+      // Dedicated Alt + / shortcut: opens inline Cue Badge picker at caret (IME-safe; leaves ?, Alt+Enter, AltGr, Ctrl shortcuts untouched)
+      if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        e.altKey &&
+        !e.getModifierState?.('AltGraph') &&
+        (e.code === 'Slash' || e.key === '/') &&
+        !e.isComposing &&
+        e.keyCode !== 229
+      ) {
         const activeBlockId =
           richBlockHost?.getAttribute('data-rich-block-id') ||
           (!isNativeField &&
@@ -2380,6 +2378,18 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           );
           return;
         }
+      }
+
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'f') {
+        e.preventDefault();
+        setMenuOpen(false);
+        setInspectorOpen(false);
+        setFindOpen(true);
+        return;
       }
 
       if (isNativeField && !isBlockField) return;
@@ -3400,7 +3410,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     <span className="px-1.5 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-muted)] text-[11px] font-medium">
-                      Ctrl+Shift+B
+                      Alt+/
                     </span>
                     <span className="px-2 py-0.5 sq-xs bg-[var(--sc-inset)] text-[var(--sc-text-secondary)] text-[11.5px] font-medium tabular-nums">
                       {allBadges.length}
@@ -4350,6 +4360,98 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   const dropPos =
                     dragOverTarget?.blockId === block.id ? dragOverTarget.position : null;
 
+                  const isSpeakableBlock =
+                    block.type !== 'divider' &&
+                    block.type !== 'image' &&
+                    block.type !== 'audio' &&
+                    block.type !== 'video';
+                  const showTimingLine = timingPrefs.enabled && isSpeakableBlock;
+                  const resolvedBlockBadges = (block.badges || [])
+                    .map((id) => badgeById.get(id))
+                    .filter((b): b is ScriptBadge => Boolean(b));
+                  const hasMetaHeaderStrip = showTimingLine || resolvedBlockBadges.length > 0;
+
+                  const blockActionCluster = (compactInHeader = false) => (
+                    <div
+                      data-block-action-cluster="true"
+                      className={`flex items-center gap-0.5 ${
+                        compactInHeader
+                          ? 'shrink-0'
+                          : `absolute z-20 ${
+                              hasHighlight
+                                ? 'right-2 sm:-right-[58px] top-2.5'
+                                : 'right-1 sm:-right-[54px] top-1'
+                            }`
+                      }`}
+                    >
+                      <Tooltip content="Insert Cue Badge (Alt+/)" side="top">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTurnIntoMenu(null);
+                            setColorPaletteBlockId(null);
+                            setCustomColorPopover(null);
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setBadgePopover((cur) =>
+                              cur?.blockId === block.id
+                                ? null
+                                : {
+                                    blockId: block.id,
+                                    anchor: {
+                                      top: rect.top,
+                                      left: rect.left,
+                                      bottom: rect.bottom,
+                                      right: rect.right,
+                                    },
+                                    selectedIndex: 0,
+                                  }
+                            );
+                          }}
+                          aria-label="Insert cue badge"
+                          aria-expanded={badgePopover?.blockId === block.id}
+                          className={`${
+                            compactInHeader ? 'w-6 h-6' : 'w-7 h-7'
+                          } sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                            badgePopover?.blockId === block.id
+                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
+                              : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
+                          }`}
+                        >
+                          <Tag className="w-[15px] h-[15px]" />
+                        </button>
+                      </Tooltip>
+
+                      <Tooltip content="Text & Highlight Colors" side="top">
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setTurnIntoMenu(null);
+                            setBadgePopover(null);
+                            setCustomColorPopover(null);
+                            setColorPaletteBlockId((cur) =>
+                              cur === block.id ? null : block.id
+                            );
+                          }}
+                          aria-label="Toggle block color palette"
+                          aria-expanded={showFloatingColorBar}
+                          className={`${
+                            compactInHeader ? 'w-6 h-6' : 'w-7 h-7'
+                          } sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                            showFloatingColorBar
+                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
+                              : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
+                          }`}
+                        >
+                          <Palette className="w-[16px] h-[16px]" />
+                        </button>
+                      </Tooltip>
+                    </div>
+                  );
+
                   return (
                     <div
                       key={block.id}
@@ -4387,8 +4489,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       }}
                       className={`script-block-row relative group/block transition-shadow ${
                         hasHighlight
-                          ? '-mx-2.5 rounded-[14px] pl-5 pr-[86px] py-3.5'
-                          : 'sq-md pl-2.5 pr-20 py-1.5'
+                          ? '-mx-2.5 rounded-[14px] px-5 py-3.5'
+                          : 'sq-md px-2.5 py-1.5'
                       } ${
                         block.type === 'paragraph' &&
                         block.content === '' &&
@@ -4426,75 +4528,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <span className="h-[2.5px] flex-1 bg-[#D45060] rounded-full" />
                       </div>
                     )}
-                    {/* Top-Right Hover-Only Cue Badge + Color Trigger Cluster (Hidden at rest; padded cleanly outside content/meta lane) */}
-                    <div
-                      data-block-action-cluster="true"
-                      className={`absolute ${
-                        hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
-                      } z-20 flex items-center gap-1`}
-                    >
-                      <Tooltip content="Insert Cue Badge (Ctrl+Shift+B)" side="top">
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setTurnIntoMenu(null);
-                            setColorPaletteBlockId(null);
-                            setCustomColorPopover(null);
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setBadgePopover((cur) =>
-                              cur?.blockId === block.id
-                                ? null
-                                : {
-                                    blockId: block.id,
-                                    anchor: {
-                                      top: rect.top,
-                                      left: rect.left,
-                                      bottom: rect.bottom,
-                                      right: rect.right,
-                                    },
-                                    selectedIndex: 0,
-                                  }
-                            );
-                          }}
-                          aria-label="Insert cue badge"
-                          aria-expanded={badgePopover?.blockId === block.id}
-                          className={`w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                            badgePopover?.blockId === block.id
-                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
-                              : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
-                          }`}
-                        >
-                          <Tag className="w-[16px] h-[16px]" />
-                        </button>
-                      </Tooltip>
-
-                      <Tooltip content="Text & Highlight Colors" side="top">
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setTurnIntoMenu(null);
-                            setBadgePopover(null);
-                            setCustomColorPopover(null);
-                            setColorPaletteBlockId((cur) =>
-                              cur === block.id ? null : block.id
-                            );
-                          }}
-                          aria-label="Toggle block color palette"
-                          aria-expanded={showFloatingColorBar}
-                          className={`w-8 h-8 sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
-                            showFloatingColorBar
-                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
-                              : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
-                          }`}
-                        >
-                          <Palette className="w-[18px] h-[18px]" />
-                        </button>
-                      </Tooltip>
-                    </div>
+                    {/* When Timing/Meta Header Strip is off, float action cluster in right margin so block text uses full width */}
+                    {!hasMetaHeaderStrip && blockActionCluster(false)}
 
                     {/* Top-Right Thicker Floating Color Palette Popover (Trigger-Controlled) */}
                     {showFloatingColorBar && (
@@ -4736,16 +4771,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     style={{ '--writer-row-opacity': writerRowOpacity } as React.CSSProperties}
                   >
                   {(() => {
-                    const isSpeakableBlock =
-                      block.type !== 'divider' &&
-                      block.type !== 'image' &&
-                      block.type !== 'audio' &&
-                      block.type !== 'video';
-                    const showTimingLine = timingPrefs.enabled && isSpeakableBlock;
-                    const resolvedBlockBadges = (block.badges || [])
-                      .map((id) => badgeById.get(id))
-                      .filter((b): b is ScriptBadge => Boolean(b));
-                    if (!showTimingLine && resolvedBlockBadges.length === 0) return null;
+                    if (!hasMetaHeaderStrip) return null;
                     const blkWords = showTimingLine ? countBlockWords(block) : 0;
                     const blkSecs = showTimingLine
                       ? estimateSpeakingSeconds(blkWords, timingPrefs.wpm)
@@ -4754,7 +4780,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     return (
                       <div
                         data-block-meta-line="true"
-                        className="app-ui-font flex flex-wrap items-center justify-end gap-2 mb-1.5 select-none min-h-[20px]"
+                        className="app-ui-font flex flex-wrap items-center justify-end gap-2 mb-1 select-none min-h-[24px]"
                       >
                         {resolvedBlockBadges.map((badge) => {
                           const style = getBadgeVisualStyle(badge.color, isPaperDark);
@@ -4801,6 +4827,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
                           </span>
                         )}
+                        {blockActionCluster(true)}
                       </div>
                     );
                   })()}
@@ -6522,7 +6549,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 })}
               </div>
               <div className="pt-0.5 text-[11.5px] text-[var(--sc-muted)] flex items-center justify-between gap-2">
-                <span>Ctrl+Shift+B to open</span>
+                <span>Alt+/ to open</span>
                 <span>Arrows + Enter to insert</span>
               </div>
             </div>,

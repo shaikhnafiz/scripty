@@ -425,37 +425,87 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
           }
 
           const badgeEl = createBadgeSpan();
-          const spaceNode = document.createTextNode(' ');
+          const spaceNode = document.createTextNode('\u00A0');
+
+          const needsLeadingSpaceBefore = (prevNode: Node | null, textBefore?: string): boolean => {
+            if (typeof textBefore === 'string') {
+              if (textBefore.length === 0) return false;
+              return !/\s$/.test(textBefore);
+            }
+            if (!prevNode) return false;
+            if (prevNode.nodeType === Node.TEXT_NODE) {
+              const t = prevNode.nodeValue || '';
+              return t.length > 0 && !/\s$/.test(t);
+            }
+            if (prevNode.nodeType === Node.ELEMENT_NODE) {
+              const elNode = prevNode as HTMLElement;
+              if (elNode.tagName === 'BR') return false;
+              return (elNode.textContent || '').length > 0;
+            }
+            return false;
+          };
 
           if (range) {
             range.deleteContents();
+            const c = range.startContainer;
+            const o = range.startOffset;
+            let addLeadSpace = false;
+            if (c.nodeType === Node.TEXT_NODE) {
+              const txtBefore = (c.nodeValue || '').slice(0, o);
+              addLeadSpace =
+                txtBefore.length > 0
+                  ? needsLeadingSpaceBefore(null, txtBefore)
+                  : needsLeadingSpaceBefore(c.previousSibling);
+            } else if (c.nodeType === Node.ELEMENT_NODE && o > 0) {
+              addLeadSpace = needsLeadingSpaceBefore(c.childNodes[o - 1] || null);
+            }
             range.insertNode(spaceNode);
             range.insertNode(badgeEl);
+            if (addLeadSpace) {
+              range.insertNode(document.createTextNode(' '));
+            }
             if (sel) {
+              while (
+                badgeEl.nextSibling?.nodeType === Node.TEXT_NODE &&
+                badgeEl.nextSibling.nodeValue === ''
+              ) {
+                badgeEl.parentNode?.removeChild(badgeEl.nextSibling);
+              }
               const after = document.createRange();
-              after.setStartAfter(spaceNode);
+              after.setStart(spaceNode, spaceNode.length);
               after.collapse(true);
               sel.removeAllRanges();
               sel.addRange(after);
             }
           } else {
             const sentinel = el.querySelector('br[data-caret-sentinel="true"]');
+            const prevNode = sentinel ? sentinel.previousSibling : el.lastChild;
+            const addLeadSpace = needsLeadingSpaceBefore(prevNode);
             if (sentinel) {
+              if (addLeadSpace) el.insertBefore(document.createTextNode(' '), sentinel);
               el.insertBefore(badgeEl, sentinel);
               el.insertBefore(spaceNode, sentinel);
             } else {
+              if (addLeadSpace) el.appendChild(document.createTextNode(' '));
               el.appendChild(badgeEl);
               el.appendChild(spaceNode);
             }
             if (sel) {
+              while (
+                badgeEl.nextSibling?.nodeType === Node.TEXT_NODE &&
+                badgeEl.nextSibling.nodeValue === ''
+              ) {
+                badgeEl.parentNode?.removeChild(badgeEl.nextSibling);
+              }
               const after = document.createRange();
-              after.setStartAfter(spaceNode);
+              after.setStart(spaceNode, spaceNode.length);
               after.collapse(true);
               sel.removeAllRanges();
               sel.addRange(after);
             }
           }
           emitNormalizedChange(true);
+          requestAnimationFrame(() => document.dispatchEvent(new Event('selectionchange')));
         },
         removeInlineBadgeElement: (badgeEl: HTMLElement) => {
           const el = elRef.current;

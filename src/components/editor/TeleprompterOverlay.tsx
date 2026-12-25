@@ -146,6 +146,22 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const floatScrollTopRef = useRef<number>(0);
+  const isProgrammaticScrollRef = useRef<boolean>(false);
+  const speedMultRef = useRef<number>(speedMult);
+  const wpmRef = useRef<number>(wpm);
+  useEffect(() => {
+    speedMultRef.current = speedMult;
+  }, [speedMult]);
+  useEffect(() => {
+    wpmRef.current = wpm;
+  }, [wpm]);
+
+  const formatSpeedMultiplier = (val: number) => {
+    const fixed = val.toFixed(2);
+    if (fixed.endsWith('00')) return `${val.toFixed(1)}x`;
+    if (fixed.endsWith('0')) return `${val.toFixed(1)}x`;
+    return `${fixed}x`;
+  };
 
   const isDesktopApp = Boolean(
     typeof window !== 'undefined' && window.scriptyDesktop?.isDesktop
@@ -219,13 +235,20 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     floatScrollTopRef.current = el.scrollTop;
     let lastTime = performance.now();
     let rafId = 0;
-    const pxPerSec = Math.max(22, (wpm / 145) * 52 * speedMult);
 
     const step = (now: number) => {
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
+      const pxPerSec = Math.max(
+        6,
+        (wpmRef.current / 145) * 52 * speedMultRef.current
+      );
       floatScrollTopRef.current += pxPerSec * dt;
+      isProgrammaticScrollRef.current = true;
       el.scrollTop = floatScrollTopRef.current;
+      requestAnimationFrame(() => {
+        isProgrammaticScrollRef.current = false;
+      });
       if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
         setPlaying(false);
         return;
@@ -234,7 +257,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
     };
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, speedMult, viewMode, wpm]);
+  }, [playing, viewMode]);
 
   const renderBadgePill = (badgeId: string, label: string, key: string, subtle = false) => {
     const resolved = badgeById.get(badgeId);
@@ -464,7 +487,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
             </button>
           </div>
 
-          {/* Custom Speed Slider (with numeric readout + quick 1.0x reset) */}
+          {/* Continuous Speed Slider (0.25x–2.50x smooth drag + quick 1.0x reset) */}
           {viewMode === 'scroll' && (
             <div className="inline-flex items-center gap-2 px-2.5 py-1 sq-sm bg-[var(--sc-inset)]/65 border border-[var(--sc-border-neutral)]">
               <span className="text-[11.5px] font-medium text-[var(--sc-muted)] select-none">
@@ -473,7 +496,7 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
               <input
                 type="range"
                 aria-label="Teleprompter scroll speed"
-                min={0.5}
+                min={0.25}
                 max={2.5}
                 step={0.05}
                 value={speedMult}
@@ -482,13 +505,13 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
                   if (Number.isFinite(val)) setSpeedMult(val);
                 }}
                 onMouseUp={(e) => e.currentTarget.blur()}
-                className="w-24 h-1.5 accent-[var(--sc-accent)] cursor-pointer"
+                className="w-28 h-1.5 accent-[var(--sc-accent)] cursor-pointer"
               />
               <span
                 data-teleprompter-speed-readout="true"
-                className="text-[12.5px] font-semibold text-[var(--sc-accent)] tabular-nums w-11 text-right"
+                className="text-[12.5px] font-semibold text-[var(--sc-accent)] tabular-nums w-12 text-right"
               >
-                {speedMult.toFixed(2).replace(/\.?0+$/, (m) => (m === '.00' ? '.0' : ''))}x
+                {formatSpeedMultiplier(speedMult)}
               </span>
               {Math.abs(speedMult - 1) > 0.01 && (
                 <button
@@ -563,51 +586,69 @@ export const TeleprompterOverlay: React.FC<TeleprompterOverlayProps> = ({
         </div>
       ) : (
         <div className="relative flex-1 overflow-hidden">
-          {/* Top Soft Blur & Fade Vignette */}
+          {/* Top Smooth Progressive Gradient Blur (zero hard box seam; feathers smoothly into focal zone) */}
           <div
             aria-hidden="true"
             data-teleprompter-edge="top"
-            className={`pointer-events-none absolute top-0 inset-x-0 h-28 z-20 backdrop-blur-[2px] ${
+            style={{
+              WebkitMaskImage:
+                'linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 40%, transparent 100%)',
+              maskImage:
+                'linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.65) 40%, transparent 100%)',
+            }}
+            className={`pointer-events-none absolute top-0 inset-x-0 h-36 sm:h-44 z-20 backdrop-blur-[3px] ${
               isDark
-                ? 'bg-gradient-to-b from-[#120F0E] via-[#120F0E]/75 to-transparent'
-                : 'bg-gradient-to-b from-[#FFF9F2] via-[#FFF9F2]/75 to-transparent'
+                ? 'bg-gradient-to-b from-[#120F0E]/92 via-[#120F0E]/55 to-transparent'
+                : 'bg-gradient-to-b from-[#FFF9F2]/92 via-[#FFF9F2]/55 to-transparent'
             }`}
           />
 
-          {/* Subtle Center Focal Reading Band */}
+          {/* Expanded Broadcast Focal Reading Band (comfortably frames 3-5 active lines) */}
           <div
             aria-hidden="true"
             data-teleprompter-focal-band="true"
-            className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[144px] border-y z-10 ${
+            className={`pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[236px] sm:h-[264px] border-y z-10 ${
               isDark
-                ? 'bg-white/[0.025] border-white/[0.07]'
-                : 'bg-[#800020]/[0.028] border-[#800020]/[0.08]'
+                ? 'bg-white/[0.02] border-white/[0.065]'
+                : 'bg-[#800020]/[0.024] border-[#800020]/[0.075]'
             }`}
           />
 
-          {/* Bottom Soft Blur & Fade Vignette */}
+          {/* Bottom Smooth Progressive Gradient Blur (zero hard box seam; upcoming lines stay softly cued) */}
           <div
             aria-hidden="true"
             data-teleprompter-edge="bottom"
-            className={`pointer-events-none absolute bottom-0 inset-x-0 h-28 z-20 backdrop-blur-[2px] ${
+            style={{
+              WebkitMaskImage:
+                'linear-gradient(to top, #000 0%, rgba(0,0,0,0.65) 40%, transparent 100%)',
+              maskImage:
+                'linear-gradient(to top, #000 0%, rgba(0,0,0,0.65) 40%, transparent 100%)',
+            }}
+            className={`pointer-events-none absolute bottom-0 inset-x-0 h-36 sm:h-44 z-20 backdrop-blur-[3px] ${
               isDark
-                ? 'bg-gradient-to-t from-[#120F0E] via-[#120F0E]/75 to-transparent'
-                : 'bg-gradient-to-t from-[#FFF9F2] via-[#FFF9F2]/75 to-transparent'
+                ? 'bg-gradient-to-t from-[#120F0E]/92 via-[#120F0E]/55 to-transparent'
+                : 'bg-gradient-to-t from-[#FFF9F2]/92 via-[#FFF9F2]/55 to-transparent'
             }`}
           />
 
           <div
             ref={scrollContainerRef}
             onScroll={() => {
-              if (scrollContainerRef.current) {
-                floatScrollTopRef.current = scrollContainerRef.current.scrollTop;
+              if (!isProgrammaticScrollRef.current && scrollContainerRef.current) {
+                if (
+                  Math.abs(
+                    scrollContainerRef.current.scrollTop - floatScrollTopRef.current
+                  ) > 1.5
+                ) {
+                  floatScrollTopRef.current = scrollContainerRef.current.scrollTop;
+                }
               }
             }}
             data-teleprompter-scroll-container="true"
             className="h-full overflow-y-auto px-6 sm:px-14 teleprompter-scroll-mask"
           >
             <div
-              className="max-w-3xl mx-auto space-y-9 py-[42vh]"
+              className="max-w-3xl mx-auto space-y-8 py-[40vh]"
               style={{ fontFamily: fontStack }}
             >
               {cueBlocks.map((blk) => (

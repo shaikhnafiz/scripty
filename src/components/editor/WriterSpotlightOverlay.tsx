@@ -752,6 +752,25 @@ export const WriterSpotlightOverlay: React.FC<WriterSpotlightOverlayProps> = ({
               clientCaretTopY = caretRect.top;
               clientCaretBottomY = caretRect.bottom;
               caretLineHeight = caretRect.height;
+              if (activeHostEl) {
+                const pills = activeHostEl.querySelectorAll<HTMLElement>('[data-scripty-badge]');
+                for (const pill of pills) {
+                  const pr = pill.getBoundingClientRect();
+                  const verticalOverlap =
+                    clientCaretBottomY > pr.top + 2 && clientCaretTopY < pr.bottom - 2;
+                  if (verticalOverlap && clientX >= pr.left - 1 && clientX <= pr.right + 1) {
+                    const prevIsPill =
+                      range.startContainer.nodeType === Node.ELEMENT_NODE &&
+                      range.startOffset > 0 &&
+                      range.startContainer.childNodes[range.startOffset - 1] === pill;
+                    clientX =
+                      prevIsPill || clientX >= pr.left + pr.width / 2
+                        ? pr.right + 3
+                        : pr.left - 2;
+                    break;
+                  }
+                }
+              }
               resolved = true;
             } else if (activeHostEl) {
               // Fallback: hidden mirror span measurement for headings, empty blocks & Bangla conjuncts

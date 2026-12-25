@@ -54,7 +54,7 @@ export function htmlToPlainText(
           /<span[^>]*data-scripty-badge="[^"]*"[^>]*data-badge-label="([^"]*)"[^>]*>[\s\S]*?<\/span>/gi,
           '[$1]'
         )
-      : html.replace(/<span[^>]*data-scripty-badge="[^"]*"[^>]*>[\s\S]*?<\/span>/gi, '');
+      : html.replace(/<span[^>]*data-scripty-badge="[^"]*"[^>]*>[\s\S]*?<\/span>/gi, ' ');
     return badgePass
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<[^>]+>/g, '')
@@ -75,7 +75,8 @@ export function htmlToPlainText(
       const label = (span.getAttribute('data-badge-label') || span.textContent || '').trim();
       span.replaceWith(document.createTextNode(label ? `[${label}]` : ''));
     } else {
-      span.remove();
+      // Leave a single separator space so flanking words never merge when pills sit mid-sentence
+      span.replaceWith(document.createTextNode(' '));
     }
   }
 
