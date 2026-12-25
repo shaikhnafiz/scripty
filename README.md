@@ -74,7 +74,7 @@ Write with a tactile **Typewriter Carriage Slider** anchored directly beneath yo
 ---
 
 ### 3. Standard Editorial Script Editor
-A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, audio cues, and theme-aware highlights—with overlay properties that tuck out of the way as you write.
+A distraction-free block editor supporting headings, checklists, callouts, quotes, collapsible sections, tables, inline images, audio cues, and theme-aware highlights with overlay properties that tuck out of the way as you write.
 
 <p align="center">
   <img src="src/assets/product_images/light_theme_Standard_mode_script_write_page_sequence_3.png" alt="Scripty Standard Editor — Light Mode" width="100%" />
@@ -91,7 +91,7 @@ A distraction-free block editor supporting headings, checklists, callouts, quote
 ---
 
 ### 4. Dual Font Harmony
-Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) across the app interface and per-script/template typography—with automatic system font discovery, persistent local `.ttf`/`.otf`/`.woff2` loading, and 1,500+ cached Google Fonts.
+Pair independent **Primary** and **Secondary** fonts (such as English + Bangla) across the app interface and per-script/template typography with automatic system font discovery, persistent local `.ttf`/`.otf`/`.woff2` loading, and 1,500+ cached Google Fonts.
 
 <p align="center">
   <img src="src/assets/product_images/Dual_font_hermony_feature_Secuence_4.png" alt="Scripty Dual Font Harmony — Primary and Secondary Typography" width="100%" />
