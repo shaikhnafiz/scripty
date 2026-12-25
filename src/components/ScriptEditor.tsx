@@ -4078,10 +4078,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       setMenuOpen(false);
                       void handleExportDocx();
                     }}
-                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                    className="h-9 px-3.5 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-start gap-2.5 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileText className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
-                    <span className="text-[13.5px] font-medium">DOCX</span>
+                    <span className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+                      <FileText className="w-[17px] h-[17px] text-[var(--sc-muted)]" strokeWidth={1.8} />
+                    </span>
+                    <span className="text-[13.5px] font-medium whitespace-nowrap">DOCX</span>
                   </button>
                   <button
                     type="button"
@@ -4090,10 +4092,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       void handleExportPdf();
                     }}
                     disabled={exportingPdf}
-                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] disabled:opacity-50 transition-colors"
+                    className="h-9 px-3.5 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-start gap-2.5 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] disabled:opacity-50 transition-colors"
                   >
-                    <FileDown className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
-                    <span className="text-[13.5px] font-medium">
+                    <span className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+                      <FileDown className="w-[17px] h-[17px] text-[var(--sc-muted)]" strokeWidth={1.8} />
+                    </span>
+                    <span className="text-[13.5px] font-medium whitespace-nowrap">
                       {exportingPdf ? 'Exporting...' : 'PDF'}
                     </span>
                   </button>
@@ -4104,10 +4108,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       const file = triggerTextScriptDownload(docRef.current, 'txt', allBadges);
                       showToast(`Exported ${file}`);
                     }}
-                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                    className="h-9 px-3.5 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-start gap-2.5 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileText className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
-                    <span className="text-[13.5px] font-medium">TXT</span>
+                    <span className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+                      <FileText className="w-[17px] h-[17px] text-[var(--sc-muted)]" strokeWidth={1.8} />
+                    </span>
+                    <span className="text-[13.5px] font-medium whitespace-nowrap">TXT</span>
                   </button>
                   <button
                     type="button"
@@ -4116,10 +4122,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       const file = triggerTextScriptDownload(docRef.current, 'md', allBadges);
                       showToast(`Exported ${file}`);
                     }}
-                    className="h-9 px-3 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-center gap-2 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
+                    className="h-9 px-3.5 sq-sm bg-[var(--sc-inset)]/75 hover:bg-[var(--sc-inset)] border border-[var(--sc-border-neutral)] flex items-center justify-start gap-2.5 text-[var(--sc-text-secondary)] hover:text-[var(--sc-text)] transition-colors"
                   >
-                    <FileDown className="w-[17px] h-[17px] text-[var(--sc-muted)] shrink-0" strokeWidth={1.8} />
-                    <span className="text-[13.5px] font-medium">Markdown</span>
+                    <span className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
+                      <FileDown className="w-[17px] h-[17px] text-[var(--sc-muted)]" strokeWidth={1.8} />
+                    </span>
+                    <span className="text-[13.5px] font-medium whitespace-nowrap">Markdown</span>
                   </button>
                 </div>
               </div>
@@ -5394,13 +5402,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             );
                           }}
                           aria-label="Customize callout icon or cue"
-                          className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[var(--sc-accent)] flex items-center justify-center font-semibold transition-colors ${
-                            isWriterAny
-                              ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45'
-                              : 'bg-[var(--sc-surface)]/90 border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/50'
-                          }`}
+                          style={{
+                            height:
+                              'calc(var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65))',
+                          }}
+                          className="shrink-0 w-5 flex items-center justify-center text-[var(--sc-accent)] hover:opacity-75 transition-opacity cursor-pointer"
                         >
-                          {renderCalloutCueIcon(block.calloutIcon, 'w-4 h-4')}
+                          {renderCalloutCueIcon(block.calloutIcon, 'w-[18px] h-[18px]')}
                         </button>
                       </Tooltip>
                       <div className="flex-1 min-w-0">
@@ -6387,7 +6395,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           const targetBlock = doc.blocks.find((b) => b.id === turnIntoMenu.blockId);
           if (!targetBlock) return null;
           const targetIndex = doc.blocks.findIndex((b) => b.id === targetBlock.id);
-          const pos = computeApplePopoverPosition(turnIntoMenu.anchor, 240, 480);
+          const pos = computeApplePopoverPosition(turnIntoMenu.anchor, 288, 520);
           const turnIntoOptions: Array<{
             type: BlockType;
             label: string;
@@ -6434,14 +6442,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 maxHeight: Math.min(pos.maxHeight, typeof window !== 'undefined' ? window.innerHeight - 24 : pos.maxHeight),
                 zIndex: 9999,
               }}
-              className="w-[240px] apple-popover p-2 overflow-y-auto overscroll-contain animate-apple-popover"
+              className="w-[288px] apple-popover p-2 overflow-y-auto overscroll-contain animate-apple-popover"
             >
               {convertibleTypes.has(targetBlock.type) && (
                 <div className="mb-2">
-                  <div className="px-2.5 py-1 text-[13px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
+                  <div className="px-2 py-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
                     Turn Into
                   </div>
-                  <div className="space-y-0.5">
+                  <div className="grid grid-cols-2 gap-1">
                     {turnIntoOptions.map(({ type, label, Icon }) => {
                       const active = targetBlock.type === type;
                       return (
@@ -6452,17 +6460,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             turnBlockIntoType(targetBlock.id, type);
                             setTurnIntoMenu(null);
                           }}
-                          className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center justify-between gap-2 text-[14px] transition-colors ${
+                          className={`w-full text-left px-2 py-1.5 sq-xs flex items-center justify-between gap-1.5 text-[13px] transition-colors ${
                             active
                               ? 'bg-[var(--sc-accent-cta)] text-white font-medium'
                               : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65'
                           }`}
                         >
-                          <span className="flex items-center gap-2.5">
-                            <Icon className="w-4 h-4 shrink-0" />
-                            <span>{label}</span>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{label}</span>
                           </span>
-                          {active && <Check className="w-4 h-4 shrink-0" />}
+                          {active && <Check className="w-3.5 h-3.5 shrink-0" />}
                         </button>
                       );
                     })}
