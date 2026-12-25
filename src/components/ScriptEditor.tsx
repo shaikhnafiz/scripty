@@ -156,7 +156,7 @@ import { AppleColorPickerPopover } from './AppleColorPickerPopover';
 import { CustomBadgesModal } from './editor/CustomBadgesModal';
 import { FindReplaceBar } from './editor/FindReplaceBar';
 import { InlineBubbleMenu } from './editor/InlineBubbleMenu';
-import { AudioBlockView, VideoBlockView } from './editor/MediaBlocks';
+import { VideoBlockView } from './editor/MediaBlocks';
 import {
   type RichEditableHandle,
   RichInlineField,
@@ -905,9 +905,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const thumbInputRef = useRef<HTMLInputElement>(null);
   const posterInputRef = useRef<HTMLInputElement>(null);
   const blockImageInputRef = useRef<HTMLInputElement>(null);
-  const blockAudioInputRef = useRef<HTMLInputElement>(null);
   const pendingImageBlockId = useRef<string | null>(null);
-  const pendingAudioBlockId = useRef<string | null>(null);
 
   const effectiveFonts = useMemo(
     () =>
@@ -1551,17 +1549,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           setSlashState(null);
           pendingImageBlockId.current = blockId;
           blockImageInputRef.current?.click();
-        },
-      },
-      {
-        id: 'audio',
-        label: 'Audio Note Clip',
-        category: 'Media',
-        icon: <Mic className="w-5 h-5" />,
-        keywords: 'audio voiceover sound mp3 wav clip',
-        action: (blockId) => {
-          convertBlockType(blockId, 'audio', { audioTitle: 'Voiceover Note' });
-          pendingAudioBlockId.current = blockId;
         },
       },
       {
@@ -2353,15 +2340,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const handleUploadMedia = async (
     file: File,
-    kind: 'thumbnail' | 'poster' | 'inline' | 'audio',
+    kind: 'thumbnail' | 'poster' | 'inline',
     targetBlockId?: string | null
   ) => {
     const targetDocId = docRef.current.metadata.id;
     const mediaId = createId('med');
-    const ext = file.name.split('.').pop() || (kind === 'audio' ? 'mp3' : 'png');
+    const ext = file.name.split('.').pop() || 'png';
     await storageService.saveMedia(mediaId, file, `media/${mediaId}.${ext}`);
 
-    const cleanAudioName = file.name.replace(/\.[^.]+$/, '');
     const applyToDoc = (latest: ScriptDocument): ScriptDocument => {
       if (kind === 'thumbnail' || kind === 'poster') {
         const meta: ScriptDocument['metadata'] = {
@@ -2372,19 +2358,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         meta.mediaRefs = collectScriptMediaRefs(meta, latest.blocks);
         return { ...latest, metadata: meta };
       }
-      const nextBlocks = latest.blocks.map((b) => {
-        if (b.id !== targetBlockId) return b;
-        if (kind === 'inline') {
-          return { ...b, type: 'image' as const, imageId: mediaId, imageCaption: file.name };
-        }
-        return {
-          ...b,
-          type: 'audio' as const,
-          audioId: mediaId,
-          audioTitle:
-            b.audioTitle && b.audioTitle !== 'Voiceover Note' ? b.audioTitle : cleanAudioName,
-        };
-      });
+      const nextBlocks = latest.blocks.map((b) =>
+        b.id === targetBlockId
+          ? { ...b, type: 'image' as const, imageId: mediaId, imageCaption: file.name }
+          : b
+      );
       const firstInline = extractFirstInlineImageId(nextBlocks);
       const nextMeta: ScriptDocument['metadata'] = {
         ...latest.metadata,
@@ -2411,20 +2389,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         );
         updateDoc(next, undefined, { immediateHistory: true });
         showToast('Image inserted');
-      } else if (kind === 'audio' && targetBlockId) {
-        const next = docRef.current.blocks.map((b) =>
-          b.id === targetBlockId
-            ? {
-                ...b,
-                type: 'audio' as const,
-                audioId: mediaId,
-                audioTitle:
-                  b.audioTitle && b.audioTitle !== 'Voiceover Note' ? b.audioTitle : cleanAudioName,
-              }
-            : b
-        );
-        updateDoc(next, undefined, { immediateHistory: true });
-        showToast('Audio clip attached');
       }
     } else if (onPatchScriptById) {
       onPatchScriptById(targetDocId, applyToDoc);
@@ -3068,17 +3032,6 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void handleUploadMedia(f, 'inline', pendingImageBlockId.current);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={blockAudioInputRef}
-        type="file"
-        accept="audio/*"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) void handleUploadMedia(f, 'audio', pendingAudioBlockId.current);
           e.target.value = '';
         }}
       />
@@ -5743,19 +5696,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   )}
 
                   {block.type === 'audio' && (
-                    <div data-media-block="true">
-                      <AudioBlockView
-                        audioId={block.audioId}
-                        audioTitle={block.audioTitle}
-                        onSelectFile={(file) => void handleUploadMedia(file, 'audio', block.id)}
-                        onChangeTitle={(title) =>
-                          updateDoc(
-                            doc.blocks.map((b) =>
-                              b.id === block.id ? { ...b, audioTitle: title } : b
-                            )
-                          )
-                        }
-                      />
+                    <div
+                      data-media-block="true"
+                      className="rounded-[14px] border border-[var(--sc-border-neutral)] bg-[var(--sc-inset)]/45 px-4 py-2.5 text-[13.5px] text-[var(--sc-muted)] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        Legacy audio attachment{block.audioTitle?.trim() ? `: ${block.audioTitle.trim()}` : ''}
+                      </span>
                     </div>
                   )}
 
