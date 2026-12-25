@@ -13,6 +13,11 @@ export interface SceneSnippetTemplate {
     content: string;
     htmlContent?: string;
     calloutIcon?: string;
+    listItems?: Array<{
+      content: string;
+      htmlContent?: string;
+      checked?: boolean;
+    }>;
   }>;
 }
 
@@ -53,16 +58,20 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
       },
       {
         type: 'bullet-list',
-        content: 'Beat 1 — Establish the initial conflict or turning point.',
-      },
-      {
-        type: 'bullet-list',
-        content: 'Beat 2 — Escalate the stakes with a visual or sound shift.',
-        htmlContent: `Beat 2 — Escalate the stakes with a visual or sound shift. ${inlineTag('sfx')}`,
-      },
-      {
-        type: 'bullet-list',
-        content: 'Beat 3 — Deliver the payoff or hidden reveal.',
+        content:
+          'Beat 1 — Establish the initial conflict or turning point.\nBeat 2 — Escalate the stakes with a visual or sound shift.\nBeat 3 — Deliver the payoff or hidden reveal.',
+        listItems: [
+          {
+            content: 'Beat 1 — Establish the initial conflict or turning point.',
+          },
+          {
+            content: 'Beat 2 — Escalate the stakes with a visual or sound shift.',
+            htmlContent: `Beat 2 — Escalate the stakes with a visual or sound shift. ${inlineTag('sfx')}`,
+          },
+          {
+            content: 'Beat 3 — Deliver the payoff or hidden reveal.',
+          },
+        ],
       },
       {
         type: 'heading3',
@@ -86,7 +95,7 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
       },
       {
         type: 'callout',
-        calloutIcon: '⚡',
+        calloutIcon: 'zap',
         content: 'Pattern-interrupt hook: state the surprising outcome in the very first 2 seconds.',
         htmlContent: `${inlineTag('broll')} ${inlineTag('sfx')} Pattern-interrupt hook: state the surprising outcome in the very first 2 seconds.`,
       },
@@ -109,7 +118,7 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
     blocks: [
       {
         type: 'callout',
-        calloutIcon: '⚡',
+        calloutIcon: 'zap',
         content: 'Hook Line: What if everything you believed about this scene happened for the opposite reason?',
         htmlContent: `${inlineTag('broll')} ${inlineTag('sfx')} Hook Line: What if everything you believed about this scene happened for the opposite reason?`,
       },
@@ -137,7 +146,7 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
       },
       {
         type: 'callout',
-        calloutIcon: '📌',
+        calloutIcon: 'pin',
         content: 'Key Talking Points: Core benefit · Personal example · Promo code / link in description.',
         htmlContent: `${inlineTag('screen')} Key Talking Points: Core benefit · Personal example · Promo code / link in description.`,
       },
@@ -155,7 +164,7 @@ export const SCENE_SNIPPET_TEMPLATES: SceneSnippetTemplate[] = [
     blocks: [
       {
         type: 'callout',
-        calloutIcon: '🎬',
+        calloutIcon: 'clapperboard',
         content: 'Question CTA: Let me know in the comments which clue caught you off guard first.',
         htmlContent: `${inlineTag('screen')} Question CTA: Let me know in the comments which clue caught you off guard first.`,
       },
@@ -175,5 +184,15 @@ export function instantiateSceneSnippetBlocks(snippet: SceneSnippetTemplate): Sc
     ...(draft.htmlContent ? { htmlContent: draft.htmlContent } : {}),
     ...(draft.label ? { label: draft.label } : {}),
     ...(draft.calloutIcon ? { calloutIcon: draft.calloutIcon } : {}),
+    ...(draft.listItems
+      ? {
+          listItems: draft.listItems.map((it) => ({
+            id: createId('li'),
+            content: it.content,
+            ...(it.htmlContent ? { htmlContent: it.htmlContent } : {}),
+            ...(typeof it.checked === 'boolean' ? { checked: it.checked } : {}),
+          })),
+        }
+      : {}),
   }));
 }

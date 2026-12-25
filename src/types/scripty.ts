@@ -66,6 +66,13 @@ export interface InfoTableData {
 
 export type BlockTextAlign = 'left' | 'center' | 'right' | 'justify';
 
+export interface ScriptListItem {
+  id: string;
+  content: string;
+  htmlContent?: string;
+  checked?: boolean;
+}
+
 export interface ScriptBlock {
   id: string;
   type: BlockType;
@@ -74,6 +81,7 @@ export interface ScriptBlock {
   textAlign?: BlockTextAlign;
   label?: string;
   checked?: boolean;
+  listItems?: ScriptListItem[];
   calloutIcon?: string;
   codeLanguage?: string;
   textColor?: string;

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { ScriptBadge, ScriptBlock } from '../../types/scripty';
 import { getBadgeVisualStyle } from '../../utils/badges';
+import { getBlockListItems, isListBlockType } from '../../utils/listBlocks';
 import { getBlockHtml } from '../../utils/richText';
 
 interface TeleprompterOverlayProps {
@@ -75,6 +76,24 @@ function parseBlockSegments(block: ScriptBlock): TeleprompterSegment[] {
   if (block.type === 'video') {
     const v = block.videoCaption?.trim() || block.videoUrl || '';
     return v ? [{ kind: 'text', text: v }] : [];
+  }
+  if (isListBlockType(block.type)) {
+    const items = getBlockListItems(block);
+    const out: TeleprompterSegment[] = [];
+    items.forEach((item, idx) => {
+      if (idx > 0) out.push({ kind: 'break' });
+      const prefix =
+        block.type === 'numbered-list'
+          ? `${idx + 1}. `
+          : block.type === 'todo'
+            ? item.checked
+              ? '[x] '
+              : '[ ] '
+            : '• ';
+      out.push({ kind: 'text', text: prefix });
+      out.push(...parseInlineSegments(item.content, item.htmlContent));
+    });
+    return out;
   }
   return parseInlineSegments(block.content, block.htmlContent);
 }

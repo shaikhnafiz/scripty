@@ -14,6 +14,7 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Clapperboard,
   Clock,
   Code2,
   Columns2,
@@ -25,6 +26,7 @@ import {
   FileText,
   Film,
   GripVertical,
+  Handshake,
   Hash,
   Heading1,
   Heading2,
@@ -35,9 +37,11 @@ import {
   Image as ImageIcon,
   Info,
   LayoutTemplate,
+  Lightbulb,
   List,
   ListCollapse,
   ListOrdered,
+  Megaphone,
   MessageSquareQuote,
   Mic,
   Minus,
@@ -47,6 +51,7 @@ import {
   Palette,
   Pencil,
   Pilcrow,
+  Pin,
   Pipette,
   Plus,
   Quote,
@@ -55,6 +60,7 @@ import {
   RotateCcw,
   Save,
   Search,
+  Smartphone,
   Sparkles,
   Sun,
   Table as TableIcon,
@@ -64,7 +70,9 @@ import {
   Type,
   Undo2,
   Video,
+  Volume2,
   X,
+  Zap,
 } from 'lucide-react';
 import { createDefaultInfoTable } from '../data/seedData';
 import {
@@ -105,6 +113,18 @@ import type {
   WriterModePrefs,
 } from '../types/scripty';
 import { getBadgeVisualStyle, resolveAllBadges } from '../utils/badges';
+import {
+  type CalloutCueKey,
+  getBlockListItems,
+  isListBlockType,
+  makeRichFieldKey,
+  mergeInlineHtml,
+  parseRichFieldKey,
+  resolveCalloutCueKey,
+  splitBlockIntoListItems,
+  splitInlineContentAtOffset,
+  syncBlockFromListItems,
+} from '../utils/listBlocks';
 import {
   BODY_TYPOGRAPHY_PRESETS,
   buildBodyTypographyStyle,
@@ -234,15 +254,56 @@ const TEXT_MERGEABLE_TYPES = new Set<BlockType>([
   'toggle',
 ]);
 
-const CALLOUT_ICON_PRESETS = [
-  { icon: '💡', label: 'Note' },
-  { icon: '🎙️', label: '[Voiceover]' },
-  { icon: '🔊', label: '[SFX]' },
-  { icon: '🎥', label: '[B-Roll]' },
-  { icon: '🎬', label: 'Scene Cue' },
-  { icon: '⚡', label: 'Hook / Beat' },
-  { icon: '📌', label: 'Reminder' },
+const CALLOUT_CUE_PRESETS: Array<{
+  key: CalloutCueKey;
+  label: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { key: 'lightbulb', label: 'Note', Icon: Lightbulb },
+  { key: 'mic', label: '[Voiceover]', Icon: Mic },
+  { key: 'volume2', label: '[SFX]', Icon: Volume2 },
+  { key: 'video', label: '[B-Roll]', Icon: Video },
+  { key: 'clapperboard', label: 'Scene Cue', Icon: Clapperboard },
+  { key: 'zap', label: 'Hook / Beat', Icon: Zap },
+  { key: 'pin', label: 'Reminder', Icon: Pin },
 ];
+
+const CALLOUT_ICON_COMPONENT_MAP: Record<
+  CalloutCueKey,
+  React.ComponentType<{ className?: string }>
+> = {
+  lightbulb: Lightbulb,
+  mic: Mic,
+  volume2: Volume2,
+  video: Video,
+  clapperboard: Clapperboard,
+  zap: Zap,
+  pin: Pin,
+};
+
+function renderCalloutCueIcon(rawIcon?: string, className = 'w-4 h-4'): React.ReactNode {
+  const IconComp = CALLOUT_ICON_COMPONENT_MAP[resolveCalloutCueKey(rawIcon)] || Lightbulb;
+  return <IconComp className={className} />;
+}
+
+const SEGMENT_ICON_MAP: Record<
+  SceneSnippetTemplate['id'],
+  React.ComponentType<{ className?: string }>
+> = {
+  'youtube-long': Film,
+  'shorts-reels': Smartphone,
+  hook: Zap,
+  'sponsor-segment': Handshake,
+  cta: Megaphone,
+};
+
+function renderSegmentIcon(
+  id: SceneSnippetTemplate['id'],
+  className = 'w-4 h-4'
+): React.ReactNode {
+  const IconComp = SEGMENT_ICON_MAP[id] || LayoutTemplate;
+  return <IconComp className={className} />;
+}
 
 function normalizeDisplayMode(mode?: string): CardDisplayMode {
   const m = (mode || '').toLowerCase().trim();
@@ -423,6 +484,19 @@ function estimateBlockHeight(block: ScriptBlock, showTimingMeta = false): number
         ((block.content || '').match(/\n/g)?.length ?? 0);
       return (block.collapsed ? 56 : 56 + lines * 26) + metaExtra;
     }
+    case 'bullet-list':
+    case 'numbered-list':
+    case 'todo': {
+      const items = getBlockListItems(block);
+      const itemLines = items.reduce(
+        (acc, it) =>
+          acc + Math.max(1, Math.ceil((it.content || '').length / 72)) + ((it.content || '').match(/\n/g)?.length ?? 0),
+        0
+      );
+      const rowGaps = Math.max(0, items.length - 1) * 6;
+      const extraPad = block.highlightColor ? 28 : 12;
+      return Math.max(36, itemLines * 28 + rowGaps + extraPad) + metaExtra;
+    }
     default: {
       const text = block.content || '';
       const lines =
@@ -540,11 +614,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   } | null>(null);
   const [badgePopover, setBadgePopover] = useState<{
     blockId: string;
+    fieldKey?: string;
     anchor: AnchorRect;
     clickedBadgeEl?: HTMLElement;
     clickedBadgeId?: string;
     selectedIndex?: number;
   } | null>(null);
+  const [pendingAutoFocusKey, setPendingAutoFocusKey] = useState<string | null>(null);
+  const lastManualScrollAtRef = useRef<number>(0);
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [badgesModalOpen, setBadgesModalOpen] = useState(false);
 
@@ -719,8 +796,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const scrollBlockIntoViewIfNeeded = useCallback((blockId: string, center = false) => {
     const scroller = scrollContainerRef.current;
-    const idx = blockIndexMapRef.current.get(blockId);
+    const { blockId: baseId } = parseRichFieldKey(blockId);
+    const idx = blockIndexMapRef.current.get(baseId);
     if (!scroller || idx === undefined) return;
+    if (!center && Date.now() - lastManualScrollAtRef.current < 450) return;
     const slot = blockLayoutsRef.current[idx];
     if (!slot) return;
     const viewTop = scroller.scrollTop;
@@ -738,19 +817,25 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   }, []);
 
   const focusBlockAtEnd = useCallback(
-    (blockId: string, caretOffset?: number) => {
+    (fieldKey: string, caretOffset?: number, options?: { preventScroll?: boolean }) => {
+      const { blockId } = parseRichFieldKey(fieldKey);
+      setPendingAutoFocusKey(fieldKey);
       setFocusedBlockId(blockId);
-      scrollBlockIntoViewIfNeeded(blockId, false);
+      if (!options?.preventScroll) {
+        scrollBlockIntoViewIfNeeded(blockId, false);
+      }
       requestAnimationFrame(() => {
-        const rich = richFieldRefs.current.get(blockId);
+        const rich = richFieldRefs.current.get(fieldKey) || richFieldRefs.current.get(blockId);
         if (rich) {
           rich.focusAt(caretOffset);
+          setPendingAutoFocusKey((cur) => (cur === fieldKey ? null : cur));
           document.dispatchEvent(new Event('selectionchange'));
           return;
         }
         const el = blockInputRefs.current.get(blockId);
         if (!el) return;
-        el.focus();
+        el.focus({ preventScroll: true });
+        setPendingAutoFocusKey((cur) => (cur === fieldKey ? null : cur));
         const pos =
           caretOffset !== undefined
             ? Math.max(0, Math.min(caretOffset, el.value.length))
@@ -784,6 +869,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const [slashState, setSlashState] = useState<{
     blockId: string;
+    fieldKey?: string;
     query: string;
     selectedIndex: number;
     anchor: AnchorRect;
@@ -791,6 +877,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
   const [hashState, setHashState] = useState<{
     blockId: string;
+    fieldKey?: string;
     query: string;
     selectedIndex: number;
   } | null>(null);
@@ -1218,9 +1305,26 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   };
 
   const stripTrigger = useCallback(
-    (blockId: string, prefixChar: '/' | '#'): ScriptBlock[] => {
+    (blockIdOrKey: string, prefixChar: '/' | '#'): ScriptBlock[] => {
+      const { blockId, itemId } = parseRichFieldKey(blockIdOrKey);
       return docRef.current.blocks.map((b) => {
         if (b.id !== blockId) return b;
+        if (itemId && isListBlockType(b.type)) {
+          const updatedItems = getBlockListItems(b).map((it) => {
+            if (it.id !== itemId) return it;
+            const stripped = stripTrailingTriggerFromBlock(
+              it.content,
+              it.htmlContent,
+              prefixChar
+            );
+            return {
+              ...it,
+              content: stripped.content,
+              htmlContent: stripped.htmlContent,
+            };
+          });
+          return syncBlockFromListItems(b, updatedItems);
+        }
         const stripped = stripTrailingTriggerFromBlock(b.content, b.htmlContent, prefixChar);
         return {
           ...b,
@@ -1233,13 +1337,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   );
 
   const insertSceneSnippet = useCallback(
-    (snippet: SceneSnippetTemplate, targetBlockId?: string, stripSlash = false) => {
+    (snippet: SceneSnippetTemplate, targetBlockIdOrKey?: string, stripSlash = false) => {
+      const { blockId: resolvedTargetId } = targetBlockIdOrKey
+        ? parseRichFieldKey(targetBlockIdOrKey)
+        : { blockId: focusedBlockId ?? '' };
       const baseBlocks =
-        stripSlash && targetBlockId ? stripTrigger(targetBlockId, '/') : docRef.current.blocks;
+        stripSlash && targetBlockIdOrKey
+          ? stripTrigger(targetBlockIdOrKey, '/')
+          : docRef.current.blocks;
       const inserted = instantiateSceneSnippetBlocks(snippet);
       if (inserted.length === 0) return;
 
-      const resolvedTargetId = targetBlockId ?? focusedBlockId;
       const targetIdx = resolvedTargetId
         ? baseBlocks.findIndex((b) => b.id === resolvedTargetId)
         : -1;
@@ -1274,15 +1382,21 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
       setSlashState(null);
       updateDoc(next, undefined, { immediateHistory: true });
-      focusBlockAtEnd(inserted[0].id);
+      const firstBlk = inserted[0];
+      const focusKey = isListBlockType(firstBlk.type)
+        ? makeRichFieldKey(firstBlk.id, getBlockListItems(firstBlk)[0]?.id)
+        : firstBlk.id;
+      focusBlockAtEnd(focusKey);
       showToast(`Inserted ${snippet.label}`);
     },
     [focusBlockAtEnd, focusedBlockId, showToast, stripTrigger, updateDoc]
   );
 
   const insertOrAttachBadge = useCallback(
-    (blockId: string, badge: ScriptBadge, replaceSlashTrigger = false) => {
-      const richHandle = richFieldRefs.current.get(blockId);
+    (blockIdOrKey: string, badge: ScriptBadge, replaceSlashTrigger = false) => {
+      const { blockId } = parseRichFieldKey(blockIdOrKey);
+      const richHandle =
+        richFieldRefs.current.get(blockIdOrKey) || richFieldRefs.current.get(blockId);
       if (richHandle) {
         setSlashState(null);
         richHandle.insertInlineBadge(badge, replaceSlashTrigger);
@@ -1306,13 +1420,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   );
 
   const handleClickInlineBadge = useCallback(
-    (blockId: string, badgeEl: HTMLElement, badgeId: string) => {
+    (fieldKey: string, badgeEl: HTMLElement, badgeId: string) => {
+      const { blockId } = parseRichFieldKey(fieldKey);
       const rect = badgeEl.getBoundingClientRect();
       setTurnIntoMenu(null);
       setColorPaletteBlockId(null);
       setCustomColorPopover(null);
       setBadgePopover({
         blockId,
+        fieldKey,
         clickedBadgeEl: badgeEl,
         clickedBadgeId: badgeId,
         anchor: {
@@ -1327,23 +1443,46 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   );
 
   const convertBlockType = useCallback(
-    (blockId: string, newType: BlockType, extra?: Partial<ScriptBlock>) => {
-      const next = docRef.current.blocks.map((b) => {
+    (blockIdOrKey: string, newType: BlockType, extra?: Partial<ScriptBlock>) => {
+      const { blockId } = parseRichFieldKey(blockIdOrKey);
+      const strippedBlocks = stripTrigger(blockIdOrKey, '/');
+      const next = strippedBlocks.map((b) => {
         if (b.id !== blockId) return b;
-        const stripped = stripTrailingTriggerFromBlock(b.content, b.htmlContent, '/');
+        if (isListBlockType(newType)) {
+          const seedItems = isListBlockType(b.type)
+            ? getBlockListItems(b)
+            : splitBlockIntoListItems(b.content, b.htmlContent);
+          return syncBlockFromListItems(
+            {
+              ...b,
+              type: newType,
+              ...extra,
+            },
+            seedItems.map((it) => ({
+              ...it,
+              checked: newType === 'todo' ? Boolean(it.checked) : undefined,
+            }))
+          );
+        }
         return {
           ...b,
           type: newType,
-          content: stripped.content,
-          htmlContent: newType === 'code' || newType === 'divider' ? undefined : stripped.htmlContent,
+          listItems: undefined,
+          checked: undefined,
+          htmlContent: newType === 'code' || newType === 'divider' ? undefined : b.htmlContent,
           ...extra,
         };
       });
       updateDoc(next, undefined, { immediateHistory: true });
       setSlashState(null);
-      focusBlockAtEnd(blockId);
+      const updatedBlock = next.find((b) => b.id === blockId);
+      const focusTarget =
+        updatedBlock && isListBlockType(updatedBlock.type)
+          ? makeRichFieldKey(updatedBlock.id, getBlockListItems(updatedBlock)[0]?.id)
+          : blockId;
+      focusBlockAtEnd(focusTarget);
     },
-    [focusBlockAtEnd, updateDoc]
+    [focusBlockAtEnd, stripTrigger, updateDoc]
   );
 
   const slashItems: SlashItem[] = useMemo(() => {
@@ -1430,7 +1569,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         keywords: 'callout cue sfx b-roll voiceover note box',
         action: (blockId) =>
           convertBlockType(blockId, 'callout', {
-            calloutIcon: '💡',
+            calloutIcon: 'lightbulb',
           }),
       },
       {
@@ -1485,9 +1624,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         id: `tpl:${snippet.id}`,
         label: snippet.label,
         category: 'Scene Templates' as const,
-        icon: <LayoutTemplate className="w-5 h-5" />,
+        icon: renderSegmentIcon(snippet.id, 'w-5 h-5'),
         keywords: snippet.keywords,
-        action: (blockId: string) => insertSceneSnippet(snippet, blockId, true),
+        action: (blockIdOrKey: string) =>
+          insertSceneSnippet(snippet, blockIdOrKey, true),
       })),
       {
         id: 'image',
@@ -1569,7 +1709,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     );
   }, [hashState, templates]);
 
-  const getCaretAnchorRect = useCallback((targetId: string): AnchorRect => {
+  const getCaretAnchorRect = useCallback((targetKey: string): AnchorRect => {
     const sel = window.getSelection();
     if (sel && sel.rangeCount > 0) {
       const range = sel.getRangeAt(0).cloneRange();
@@ -1588,9 +1728,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         };
       }
     }
+    const { blockId } = parseRichFieldKey(targetKey);
     const host =
-      richFieldRefs.current.get(targetId)?.getElement() ||
-      blockRowMapRef.current.get(targetId);
+      richFieldRefs.current.get(targetKey)?.getElement() ||
+      richFieldRefs.current.get(blockId)?.getElement() ||
+      blockRowMapRef.current.get(blockId);
     if (host) {
       const r = host.getBoundingClientRect();
       return {
@@ -1607,10 +1749,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     blockId: string,
     value: string,
     htmlValue?: string,
-    immediateHistory = false
+    immediateHistory = false,
+    itemId?: string
   ) => {
     const targetBlock = doc.blocks.find((b) => b.id === blockId);
-    if (targetBlock?.type === 'paragraph' && value === '---') {
+    if (!targetBlock) return;
+
+    if (targetBlock.type === 'paragraph' && value === '---') {
       const next = doc.blocks.map((b) =>
         b.id === blockId ? { ...b, type: 'divider' as const, content: '', htmlContent: undefined } : b
       );
@@ -1620,30 +1765,48 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       return;
     }
 
-    const next = doc.blocks.map((b) =>
-      b.id === blockId
-        ? {
-            ...b,
-            content: value,
-            htmlContent: b.type === 'code' ? undefined : htmlValue,
-          }
-        : b
-    );
-    const lineBreakAdded =
-      targetBlock !== undefined &&
-      value.split('\n').length !== targetBlock.content.split('\n').length;
-    updateDoc(next, undefined, {
-      immediateHistory: immediateHistory || lineBreakAdded,
-      editKey: `text:${blockId}`,
+    let lineBreakAdded = false;
+    const next = doc.blocks.map((b) => {
+      if (b.id !== blockId) return b;
+      if (itemId && isListBlockType(b.type)) {
+        const items = getBlockListItems(b);
+        const updatedItems = items.map((it) =>
+          it.id === itemId
+            ? {
+                ...it,
+                content: value,
+                htmlContent: htmlValue,
+              }
+            : it
+        );
+        const prevItem = items.find((it) => it.id === itemId);
+        lineBreakAdded =
+          prevItem !== undefined &&
+          value.split('\n').length !== prevItem.content.split('\n').length;
+        return syncBlockFromListItems(b, updatedItems);
+      }
+      lineBreakAdded = value.split('\n').length !== b.content.split('\n').length;
+      return {
+        ...b,
+        content: value,
+        htmlContent: b.type === 'code' ? undefined : htmlValue,
+      };
     });
 
-    if (targetBlock?.type === 'code') {
+    updateDoc(next, undefined, {
+      immediateHistory: immediateHistory || lineBreakAdded,
+      editKey: itemId ? `text:${blockId}:${itemId}` : `text:${blockId}`,
+    });
+
+    if (targetBlock.type === 'code') {
       setSlashState(null);
       setHashState(null);
       return;
     }
 
-    const richHandle = richFieldRefs.current.get(blockId);
+    const fieldKey = makeRichFieldKey(blockId, itemId);
+    const richHandle =
+      richFieldRefs.current.get(fieldKey) || richFieldRefs.current.get(blockId);
     const caretOffset = richHandle ? richHandle.getCaretOffset() : value.length;
     const textUpToCaret =
       caretOffset >= 0 && caretOffset <= value.length
@@ -1654,9 +1817,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     if (slashMatch) {
       setSlashState({
         blockId,
+        fieldKey,
         query: slashMatch[1],
         selectedIndex: 0,
-        anchor: getCaretAnchorRect(blockId),
+        anchor: getCaretAnchorRect(fieldKey),
       });
       setHashState(null);
       return;
@@ -1665,14 +1829,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
 
     const hashMatch = textUpToCaret.match(/(?:^|\s)#([a-zA-Z0-9\u0980-\u09ff_-]*)$/);
     if (hashMatch) {
-      setHashState({ blockId, query: hashMatch[1], selectedIndex: 0 });
+      setHashState({ blockId, fieldKey, query: hashMatch[1], selectedIndex: 0 });
       return;
     }
     setHashState(null);
   };
 
-  const triggerHashTemplate = (tpl: ScriptTemplate, blockId: string) => {
-    const cleanedBlocks = stripTrigger(blockId, '#');
+  const triggerHashTemplate = (tpl: ScriptTemplate, blockIdOrKey: string) => {
+    const cleanedBlocks = stripTrigger(blockIdOrKey, '#');
+    const { blockId } = parseRichFieldKey(blockIdOrKey);
     const hasContent = cleanedBlocks.some(
       (b) =>
         (b.type !== 'infotable' && b.content.trim().length > 0) ||
@@ -1772,7 +1937,8 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   const handleBlockKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement | HTMLDivElement>,
     block: ScriptBlock,
-    index: number
+    index: number,
+    itemIndex?: number
   ) => {
     if (slashState && slashState.blockId === block.id && filteredSlashItems.length > 0) {
       if (e.key === 'ArrowDown') {
@@ -1799,7 +1965,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       if (e.key === 'Enter') {
         e.preventDefault();
         const chosen = filteredSlashItems[slashState.selectedIndex];
-        if (chosen) chosen.action(block.id);
+        if (chosen) chosen.action(slashState.fieldKey || block.id);
         return;
       }
       if (e.key === 'Escape') {
@@ -1836,7 +2002,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       if (e.key === 'Enter') {
         e.preventDefault();
         const chosen = filteredHashTemplates[hashState.selectedIndex];
-        if (chosen) triggerHashTemplate(chosen, block.id);
+        if (chosen) triggerHashTemplate(chosen, hashState.fieldKey || block.id);
         return;
       }
       if (e.key === 'Escape') {
@@ -1852,20 +2018,67 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       return;
     }
 
-    if (
-      e.key === 'Enter' &&
-      !e.shiftKey &&
-      !e.altKey &&
-      (block.type === 'bullet-list' ||
-        block.type === 'numbered-list' ||
-        block.type === 'todo')
-    ) {
+    // Unified Single-Block Lists: Enter adds items inside the same block; Enter on empty item exits list cleanly
+    if (e.key === 'Enter' && !e.shiftKey && !e.altKey && isListBlockType(block.type)) {
       e.preventDefault();
-      if (block.content.trim() === '') {
-        turnBlockIntoType(block.id, 'paragraph');
-      } else {
-        addBlockAfter(index, block.type);
+      const items = getBlockListItems(block);
+      const activeIdx = Math.max(0, Math.min(items.length - 1, itemIndex ?? 0));
+      const activeItem = items[activeIdx];
+      const fieldKey = makeRichFieldKey(block.id, activeItem.id);
+
+      if (activeItem.content.trim() === '') {
+        if (items.length <= 1) {
+          turnBlockIntoType(block.id, 'paragraph');
+          return;
+        }
+        const beforeItems = items.slice(0, activeIdx);
+        const afterItems = items.slice(activeIdx + 1);
+        const exitPara: ScriptBlock = {
+          id: createId('blk'),
+          type: 'paragraph',
+          content: '',
+        };
+        const replacementBlocks: ScriptBlock[] = [];
+        if (beforeItems.length > 0) {
+          replacementBlocks.push(syncBlockFromListItems(block, beforeItems));
+        }
+        replacementBlocks.push(exitPara);
+        if (afterItems.length > 0) {
+          replacementBlocks.push(
+            syncBlockFromListItems({ ...block, id: createId('blk') }, afterItems)
+          );
+        }
+        const nextBlocks = [...doc.blocks];
+        nextBlocks.splice(index, 1, ...replacementBlocks);
+        updateDoc(nextBlocks, undefined, { immediateHistory: true });
+        focusBlockAtEnd(exitPara.id, 0);
+        return;
       }
+
+      const caretOffset =
+        richFieldRefs.current.get(fieldKey)?.getCaretOffset() ?? activeItem.content.length;
+      const { leftContent, leftHtml, rightContent, rightHtml } = splitInlineContentAtOffset(
+        activeItem.content,
+        activeItem.htmlContent,
+        caretOffset
+      );
+      const newItemId = createId('li');
+      const nextItems = [
+        ...items.slice(0, activeIdx),
+        { ...activeItem, content: leftContent, htmlContent: leftHtml },
+        {
+          id: newItemId,
+          content: rightContent,
+          htmlContent: rightHtml,
+          checked: block.type === 'todo' ? false : undefined,
+        },
+        ...items.slice(activeIdx + 1),
+      ];
+      const nextBlocks = doc.blocks.map((b) =>
+        b.id === block.id ? syncBlockFromListItems(b, nextItems) : b
+      );
+      updateDoc(nextBlocks, undefined, { immediateHistory: true });
+      focusBlockAtEnd(makeRichFieldKey(block.id, newItemId), 0);
       return;
     }
 
@@ -1880,7 +2093,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       return;
     }
 
-    const richHandle = richFieldRefs.current.get(block.id);
+    const activeListItem = isListBlockType(block.type)
+      ? getBlockListItems(block)[Math.max(0, itemIndex ?? 0)]
+      : undefined;
+    const activeFieldKey = activeListItem
+      ? makeRichFieldKey(block.id, activeListItem.id)
+      : block.id;
+    const richHandle =
+      richFieldRefs.current.get(activeFieldKey) || richFieldRefs.current.get(block.id);
     const isAtStart = richHandle
       ? richHandle.isSelectionAtStart()
       : e.currentTarget instanceof HTMLTextAreaElement ||
@@ -1888,63 +2108,130 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         ? e.currentTarget.selectionStart === 0 && e.currentTarget.selectionEnd === 0
         : false;
 
-    if (e.key === 'Backspace' && isAtStart && index > 0) {
-      if (block.type === 'todo' && block.content === '') {
-        e.preventDefault();
-        turnBlockIntoType(block.id, 'paragraph');
-        return;
+    if (e.key === 'Backspace' && isAtStart) {
+      if (isListBlockType(block.type)) {
+        const items = getBlockListItems(block);
+        const activeIdx = Math.max(0, Math.min(items.length - 1, itemIndex ?? 0));
+        if (activeIdx > 0) {
+          e.preventDefault();
+          const prevItem = items[activeIdx - 1];
+          const curItem = items[activeIdx];
+          const merged = mergeInlineHtml(
+            prevItem.content,
+            prevItem.htmlContent,
+            curItem.content,
+            curItem.htmlContent
+          );
+          const nextItems = items
+            .map((it, i) =>
+              i === activeIdx - 1
+                ? { ...it, content: merged.content, htmlContent: merged.htmlContent }
+                : it
+            )
+            .filter((_, i) => i !== activeIdx);
+          const nextBlocks = doc.blocks.map((b) =>
+            b.id === block.id ? syncBlockFromListItems(b, nextItems) : b
+          );
+          updateDoc(nextBlocks, undefined, { immediateHistory: true });
+          focusBlockAtEnd(makeRichFieldKey(block.id, prevItem.id), prevItem.content.length);
+          return;
+        }
+        if (items.length === 1 && items[0].content === '') {
+          e.preventDefault();
+          turnBlockIntoType(block.id, 'paragraph');
+          return;
+        }
       }
 
-      const prev = doc.blocks[index - 1];
-      if (prev && TEXT_MERGEABLE_TYPES.has(prev.type)) {
-        e.preventDefault();
-        const caretOffset = prev.content.length;
-        const mergedHtml =
-          prev.htmlContent || block.htmlContent
-            ? sanitizeInlineHtml(
-                `${getBlockHtml(prev.content, prev.htmlContent)}${getBlockHtml(
-                  block.content,
-                  block.htmlContent
-                )}`
+      if (index > 0) {
+        const prev = doc.blocks[index - 1];
+        if (prev && TEXT_MERGEABLE_TYPES.has(prev.type)) {
+          e.preventDefault();
+          if (isListBlockType(prev.type)) {
+            const prevItems = getBlockListItems(prev);
+            const tailItem = prevItems[prevItems.length - 1];
+            const firstCur = isListBlockType(block.type) ? getBlockListItems(block)[0] : null;
+            const rightContent = firstCur ? firstCur.content : block.content;
+            const rightHtml = firstCur ? firstCur.htmlContent : block.htmlContent;
+            const merged = mergeInlineHtml(
+              tailItem.content,
+              tailItem.htmlContent,
+              rightContent,
+              rightHtml
+            );
+            const remList =
+              isListBlockType(block.type) && getBlockListItems(block).length > 1
+                ? getBlockListItems(block).slice(1)
+                : [];
+            const combinedItems = [
+              ...prevItems.slice(0, -1),
+              { ...tailItem, content: merged.content, htmlContent: merged.htmlContent },
+              ...remList,
+            ];
+            const nextBlocks = doc.blocks
+              .map((b) =>
+                b.id === prev.id ? syncBlockFromListItems(b, combinedItems) : b
               )
-            : undefined;
-        const mergedBlocks = doc.blocks
-          .map((b) =>
-            b.id === prev.id
-              ? {
-                  ...b,
-                  content: prev.content + block.content,
-                  htmlContent: mergedHtml,
-                }
-              : b
-          )
-          .filter((b) => b.id !== block.id);
-        updateDoc(mergedBlocks, undefined, { immediateHistory: true });
-        focusBlockAtEnd(prev.id, caretOffset);
-        return;
-      }
-
-      if (block.content === '') {
-        let prevEditable: ScriptBlock | null = null;
-        for (let p = index - 1; p >= 0; p--) {
-          if (TEXT_MERGEABLE_TYPES.has(doc.blocks[p].type)) {
-            prevEditable = doc.blocks[p];
-            break;
+              .filter((b) => b.id !== block.id);
+            updateDoc(nextBlocks, undefined, { immediateHistory: true });
+            focusBlockAtEnd(makeRichFieldKey(prev.id, tailItem.id), tailItem.content.length);
+            return;
           }
+
+          const rightFirst = isListBlockType(block.type)
+            ? getBlockListItems(block)[0]
+            : undefined;
+          const rightContent = rightFirst ? rightFirst.content : block.content;
+          const rightHtml = rightFirst ? rightFirst.htmlContent : block.htmlContent;
+          const caretOffset = prev.content.length;
+          const merged = mergeInlineHtml(prev.content, prev.htmlContent, rightContent, rightHtml);
+          const remainingRightItems =
+            isListBlockType(block.type) ? getBlockListItems(block).slice(1) : [];
+          const mergedBlocks = doc.blocks.flatMap((b) => {
+            if (b.id === prev.id) {
+              return [{ ...b, content: merged.content, htmlContent: merged.htmlContent }];
+            }
+            if (b.id === block.id) {
+              return remainingRightItems.length > 0
+                ? [syncBlockFromListItems(b, remainingRightItems)]
+                : [];
+            }
+            return [b];
+          });
+          updateDoc(mergedBlocks, undefined, { immediateHistory: true });
+          focusBlockAtEnd(prev.id, caretOffset);
+          return;
         }
-        e.preventDefault();
-        if (index < doc.blocks.length - 1) {
-          const filtered = doc.blocks.filter((b) => b.id !== block.id);
-          updateDoc(filtered, undefined, { immediateHistory: true });
-        }
-        if (prevEditable) {
-          focusBlockAtEnd(prevEditable.id);
+
+        if (block.content === '') {
+          let prevEditable: ScriptBlock | null = null;
+          for (let p = index - 1; p >= 0; p--) {
+            if (TEXT_MERGEABLE_TYPES.has(doc.blocks[p].type)) {
+              prevEditable = doc.blocks[p];
+              break;
+            }
+          }
+          e.preventDefault();
+          if (index < doc.blocks.length - 1) {
+            const filtered = doc.blocks.filter((b) => b.id !== block.id);
+            updateDoc(filtered, undefined, { immediateHistory: true });
+          }
+          if (prevEditable) {
+            const prevFocus = isListBlockType(prevEditable.type)
+              ? makeRichFieldKey(
+                  prevEditable.id,
+                  getBlockListItems(prevEditable).slice(-1)[0]?.id
+                )
+              : prevEditable.id;
+            focusBlockAtEnd(prevFocus);
+          }
         }
       }
     }
   };
 
   const turnBlockIntoType = (blockId: string, nextType: BlockType) => {
+    let focusTarget: string = blockId;
     const next = doc.blocks.map((b) => {
       if (b.id !== blockId || b.type === nextType) return b;
 
@@ -1981,20 +2268,45 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         }
       }
 
+      if (isListBlockType(nextType)) {
+        const nextItems = isListBlockType(b.type)
+          ? getBlockListItems(b).map((it) => ({
+              ...it,
+              checked: nextType === 'todo' ? Boolean(it.checked) : undefined,
+            }))
+          : splitBlockIntoListItems(nextContent, nextHtml).map((it) => ({
+              ...it,
+              checked: nextType === 'todo' ? Boolean(b.checked) : undefined,
+            }));
+        focusTarget = makeRichFieldKey(blockId, nextItems[0]?.id);
+        return syncBlockFromListItems(
+          {
+            ...b,
+            type: nextType,
+            label: nextLabel,
+            calloutIcon: undefined,
+            codeLanguage: undefined,
+            collapsed: undefined,
+          },
+          nextItems
+        );
+      }
+
       return {
         ...b,
         type: nextType,
         content: nextContent,
         htmlContent: nextType === 'code' ? undefined : nextHtml,
         label: nextLabel,
-        checked: nextType === 'todo' ? b.checked ?? false : undefined,
-        calloutIcon: nextType === 'callout' ? b.calloutIcon || '💡' : undefined,
+        listItems: undefined,
+        checked: undefined,
+        calloutIcon: nextType === 'callout' ? b.calloutIcon || 'lightbulb' : undefined,
         codeLanguage: nextType === 'code' ? b.codeLanguage || 'Plain' : undefined,
         collapsed: nextType === 'toggle' ? false : undefined,
       };
     });
     updateDoc(next, undefined, { immediateHistory: true });
-    focusBlockAtEnd(blockId);
+    focusBlockAtEnd(focusTarget);
   };
 
   const wrapBlockIntoToggleSection = (blockId: string) => {
@@ -2350,33 +2662,42 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         !e.isComposing &&
         e.keyCode !== 229
       ) {
-        const activeBlockId =
+        const activeFieldKey =
           richBlockHost?.getAttribute('data-rich-block-id') ||
           (!isNativeField &&
           target?.closest('[data-editor-code]') === null &&
           target?.closest('[data-editor-title]') === null
             ? focusedBlockId
             : null);
-        if (activeBlockId && richFieldRefs.current.has(activeBlockId)) {
-          e.preventDefault();
-          e.stopPropagation();
-          setMenuOpen(false);
-          setTurnIntoMenu(null);
-          setColorPaletteBlockId(null);
-          setCustomColorPopover(null);
-          setCalloutIconMenu(null);
-          setSlashState(null);
-          setHashState(null);
-          setBadgePopover((cur) =>
-            cur && cur.blockId === activeBlockId && !cur.clickedBadgeEl
-              ? null
-              : {
-                  blockId: activeBlockId,
-                  anchor: getCaretAnchorRect(activeBlockId),
-                  selectedIndex: 0,
-                }
-          );
-          return;
+        if (activeFieldKey) {
+          const { blockId: baseBlockId } = parseRichFieldKey(activeFieldKey);
+          const targetBlk = docRef.current.blocks.find((b) => b.id === baseBlockId);
+          const resolvedFieldKey =
+            targetBlk && isListBlockType(targetBlk.type) && activeFieldKey === baseBlockId
+              ? makeRichFieldKey(baseBlockId, getBlockListItems(targetBlk)[0]?.id)
+              : activeFieldKey;
+          if (richFieldRefs.current.has(resolvedFieldKey)) {
+            e.preventDefault();
+            e.stopPropagation();
+            setMenuOpen(false);
+            setTurnIntoMenu(null);
+            setColorPaletteBlockId(null);
+            setCustomColorPopover(null);
+            setCalloutIconMenu(null);
+            setSlashState(null);
+            setHashState(null);
+            setBadgePopover((cur) =>
+              cur && (cur.fieldKey || cur.blockId) === resolvedFieldKey && !cur.clickedBadgeEl
+                ? null
+                : {
+                    blockId: baseBlockId,
+                    fieldKey: resolvedFieldKey,
+                    anchor: getCaretAnchorRect(resolvedFieldKey),
+                    selectedIndex: 0,
+                  }
+            );
+            return;
+          }
         }
       }
 
@@ -2486,7 +2807,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         if (!chosen) return;
         e.preventDefault();
         e.stopPropagation();
-        insertOrAttachBadge(badgePopover.blockId, chosen, false);
+        insertOrAttachBadge(badgePopover.fieldKey || badgePopover.blockId, chosen, false);
         setBadgePopover(null);
       }
     };
@@ -2739,6 +3060,9 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
     const scroller = scrollContainerRef.current;
     if (!scroller) return;
     let scrollRaf: number | null = null;
+    const markManualScroll = () => {
+      lastManualScrollAtRef.current = Date.now();
+    };
     const onScrollOrResize = () => {
       if (scrollRaf !== null) return;
       scrollRaf = requestAnimationFrame(() => {
@@ -2746,9 +3070,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
         recomputeWindowRange();
       });
     };
+    scroller.addEventListener('wheel', markManualScroll, { passive: true });
+    scroller.addEventListener('touchstart', markManualScroll, { passive: true });
+    scroller.addEventListener('pointerdown', markManualScroll, { passive: true });
     scroller.addEventListener('scroll', onScrollOrResize, { passive: true });
     window.addEventListener('resize', onScrollOrResize);
     return () => {
+      scroller.removeEventListener('wheel', markManualScroll);
+      scroller.removeEventListener('touchstart', markManualScroll);
+      scroller.removeEventListener('pointerdown', markManualScroll);
       scroller.removeEventListener('scroll', onScrollOrResize);
       window.removeEventListener('resize', onScrollOrResize);
       if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
@@ -4097,6 +4427,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
       <div className="flex-1 flex overflow-hidden relative">
         <div
           ref={scrollContainerRef}
+          style={{ overflowAnchor: 'none' }}
           className="flex-1 min-w-0 h-full overflow-y-auto px-4 sm:px-8 py-8 transition-all duration-300 ease-out"
         >
           <div
@@ -4341,12 +4672,15 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     !slashState &&
                     !hashState;
 
-                  // Compute sequential number for numbered-list blocks
+                  // Compute sequential starting number for numbered-list blocks across single & multi-item lists
                   let numberedOrder = 1;
                   if (block.type === 'numbered-list') {
                     for (let p = index - 1; p >= 0; p--) {
-                      if (doc.blocks[p].type === 'numbered-list') numberedOrder++;
-                      else break;
+                      if (doc.blocks[p].type === 'numbered-list') {
+                        numberedOrder += getBlockListItems(doc.blocks[p]).length;
+                      } else {
+                        break;
+                      }
                     }
                   }
 
@@ -4847,7 +5181,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       ref={registerRichField(block.id)}
                       blockId={block.id}
                       singleLine
-                      autoFocus={isFocused}
+                      autoFocus={pendingAutoFocusKey === block.id}
+                      onAutoFocusHandled={() => {
+                        setPendingAutoFocusKey((cur) => (cur === block.id ? null : cur));
+                      }}
                       content={block.content}
                       htmlContent={block.htmlContent}
                       textAlign={block.textAlign}
@@ -4882,141 +5219,127 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     />
                   )}
 
-                  {block.type === 'bullet-list' && (
-                    <div className="flex items-start gap-2.5 pl-1">
-                      <span
-                        className="inline-flex items-center shrink-0"
-                        style={{
-                          height:
-                            'calc(var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65))',
-                        }}
-                        aria-hidden="true"
-                      >
-                        <span className="w-2 h-2 rounded-full bg-[var(--sc-accent)]" />
-                      </span>
-                      <RichInlineField
-                        ref={registerRichField(block.id)}
-                        blockId={block.id}
-                        autoFocus={isFocused}
-                        content={block.content}
-                        htmlContent={block.htmlContent}
-                        textAlign={block.textAlign}
-                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
-                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
-                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                        onSelectionActive={setSelectionInfo}
-                        badgeLookup={badgeById}
-                      isDarkPaper={isPaperDark}
-                      onClickInlineBadge={handleClickInlineBadge}
-                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
-                        onUndo={handleUndo}
-                        onRedo={handleRedo}
-                        placeholder="List item..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
-                        style={{
-                          color: resolveBlockTextColor(block.textColor, block.highlightColor),
-                          fontSize: 'var(--script-body-font-size, 17px)',
-                          lineHeight: 'var(--script-body-line-height, 1.65)',
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {block.type === 'numbered-list' && (
-                    <div className="flex items-start gap-2.5 pl-1">
-                      <span
-                        style={{
-                          fontSize: 'var(--script-body-font-size, 17px)',
-                          lineHeight: 'var(--script-body-line-height, 1.65)',
-                        }}
-                        className="font-semibold text-[var(--sc-accent)] tabular-nums shrink-0 select-none"
-                      >
-                        {numberedOrder}.
-                      </span>
-                      <RichInlineField
-                        ref={registerRichField(block.id)}
-                        blockId={block.id}
-                        autoFocus={isFocused}
-                        content={block.content}
-                        htmlContent={block.htmlContent}
-                        textAlign={block.textAlign}
-                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
-                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
-                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                        onSelectionActive={setSelectionInfo}
-                        badgeLookup={badgeById}
-                      isDarkPaper={isPaperDark}
-                      onClickInlineBadge={handleClickInlineBadge}
-                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
-                        onUndo={handleUndo}
-                        onRedo={handleRedo}
-                        placeholder="List item..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
-                        style={{
-                          color: resolveBlockTextColor(block.textColor, block.highlightColor),
-                          fontSize: 'var(--script-body-font-size, 17px)',
-                          lineHeight: 'var(--script-body-line-height, 1.65)',
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {block.type === 'todo' && (
-                    <div className="flex items-start gap-3 pl-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateDoc(
-                            doc.blocks.map((b) =>
-                              b.id === block.id ? { ...b, checked: !b.checked } : b
-                            ),
-                            undefined,
-                            { immediateHistory: true }
-                          )
-                        }
-                        aria-label={block.checked ? 'Mark unchecked' : 'Mark checked'}
-                        style={{
-                          marginTop:
-                            'calc((var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65) - 20px) / 2)',
-                        }}
-                        className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-all ${
-                          block.checked
-                            ? 'bg-[var(--sc-accent-cta)] border-[var(--sc-accent-cta)] text-white'
-                            : isWriterAny
-                              ? 'bg-[#EFE4D2]/85 border-[#8C7862] hover:border-[#800020]'
-                              : 'bg-[var(--sc-surface)] border-[var(--sc-border-strong)] hover:border-[var(--sc-accent)]'
-                        }`}
-                      >
-                        {block.checked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-                      </button>
-                      <RichInlineField
-                        ref={registerRichField(block.id)}
-                        blockId={block.id}
-                        autoFocus={isFocused}
-                        content={block.content}
-                        htmlContent={block.htmlContent}
-                        textAlign={block.textAlign}
-                        onChangeRich={(val, html, imm) => handleBlockTextChange(block.id, val, html, imm)}
-                        onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
-                        onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
-                        onSelectionActive={setSelectionInfo}
-                        badgeLookup={badgeById}
-                      isDarkPaper={isPaperDark}
-                      onClickInlineBadge={handleClickInlineBadge}
-                      onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
-                        onUndo={handleUndo}
-                        onRedo={handleRedo}
-                        placeholder="To-do / Script beat..."
-                        placeholderClassName={isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'}
-                        style={{
-                          color: resolveBlockTextColor(block.textColor, block.highlightColor),
-                          fontSize: 'var(--script-body-font-size, 17px)',
-                          lineHeight: 'var(--script-body-line-height, 1.65)',
-                        }}
-                        className={`transition-all ${
-                          block.checked ? 'line-through opacity-55' : ''
-                        }`}
-                      />
+                  {isListBlockType(block.type) && (
+                    <div className="space-y-1.5 pl-1">
+                      {getBlockListItems(block).map((listItem, itemIdx) => {
+                        const fieldKey = makeRichFieldKey(block.id, listItem.id);
+                        return (
+                          <div
+                            key={listItem.id}
+                            data-list-item-id={listItem.id}
+                            className={`flex items-start ${
+                              block.type === 'todo' ? 'gap-3' : 'gap-2.5'
+                            }`}
+                          >
+                            {block.type === 'bullet-list' && (
+                              <span
+                                className="inline-flex items-center shrink-0"
+                                style={{
+                                  height:
+                                    'calc(var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65))',
+                                }}
+                                aria-hidden="true"
+                              >
+                                <span className="w-2 h-2 rounded-full bg-[var(--sc-accent)]" />
+                              </span>
+                            )}
+                            {block.type === 'numbered-list' && (
+                              <span
+                                style={{
+                                  fontSize: 'var(--script-body-font-size, 17px)',
+                                  lineHeight: 'var(--script-body-line-height, 1.65)',
+                                }}
+                                className="font-semibold text-[var(--sc-accent)] tabular-nums shrink-0 select-none"
+                              >
+                                {numberedOrder + itemIdx}.
+                              </span>
+                            )}
+                            {block.type === 'todo' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextItems = getBlockListItems(block).map((it) =>
+                                    it.id === listItem.id
+                                      ? { ...it, checked: !it.checked }
+                                      : it
+                                  );
+                                  updateDoc(
+                                    doc.blocks.map((b) =>
+                                      b.id === block.id
+                                        ? syncBlockFromListItems(b, nextItems)
+                                        : b
+                                    ),
+                                    undefined,
+                                    { immediateHistory: true }
+                                  );
+                                }}
+                                aria-label={listItem.checked ? 'Mark unchecked' : 'Mark checked'}
+                                style={{
+                                  marginTop:
+                                    'calc((var(--script-body-font-size, 17px) * var(--script-body-line-height, 1.65) - 20px) / 2)',
+                                }}
+                                className={`w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-all ${
+                                  listItem.checked
+                                    ? 'bg-[var(--sc-accent-cta)] border-[var(--sc-accent-cta)] text-white'
+                                    : isWriterAny
+                                      ? 'bg-[#EFE4D2]/85 border-[#8C7862] hover:border-[#800020]'
+                                      : 'bg-[var(--sc-surface)] border-[var(--sc-border-strong)] hover:border-[var(--sc-accent)]'
+                                }`}
+                              >
+                                {listItem.checked && (
+                                  <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                                )}
+                              </button>
+                            )}
+                            <RichInlineField
+                              ref={registerRichField(fieldKey)}
+                              blockId={fieldKey}
+                              autoFocus={pendingAutoFocusKey === fieldKey}
+                              onAutoFocusHandled={() => {
+                                setPendingAutoFocusKey((cur) => (cur === fieldKey ? null : cur));
+                              }}
+                              content={listItem.content}
+                              htmlContent={listItem.htmlContent}
+                              textAlign={block.textAlign}
+                              onChangeRich={(val, html, imm) =>
+                                handleBlockTextChange(block.id, val, html, imm, listItem.id)
+                              }
+                              onDetectPasteAlign={(align) => updateBlockAlign(block.id, align)}
+                              onKeyDown={(e) => handleBlockKeyDown(e, block, index, itemIdx)}
+                              onSelectionActive={setSelectionInfo}
+                              badgeLookup={badgeById}
+                              isDarkPaper={isPaperDark}
+                              onClickInlineBadge={handleClickInlineBadge}
+                              onRequestLink={() => setBubbleLinkTrigger((n) => n + 1)}
+                              onUndo={handleUndo}
+                              onRedo={handleRedo}
+                              placeholder={
+                                block.type === 'todo'
+                                  ? 'To-do / Script beat...'
+                                  : 'List item...'
+                              }
+                              placeholderClassName={
+                                isWriterAny ? 'text-[#8C7862]' : 'text-[var(--sc-muted-soft)]'
+                              }
+                              style={{
+                                color: resolveBlockTextColor(
+                                  block.textColor,
+                                  block.highlightColor
+                                ),
+                                fontSize: 'var(--script-body-font-size, 17px)',
+                                lineHeight: 'var(--script-body-line-height, 1.65)',
+                              }}
+                              className={
+                                block.type === 'todo' && listItem.checked
+                                  ? 'line-through opacity-55 transition-all'
+                                  : block.type === 'todo'
+                                    ? 'transition-all'
+                                    : ''
+                              }
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
@@ -5142,20 +5465,23 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             );
                           }}
                           aria-label="Customize callout icon or cue"
-                          className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[var(--sc-accent)] flex items-center justify-center text-[16px] font-semibold transition-colors ${
+                          className={`shrink-0 min-w-[32px] h-8 px-1.5 sq-xs border text-[var(--sc-accent)] flex items-center justify-center font-semibold transition-colors ${
                             isWriterAny
                               ? 'bg-[#F7EFE2] border-[#B8A182]/55 hover:border-[#800020]/45'
                               : 'bg-[var(--sc-surface)]/90 border-[var(--sc-border-neutral)] hover:border-[var(--sc-accent-soft)]/50'
                           }`}
                         >
-                          {block.calloutIcon || '💡'}
+                          {renderCalloutCueIcon(block.calloutIcon, 'w-4 h-4')}
                         </button>
                       </Tooltip>
                       <div className="flex-1 min-w-0">
                         <RichInlineField
                           ref={registerRichField(block.id)}
                           blockId={block.id}
-                          autoFocus={isFocused}
+                          autoFocus={pendingAutoFocusKey === block.id}
+                          onAutoFocusHandled={() => {
+                            setPendingAutoFocusKey((cur) => (cur === block.id ? null : cur));
+                          }}
                           content={block.content}
                           htmlContent={block.htmlContent}
                           textAlign={block.textAlign}
@@ -5238,7 +5564,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       </div>
                       <AutoResizeTextarea
                         textareaRef={registerBlockInput(block.id)}
-                        autoFocus={isFocused}
+                        autoFocus={pendingAutoFocusKey === block.id}
                         value={block.content}
                         onChangeValue={(val) => handleBlockTextChange(block.id, val)}
                         onKeyDown={(e) => handleBlockKeyDown(e, block, index)}
@@ -5271,7 +5597,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       <RichInlineField
                         ref={registerRichField(block.id)}
                         blockId={block.id}
-                        autoFocus={isFocused}
+                        autoFocus={pendingAutoFocusKey === block.id}
+                        onAutoFocusHandled={() => {
+                          setPendingAutoFocusKey((cur) => (cur === block.id ? null : cur));
+                        }}
                         content={block.content}
                         htmlContent={block.htmlContent}
                         textAlign={block.textAlign}
@@ -5512,7 +5841,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <RichInlineField
                       ref={registerRichField(block.id)}
                       blockId={block.id}
-                      autoFocus={isFocused && index > 0}
+                      autoFocus={pendingAutoFocusKey === block.id}
+                      onAutoFocusHandled={() => {
+                        setPendingAutoFocusKey((cur) => (cur === block.id ? null : cur));
+                      }}
                       content={block.content}
                       htmlContent={block.htmlContent}
                       textAlign={block.textAlign}
@@ -6206,6 +6538,31 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
               )}
 
               <div className="mb-2">
+                <div className="px-2.5 py-1 text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
+                  Insert Segment
+                </div>
+                <div className="space-y-0.5">
+                  {SCENE_SNIPPET_TEMPLATES.map((snippet) => (
+                    <button
+                      key={snippet.id}
+                      type="button"
+                      onClick={() => {
+                        insertSceneSnippet(snippet, targetBlock.id, false);
+                        setTurnIntoMenu(null);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/65 transition-colors"
+                    >
+                      <span className="text-[var(--sc-accent)] shrink-0">
+                        {renderSegmentIcon(snippet.id, 'w-4 h-4')}
+                      </span>
+                      <span className="truncate">{snippet.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <hr className="my-2 border-[var(--sc-border-neutral)]" />
+              </div>
+
+              <div className="mb-2">
                 <div className="px-2.5 py-1 flex items-center justify-between gap-2">
                   <span className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--sc-muted-soft)]">
                     Cue Badges
@@ -6356,11 +6713,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           key={`${selectionInfo.blockId}:${selectionInfo.href || ''}:${bubbleLinkTrigger}`}
           selection={selectionInfo}
           blockElement={selectionInfo.blockElement}
-          textAlign={doc.blocks.find((b) => b.id === selectionInfo.blockId)?.textAlign}
+          textAlign={
+            doc.blocks.find(
+              (b) => b.id === parseRichFieldKey(selectionInfo.blockId).blockId
+            )?.textAlign
+          }
           isDarkPaper={isPaperDark}
           initialSubPanel={bubbleLinkTrigger > 0 ? 'link' : 'none'}
           portalRef={bubblePortalRef}
-          onChangeTextAlign={(align) => updateBlockAlign(selectionInfo.blockId, align)}
+          onChangeTextAlign={(align) =>
+            updateBlockAlign(parseRichFieldKey(selectionInfo.blockId).blockId, align)
+          }
           onCommitHtml={() => {
             richFieldRefs.current.get(selectionInfo.blockId)?.syncNow(true);
           }}
@@ -6412,6 +6775,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
           return createPortal(
             <div
               ref={floatingPortalRef}
+              data-panel-dark={isPanelDark ? 'true' : undefined}
               style={{
                 position: 'fixed',
                 top: pos.top,
@@ -6425,32 +6789,35 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 Director Cue / Icon
               </div>
               <div className="space-y-0.5">
-                {CALLOUT_ICON_PRESETS.map((preset) => (
-                  <button
-                    key={preset.icon}
-                    type="button"
-                    onClick={() => {
-                      updateDoc(
-                        doc.blocks.map((b) =>
-                          b.id === targetBlock.id
-                            ? { ...b, calloutIcon: preset.icon }
-                            : b
-                        ),
-                        undefined,
-                        { immediateHistory: true }
-                      );
-                      setCalloutIconMenu(null);
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] transition-colors ${
-                      (targetBlock.calloutIcon || '💡') === preset.icon
-                        ? 'bg-[var(--sc-accent-cta)] text-white font-medium'
-                        : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/70'
-                    }`}
-                  >
-                    <span className="text-[16px]">{preset.icon}</span>
-                    <span>{preset.label}</span>
-                  </button>
-                ))}
+                {CALLOUT_CUE_PRESETS.map(({ key, label, Icon }) => {
+                  const isActive = resolveCalloutCueKey(targetBlock.calloutIcon) === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        updateDoc(
+                          doc.blocks.map((b) =>
+                            b.id === targetBlock.id
+                              ? { ...b, calloutIcon: key }
+                              : b
+                          ),
+                          undefined,
+                          { immediateHistory: true }
+                        );
+                        setCalloutIconMenu(null);
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 sq-xs flex items-center gap-2.5 text-[14px] transition-colors ${
+                        isActive
+                          ? 'bg-[var(--sc-accent-cta)] text-white font-medium'
+                          : 'text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/70'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>,
             document.body
@@ -6500,9 +6867,10 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   type="button"
                   onClick={() => {
                     const el = badgePopover.clickedBadgeEl;
+                    const key = badgePopover.fieldKey || targetBlock.id;
                     setBadgePopover(null);
                     if (el) {
-                      richFieldRefs.current.get(targetBlock.id)?.removeInlineBadgeElement(el);
+                      (richFieldRefs.current.get(key) || richFieldRefs.current.get(targetBlock.id))?.removeInlineBadgeElement(el);
                     }
                   }}
                   className="w-full px-2.5 py-1.5 sq-xs bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
@@ -6525,7 +6893,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       key={badge.id}
                       type="button"
                       onClick={() => {
-                        insertOrAttachBadge(targetBlock.id, badge, false);
+                        insertOrAttachBadge(badgePopover.fieldKey || targetBlock.id, badge, false);
                         setBadgePopover(null);
                       }}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12.5px] font-medium border transition-all ${

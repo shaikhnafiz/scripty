@@ -56,6 +56,7 @@ interface RichInlineFieldProps {
   ariaLabel?: string;
   badgeLookup?: Map<string, ScriptBadge>;
   isDarkPaper?: boolean;
+  onAutoFocusHandled?: () => void;
   onChangeRich: (nextContent: string, nextHtml: string, immediateHistory?: boolean) => void;
   onDetectPasteAlign?: (align: BlockTextAlign) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
@@ -291,6 +292,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       ariaLabel,
       badgeLookup,
       isDarkPaper = false,
+      onAutoFocusHandled,
       onChangeRich,
       onDetectPasteAlign,
       onKeyDown,
@@ -330,7 +332,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         focusAt: (offset?: number) => {
           const el = elRef.current;
           if (!el) return;
-          el.focus();
+          el.focus({ preventScroll: true });
           if (offset === undefined || offset === Infinity) {
             setCaretCharacterOffsetWithin(el, getTextLengthInNode(el));
           } else {
@@ -340,7 +342,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
         insertInlineBadge: (badge: ScriptBadge, replaceSlashTrigger = false) => {
           const el = elRef.current;
           if (!el) return;
-          el.focus();
+          el.focus({ preventScroll: true });
           const sel = window.getSelection();
 
           const createBadgeSpan = () => {
@@ -523,7 +525,7 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
           ) {
             nextSib.nodeValue = (nextSib.nodeValue || '').replace(/^\s+/, '');
           }
-          el.focus();
+          el.focus({ preventScroll: true });
           emitNormalizedChange(true);
         },
         isSelectionAtStart: () => {
@@ -576,8 +578,9 @@ export const RichInlineField = React.forwardRef<RichEditableHandle, RichInlineFi
       hydrateElementHtml(el, targetHtml, badgeLookup, isDarkPaper);
       lastHtmlRef.current = targetHtml;
       if (autoFocus) {
+        onAutoFocusHandled?.();
         requestAnimationFrame(() => {
-          el.focus();
+          el.focus({ preventScroll: true });
           setCaretCharacterOffsetWithin(el, getTextLengthInNode(el));
         });
       }

@@ -7,6 +7,7 @@ import type {
   ScriptDocument,
 } from '../../types/scripty';
 import { formatPropertyValueText } from '../../utils/metrics';
+import { getBlockListItems, resolveCalloutExportPrefix } from '../../utils/listBlocks';
 import { resolveOptionColor } from '../../utils/optionColors';
 import { getBlockHtml } from '../../utils/richText';
 import { storageService } from '../storage/StorageService';
@@ -412,8 +413,8 @@ async function buildPrintableBodyParts(
         `<div class="pdf-keep-together" style="margin:12px 0;padding:12px 16px;border-radius:14px;border:1px solid rgba(128,0,32,0.12);background:${
           block.highlightColor || 'rgba(243,230,213,0.65)'
         };display:flex;gap:10px;align-items:flex-start;">
-          <span style="font-size:17px;line-height:1.4;">${escapeHtml(
-            block.calloutIcon || '💡'
+          <span style="font-size:12px;font-weight:700;letter-spacing:0.02em;color:#800020;line-height:1.6;">${escapeHtml(
+            resolveCalloutExportPrefix(block.calloutIcon)
           )}</span>
           <div class="pdf-inline" style="font-size:15px;flex:1;white-space:pre-wrap;${colorStyle}${alignStyle}">${inlineHtml}</div>
         </div>`
@@ -440,40 +441,55 @@ async function buildPrintableBodyParts(
     }
 
     if (block.type === 'todo') {
-      const box = block.checked
-        ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:#800020;color:#fff;font-size:11px;font-weight:700;flex-shrink:0;margin-top:3px;">✓</span>`
-        : `<span style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid #8e8a84;flex-shrink:0;margin-top:3px;"></span>`;
-      const doneStyle = block.checked ? 'text-decoration:line-through;opacity:0.55;' : '';
-      parts.push(
-        `<div class="pdf-keep-together" style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="flex:1;white-space:pre-wrap;${doneStyle}${alignStyle}">${inlineHtml}</span></div>`
-      );
+      const items = getBlockListItems(block);
+      for (const item of items) {
+        const itemHtml = getBlockHtml(item.content, item.htmlContent);
+        const box = item.checked
+          ? `<span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:#800020;color:#fff;font-size:11px;font-weight:700;flex-shrink:0;margin-top:3px;">✓</span>`
+          : `<span style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1.5px solid #8e8a84;flex-shrink:0;margin-top:3px;"></span>`;
+        const doneStyle = item.checked ? 'text-decoration:line-through;opacity:0.55;' : '';
+        parts.push(
+          `<div class="pdf-keep-together" style="margin:6px 0;padding-left:6px;display:flex;gap:8px;align-items:flex-start;font-size:15px;${colorStyle}${bgStyle}">${box}<span class="pdf-inline" style="flex:1;white-space:pre-wrap;${doneStyle}${alignStyle}">${itemHtml}</span></div>`
+        );
+      }
       continue;
     }
 
     if (block.type === 'bullet-list') {
-      parts.push(
-        `<div class="pdf-keep-together" style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
-      );
+      const items = getBlockListItems(block);
+      for (const item of items) {
+        const itemHtml = getBlockHtml(item.content, item.htmlContent);
+        parts.push(
+          `<div class="pdf-keep-together" style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><span>•</span><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${itemHtml}</span></div>`
+        );
+      }
       continue;
     }
 
     if (block.type === 'numbered-list') {
-      let itemOrder = 1;
+      let baseOrder = 1;
       const curIdx = doc.blocks.indexOf(block);
       for (let p = curIdx - 1; p >= 0; p--) {
-        if (doc.blocks[p].type === 'numbered-list') itemOrder++;
-        else break;
+        if (doc.blocks[p].type === 'numbered-list') {
+          baseOrder += getBlockListItems(doc.blocks[p]).length;
+        } else {
+          break;
+        }
       }
-      parts.push(
-        `<div class="pdf-keep-together" style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${itemOrder}.</strong><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${inlineHtml}</span></div>`
-      );
+      const items = getBlockListItems(block);
+      items.forEach((item, offsetIdx) => {
+        const itemHtml = getBlockHtml(item.content, item.htmlContent);
+        parts.push(
+          `<div class="pdf-keep-together" style="margin:6px 0;padding-left:18px;display:flex;gap:8px;font-size:15px;${colorStyle}${bgStyle}"><strong style="color:#800020;">${baseOrder + offsetIdx}.</strong><span class="pdf-inline" style="flex:1;white-space:pre-wrap;${alignStyle}">${itemHtml}</span></div>`
+        );
+      });
       continue;
     }
 
     if (block.type === 'audio') {
       parts.push(
         `<div class="pdf-keep-together" style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
-          🎙 Audio Clip: ${escapeHtml(block.audioTitle || block.audioId || 'Voice Note')}
+          Audio Clip: ${escapeHtml(block.audioTitle || block.audioId || 'Voice Note')}
         </div>`
       );
       continue;
@@ -482,7 +498,7 @@ async function buildPrintableBodyParts(
     if (block.type === 'video') {
       parts.push(
         `<div class="pdf-keep-together" style="margin:12px 0;padding:10px 14px;border-radius:12px;background:#f3e6d5;font-size:14px;color:#800020;font-weight:600;">
-          🎬 Video Embed: ${escapeHtml(block.videoCaption || block.videoUrl || 'Reference Video')}
+          Video Embed: ${escapeHtml(block.videoCaption || block.videoUrl || 'Reference Video')}
         </div>`
       );
       continue;

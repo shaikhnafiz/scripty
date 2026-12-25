@@ -24,6 +24,7 @@ import type {
   ScriptDocument,
 } from '../../types/scripty';
 import { formatPropertyValueText } from '../../utils/metrics';
+import { getBlockListItems } from '../../utils/listBlocks';
 import { resolveOptionColor } from '../../utils/optionColors';
 import { cssColorToHex6, parseInlineRuns } from '../../utils/richText';
 import { storageService } from '../storage/StorageService';
@@ -678,85 +679,106 @@ export async function generateDocxBlob(
     }
 
     if (block.type === 'todo') {
-      children.push(
-        new Paragraph({
-          alignment: mapDocxAlignment(block.textAlign),
-          indent: { left: 260 },
-          spacing: { after: 80 },
-          shading: block.highlightColor
-            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
-            : undefined,
-          children: [
-            new TextRun({
-              text: block.checked ? '☑  ' : '☐  ',
-              bold: true,
-              font: fontSpec,
-              size: 22,
-              color: block.checked ? '800020' : '6E6E73',
-            }),
-            ...buildDocxInlineChildren(block, fontSpec, {
-              size: 22,
-              color: block.checked ? '8E8E93' : cleanColorHex(block.textColor),
-            }).map((child) =>
-              block.checked && child instanceof TextRun
-                ? new TextRun({
-                    text: block.content,
-                    strike: true,
-                    font: fontSpec,
-                    size: 22,
-                    color: '8E8E93',
-                  })
-                : child
-            ),
-          ],
-        })
-      );
+      for (const item of getBlockListItems(block)) {
+        const itemBlk: ScriptBlock = {
+          ...block,
+          content: item.content,
+          htmlContent: item.htmlContent,
+        };
+        children.push(
+          new Paragraph({
+            alignment: mapDocxAlignment(block.textAlign),
+            indent: { left: 260 },
+            spacing: { after: 80 },
+            shading: block.highlightColor
+              ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+              : undefined,
+            children: [
+              new TextRun({
+                text: item.checked ? '[x]  ' : '[ ]  ',
+                bold: true,
+                font: fontSpec,
+                size: 22,
+                color: item.checked ? '800020' : '6E6E73',
+              }),
+              ...buildDocxInlineChildren(itemBlk, fontSpec, {
+                size: 22,
+                color: item.checked ? '8E8E93' : cleanColorHex(block.textColor),
+              }).map((child) =>
+                item.checked && child instanceof TextRun
+                  ? new TextRun({
+                      text: item.content,
+                      strike: true,
+                      font: fontSpec,
+                      size: 22,
+                      color: '8E8E93',
+                    })
+                  : child
+              ),
+            ],
+          })
+        );
+      }
       continue;
     }
 
     if (block.type === 'bullet-list') {
-      children.push(
-        new Paragraph({
-          alignment: mapDocxAlignment(block.textAlign),
-          bullet: { level: 0 },
-          spacing: { after: 80 },
-          shading: block.highlightColor
-            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
-            : undefined,
-          children: buildDocxInlineChildren(block, fontSpec, {
-            size: 22,
-            color: cleanColorHex(block.textColor),
-          }),
-        })
-      );
+      for (const item of getBlockListItems(block)) {
+        const itemBlk: ScriptBlock = {
+          ...block,
+          content: item.content,
+          htmlContent: item.htmlContent,
+        };
+        children.push(
+          new Paragraph({
+            alignment: mapDocxAlignment(block.textAlign),
+            bullet: { level: 0 },
+            spacing: { after: 80 },
+            shading: block.highlightColor
+              ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+              : undefined,
+            children: buildDocxInlineChildren(itemBlk, fontSpec, {
+              size: 22,
+              color: cleanColorHex(block.textColor),
+            }),
+          })
+        );
+      }
       continue;
     }
 
     if (block.type === 'numbered-list') {
-      children.push(
-        new Paragraph({
-          alignment: mapDocxAlignment(block.textAlign),
-          indent: { left: 360 },
-          spacing: { after: 80 },
-          shading: block.highlightColor
-            ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
-            : undefined,
-          children: [
-            new TextRun({
-              text: `${numberedIndex}. `,
-              bold: true,
-              font: fontSpec,
-              size: 22,
-              color: cleanColorHex(block.textColor) || '800020',
-            }),
-            ...buildDocxInlineChildren(block, fontSpec, {
-              size: 22,
-              color: cleanColorHex(block.textColor),
-            }),
-          ],
-        })
-      );
-      numberedIndex++;
+      for (const item of getBlockListItems(block)) {
+        const itemBlk: ScriptBlock = {
+          ...block,
+          content: item.content,
+          htmlContent: item.htmlContent,
+        };
+        children.push(
+          new Paragraph({
+            alignment: mapDocxAlignment(block.textAlign),
+            indent: { left: 360 },
+            spacing: { after: 80 },
+            shading: block.highlightColor
+              ? { type: ShadingType.CLEAR, fill: cleanColorHex(block.highlightColor) }
+              : undefined,
+            children: [
+              new TextRun({
+                text: `${numberedIndex}. `,
+                bold: true,
+                font: fontSpec,
+                size: 22,
+                color: cleanColorHex(block.textColor) || '800020',
+              }),
+              ...buildDocxInlineChildren(itemBlk, fontSpec, {
+                size: 22,
+                color: cleanColorHex(block.textColor),
+              }),
+            ],
+          })
+        );
+        numberedIndex++;
+      }
       continue;
     }
 

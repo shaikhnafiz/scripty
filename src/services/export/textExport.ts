@@ -1,4 +1,5 @@
 import type { ScriptBadge, ScriptBlock, ScriptDocument } from '../../types/scripty';
+import { getBlockListItems, resolveCalloutExportPrefix } from '../../utils/listBlocks';
 import { htmlToMarkdownText, htmlToPlainText } from '../../utils/richText';
 
 function formatLegacyBlockBadges(block: ScriptBlock, badgeById: Map<string, ScriptBadge>): string {
@@ -65,18 +66,42 @@ export function serializeScriptDocumentText(
     }
 
     if (block.type === 'bullet-list') {
-      lines.push(`- ${text}`);
+      const items = getBlockListItems(block);
+      for (const item of items) {
+        const itemText = serializeBlockInline(
+          { ...block, content: item.content, htmlContent: item.htmlContent },
+          format,
+          badgeById
+        );
+        lines.push(`- ${itemText}`);
+      }
       continue;
     }
 
     if (block.type === 'numbered-list') {
-      numberedIdx += 1;
-      lines.push(`${numberedIdx}. ${text}`);
+      const items = getBlockListItems(block);
+      for (const item of items) {
+        numberedIdx += 1;
+        const itemText = serializeBlockInline(
+          { ...block, content: item.content, htmlContent: item.htmlContent },
+          format,
+          badgeById
+        );
+        lines.push(`${numberedIdx}. ${itemText}`);
+      }
       continue;
     }
 
     if (block.type === 'todo') {
-      lines.push(`${block.checked ? '[x]' : '[ ]'} ${text}`);
+      const items = getBlockListItems(block);
+      for (const item of items) {
+        const itemText = serializeBlockInline(
+          { ...block, content: item.content, htmlContent: item.htmlContent },
+          format,
+          badgeById
+        );
+        lines.push(`${item.checked ? '[x]' : '[ ]'} ${itemText}`);
+      }
       continue;
     }
 
@@ -86,7 +111,9 @@ export function serializeScriptDocumentText(
     }
 
     if (block.type === 'callout') {
-      const cuePrefix = block.calloutIcon ? `${block.calloutIcon} ` : '';
+      const cuePrefix = block.calloutIcon
+        ? `${resolveCalloutExportPrefix(block.calloutIcon)} `
+        : '';
       lines.push(format === 'md' ? `> ${cuePrefix}${text}` : `${cuePrefix}${text}`, '');
       continue;
     }
