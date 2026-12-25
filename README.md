@@ -7,19 +7,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/shaikhnafiz/scripty/releases/latest">
-    <img src="https://img.shields.io/badge/Version-v1.0.3-800020?style=flat-square" alt="Version v1.0.3" />
-  </a>
-  <a href="https://shaikhnafiz.github.io/scripty/">
-    <img src="https://img.shields.io/badge/Website-shaikhnafiz.github.io%2Fscripty-1D1D1F?style=flat-square" alt="Scripty Website" />
-  </a>
-  <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D1D1F?style=flat-square" alt="Platform: Windows x64" />
-  <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron 45" />
-  <img src="https://img.shields.io/badge/React-19%20%2B%20TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="React 19 + TypeScript" />
-  <img src="https://img.shields.io/badge/Storage-Local--First%20(Offline)-D45060?style=flat-square" alt="Storage: Local-First Offline" />
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-GPL--3.0-800020?style=flat-square" alt="License: GPL-3.0" />
-  </a>
+  <a href="https://github.com/shaikhnafiz/scripty"><img src="https://img.shields.io/github/stars/shaikhnafiz/scripty?style=plastic&logo=github&color=yellow" alt="GitHub Stars" /></a>
+  <a href="https://github.com/shaikhnafiz/scripty/releases/latest"><img src="https://img.shields.io/github/v/release/shaikhnafiz/scripty?style=plastic&logo=github&color=blue" alt="Latest Release" /></a>
+  <a href="https://github.com/shaikhnafiz/scripty/releases"><img src="https://img.shields.io/github/downloads/shaikhnafiz/scripty/total?style=plastic&logo=github&color=brightgreen" alt="Total Downloads" /></a>
+  <a href="https://github.com/shaikhnafiz/scripty/blob/main/LICENSE"><img src="https://img.shields.io/github/license/shaikhnafiz/scripty?style=plastic&logo=github" alt="License" /></a>
+  <img src="https://img.shields.io/badge/Open%20Source-%E2%9D%A4-red?style=plastic" alt="Open Source" />
+  <a href="https://github.com/shaikhnafiz/scripty"><img src="https://img.shields.io/github/watchers/shaikhnafiz/scripty?style=plastic&logo=github&color=blue" alt="GitHub Watchers" /></a>
+  <a href="https://shaikhnafiz.github.io/scripty/"><img src="https://img.shields.io/badge/Scripty-visit_live_website-brightgreen?style=plastic&logo=web&logoColor=white" alt="Scripty Live Website" /></a>
 </p>
 
 <p align="center">
