@@ -1,0 +1,126 @@
+name: Build and Publish Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v1.0.6)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release-win:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify version
+        run: npm run verify:version
+
+      - name: Run lint
+        run: npm run lint
+
+      - name: Build and package Windows release artifacts
+        run: npm run release:win
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          @'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const version = String(pkg.version || '').trim();
+          const tag = (process.env.EVENT_TAG || `v${version}`).trim();
+          if (tag !== `v${version}`) {
+            throw new Error(`Tag (${tag}) does not match package.json version (v${version}).`);
+          }
+
+          const readyDir = path.join(process.cwd(), 'Release Ready');
+          const exeName = `Scripty-Setup-${version}.exe`;
+          const blockmapName = `${exeName}.blockmap`;
+          const assets = [
+            path.join(readyDir, exeName),
+            path.join(readyDir, blockmapName),
+            path.join(readyDir, 'latest.yml'),
+            path.join(readyDir, 'SHA256SUMS.txt'),
+          ];
+          for (const asset of assets) {
+            if (!fs.existsSync(asset)) {
+              throw new Error(`Missing release asset: ${asset}`);
+            }
+          }
+
+          const shaSums = fs.readFileSync(path.join(readyDir, 'SHA256SUMS.txt'), 'utf8').trimEnd();
+          let whatsNew = `## What's New in Scripty ${tag}\n- Major UI upgrades across the editor, badges, color studio, modals, and teleprompter polish.`;
+          const docNotesPath = path.join(process.cwd(), 'docs', 'releases', `${tag}.md`);
+          if (fs.existsSync(docNotesPath)) {
+            const docText = fs.readFileSync(docNotesPath, 'utf8');
+            const m = docText.match(/## What's New[\s\S]*?(?=\r?\n---|\r?\n## Checksums|$)/);
+            if (m) {
+              whatsNew = m[0].trim();
+            }
+          }
+
+          const notesBody = [
+            `# Scripty ${tag}`,
+            '',
+            '**Solo, local-first scriptwriting studio for Windows.**',
+            '',
+            '---',
+            '',
+            whatsNew,
+            '',
+            '---',
+            '',
+            '## SHA-256 Checksums',
+            '```text',
+            shaSums,
+            '```',
+            '',
+            'Verify in PowerShell before running:',
+            '```powershell',
+            `Get-FileHash .\\${exeName} -Algorithm SHA256`,
+            '```',
+          ].join('\n');
+
+          const notesPath = path.join(readyDir, `RELEASE_NOTES-${tag}.md`);
+          fs.writeFileSync(notesPath, `${notesBody}\n`, 'utf8');
+
+          let exists = false;
+          try {
+            execFileSync('gh', ['release', 'view', tag], { stdio: 'ignore' });
+            exists = true;
+          } catch {
+            exists = false;
+          }
+
+          if (exists) {
+            execFileSync('gh', ['release', 'upload', tag, ...assets, '--clobber'], { stdio: 'inherit' });
+            execFileSync('gh', ['release', 'edit', tag, '--title', `Scripty ${tag}`, '--notes-file', notesPath], { stdio: 'inherit' });
+          } else {
+            execFileSync('gh', ['release', 'create', tag, ...assets, '--title', `Scripty ${tag}`, '--notes-file', notesPath], { stdio: 'inherit' });
+          }
+          '@ | node
