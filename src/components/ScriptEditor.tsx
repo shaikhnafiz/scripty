@@ -430,9 +430,13 @@ function estimateBlockHeight(block: ScriptBlock, showTimingMeta = false): number
     block.type !== 'image' &&
     block.type !== 'audio' &&
     block.type !== 'video';
-  const metaExtra =
-    (showTimingMeta && isSpeakable ? 22 : 0) +
-    (block.badges && block.badges.length > 0 && !(showTimingMeta && isSpeakable) ? 22 : 0);
+  const hasActionHeader =
+    block.type !== 'divider' &&
+    block.type !== 'audio' &&
+    block.type !== 'video';
+  const metaExtra = hasActionHeader ? 28 : block.badges?.length ? 22 : 0;
+  void showTimingMeta;
+  void isSpeakable;
 
   switch (block.type) {
     case 'divider':
@@ -4600,37 +4604,26 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     block.type !== 'image' &&
                     !isAudioOrVideoBlock;
                   const showTimingLine = timingPrefs.enabled && isSpeakableBlock;
+                  const showActionControls = !isAudioOrVideoBlock && block.type !== 'divider';
                   const resolvedBlockBadges = isAudioOrVideoBlock
                     ? []
                     : (block.badges || [])
                         .map((id) => badgeById.get(id))
                         .filter((b): b is ScriptBadge => Boolean(b));
-                  const hasMetaHeaderStrip = showTimingLine || resolvedBlockBadges.length > 0;
+                  const hasMetaHeaderStrip =
+                    showTimingLine || showActionControls || resolvedBlockBadges.length > 0;
+                  const isClusterOpen =
+                    badgePopover?.blockId === block.id || showFloatingColorBar;
 
-                  const blockActionCluster = (compactInHeader = false) => {
-                    const isClusterOpen =
-                      badgePopover?.blockId === block.id || showFloatingColorBar;
-                    return (
-                      <div
-                        data-block-action-cluster="true"
-                        className={`flex items-center gap-0.5 ${
-                          compactInHeader
-                            ? 'shrink-0'
-                            : `absolute z-20 rounded-[8px] px-0.5 py-0.5 transition-all duration-150 ${
-                                hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
-                              } ${
-                                isClusterOpen
-                                  ? `opacity-100 pointer-events-auto shadow-xs backdrop-blur-[2px] ${
-                                      isWriterAny ? 'bg-[#FAF4E6]/92' : 'bg-[var(--sc-paper)]/92'
-                                    }`
-                                  : `opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto group-focus-within/block:opacity-100 group-focus-within/block:pointer-events-auto group-hover/block:shadow-xs group-hover/block:backdrop-blur-[2px] ${
-                                      isWriterAny
-                                        ? 'group-hover/block:bg-[#FAF4E6]/92'
-                                        : 'group-hover/block:bg-[var(--sc-paper)]/92'
-                                    }`
-                              }`
-                        }`}
-                      >
+                  const blockActionCluster = (
+                    <div
+                      data-block-action-cluster="true"
+                      className={`inline-flex items-center gap-0.5 rounded-[8px] px-0.5 py-0.5 border transition-colors ${
+                        isWriterAny
+                          ? 'bg-[#FAF4E6]/90 border-[#9C8465]/22'
+                          : 'bg-[var(--sc-surface)]/90 border-[var(--sc-border-neutral)]'
+                      }`}
+                    >
                       <Tooltip content="Insert Cue Badge (Alt+/)" side="top">
                         <button
                           type="button"
@@ -4658,19 +4651,13 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           aria-label="Insert cue badge"
                           aria-expanded={badgePopover?.blockId === block.id}
-                          className={`${
-                            compactInHeader ? 'w-6 h-6' : 'w-7 h-7'
-                          } sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                          className={`w-6 h-6 sq-sm flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                             badgePopover?.blockId === block.id
-                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
-                              : `${
-                                  isClusterOpen
-                                    ? 'opacity-65 pointer-events-auto'
-                                    : 'opacity-0 pointer-events-none'
-                                } group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60`
+                              ? 'text-[var(--sc-accent)] bg-[var(--sc-inset)]/85'
+                              : 'text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
                           }`}
                         >
-                          <Tag className="w-[15px] h-[15px]" />
+                          <Tag className="w-[14px] h-[14px]" />
                         </button>
                       </Tooltip>
 
@@ -4689,24 +4676,17 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           }}
                           aria-label="Toggle block color palette"
                           aria-expanded={showFloatingColorBar}
-                          className={`${
-                            compactInHeader ? 'w-6 h-6' : 'w-7 h-7'
-                          } sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
+                          className={`w-6 h-6 sq-sm flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                             showFloatingColorBar
-                              ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
-                              : `${
-                                  isClusterOpen
-                                    ? 'opacity-65 pointer-events-auto'
-                                    : 'opacity-0 pointer-events-none'
-                                } group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60`
+                              ? 'text-[var(--sc-accent)] bg-[var(--sc-inset)]/85'
+                              : 'text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
                           }`}
                         >
-                          <Palette className="w-[16px] h-[16px]" />
+                          <Palette className="w-[14.5px] h-[14.5px]" />
                         </button>
                       </Tooltip>
                     </div>
-                    );
-                  };
+                  );
 
                   return (
                     <div
@@ -4784,8 +4764,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         <span className="h-[2.5px] flex-1 bg-[#D45060] rounded-full" />
                       </div>
                     )}
-                    {/* When Timing/Meta Header Strip is off (and not audio/video media), float action cluster in right margin */}
-                    {!hasMetaHeaderStrip && !isAudioOrVideoBlock && blockActionCluster(false)}
+                    {/* Dedicated Per-Block Header/Action Lane renders inside script-block-content above prose */}
 
                     {/* Top-Right Thicker Floating Color Palette Popover (Trigger-Controlled) */}
                     {showFloatingColorBar && !isAudioOrVideoBlock && (
@@ -5036,7 +5015,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     return (
                       <div
                         data-block-meta-line="true"
-                        className="app-ui-font flex flex-wrap items-center justify-end gap-2 mb-1 select-none min-h-[24px]"
+                        className="app-ui-font flex flex-wrap items-center justify-end gap-2 mb-1 select-none min-h-[26px]"
                       >
                         {resolvedBlockBadges.map((badge) => {
                           const style = getBadgeVisualStyle(badge.color, isPaperDark);
@@ -5074,16 +5053,33 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                             </button>
                           );
                         })}
-                        {showTimingLine && (
-                          <span
-                            className={`text-[13px] font-medium tabular-nums tracking-tight ${
-                              isWriterAny ? 'text-[#6E5C4B]' : 'text-[var(--sc-muted)]'
-                            } ${blkWords > 0 ? 'opacity-85' : 'opacity-45'}`}
-                          >
-                            {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
-                          </span>
+
+                        {(showTimingLine || showActionControls) && (
+                          <div className="ml-auto flex items-center justify-end">
+                            {showTimingLine && (
+                              <span
+                                data-block-timing-readout="true"
+                                className={`text-[13px] font-medium tabular-nums tracking-tight whitespace-nowrap transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                                  isWriterAny ? 'text-[#6E5C4B]' : 'text-[var(--sc-muted)]'
+                                } ${blkWords > 0 ? 'opacity-85' : 'opacity-45'}`}
+                              >
+                                {blkWords}w · {formatCompactSpeakingTime(blkSecs)}
+                              </span>
+                            )}
+
+                            {showActionControls && (
+                              <div
+                                className={`grid transition-[grid-template-columns,opacity,margin,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                                  isClusterOpen
+                                    ? 'grid-cols-[1fr] opacity-100 translate-x-0 ml-2 pointer-events-auto'
+                                    : 'grid-cols-[0fr] opacity-0 translate-x-1.5 ml-0 pointer-events-none group-hover/block:grid-cols-[1fr] group-hover/block:opacity-100 group-hover/block:translate-x-0 group-hover/block:ml-2 group-hover/block:pointer-events-auto group-focus-within/block:grid-cols-[1fr] group-focus-within/block:opacity-100 group-focus-within/block:translate-x-0 group-focus-within/block:ml-2 group-focus-within/block:pointer-events-auto'
+                                }`}
+                              >
+                                <div className="overflow-hidden">{blockActionCluster}</div>
+                              </div>
+                            )}
+                          </div>
                         )}
-                        {!isAudioOrVideoBlock && blockActionCluster(true)}
                       </div>
                     );
                   })()}

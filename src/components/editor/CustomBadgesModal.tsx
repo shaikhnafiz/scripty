@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Pencil, Pipette, Plus, Tag, Trash2, X } from 'lucide-react';
+import { Check, MoreVertical, Pencil, Pipette, Plus, Tag, Trash2, X } from 'lucide-react';
 import type { ScriptBadge } from '../../types/scripty';
 import {
   BADGE_COLOR_CHOICES,
@@ -11,6 +11,7 @@ import {
   resolveBadgeColorHex,
 } from '../../utils/badges';
 import { createId } from '../../utils/metrics';
+import { type AnchorRect, computeApplePopoverPosition } from '../../utils/popoverPosition';
 import { AppleColorPickerPanel } from '../AppleColorPickerPopover';
 
 interface CustomBadgesModalProps {
@@ -43,14 +44,32 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   const [editLabel, setEditLabel] = useState('');
   const [editColor, setEditColor] = useState<string>('rose');
   const [pickerMode, setPickerMode] = useState<'new' | 'edit' | null>(null);
+  const [chipMenu, setChipMenu] = useState<{
+    badgeId: string;
+    anchor: AnchorRect;
+  } | null>(null);
+  const chipMenuRef = useRef<HTMLDivElement | null>(null);
 
   const pickerOpen = pickerMode !== null;
+
+  useEffect(() => {
+    if (!chipMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (chipMenuRef.current?.contains(target)) return;
+      setChipMenu(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [chipMenu]);
 
   useEffect(() => {
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      if (pickerMode !== null) {
+      if (chipMenu !== null) {
+        setChipMenu(null);
+      } else if (pickerMode !== null) {
         setPickerMode(null);
       } else if (editingId !== null) {
         setEditingId(null);
@@ -60,7 +79,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
     };
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
-  }, [pickerMode, editingId, onClose]);
+  }, [chipMenu, pickerMode, editingId, onClose]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -307,29 +326,32 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                         className="w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: style.dot }}
                       />
-                      <span className="truncate max-w-[140px]">{badge.label}</span>
-                      <span className="inline-flex items-center gap-0.5 ml-0.5 pl-1 border-l border-current/20">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(badge.id);
-                            setEditLabel(badge.label);
-                            setEditColor(normalizeBadgeColorId(badge.color));
-                          }}
-                          aria-label={`Edit badge ${badge.label}`}
-                          className="p-0.5 rounded-[5px] opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(badge.id)}
-                          aria-label={`Delete badge ${badge.label}`}
-                          className="p-0.5 rounded-[5px] opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </span>
+                      <span className="truncate max-w-[150px]">{badge.label}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setChipMenu((cur) =>
+                            cur?.badgeId === badge.id
+                              ? null
+                              : {
+                                  badgeId: badge.id,
+                                  anchor: {
+                                    top: rect.top,
+                                    left: rect.left,
+                                    bottom: rect.bottom,
+                                    right: rect.right,
+                                  },
+                                }
+                          );
+                        }}
+                        aria-label={`Actions for badge ${badge.label}`}
+                        aria-expanded={chipMenu?.badgeId === badge.id}
+                        className="ml-0.5 p-0.5 rounded-[5px] opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all shrink-0"
+                      >
+                        <MoreVertical className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   );
                 })}
@@ -418,6 +440,60 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
           </div>
         </div>
       </div>
+
+      {chipMenu &&
+        (() => {
+          const targetBadge = customBadges.find((b) => b.id === chipMenu.badgeId);
+          if (!targetBadge) return null;
+          const pos = computeApplePopoverPosition(chipMenu.anchor, 136, 84, {
+            align: 'right',
+            offset: 4,
+          });
+          return createPortal(
+            <div
+              ref={chipMenuRef}
+              role="menu"
+              aria-label={`Badge actions for ${targetBadge.label}`}
+              data-panel-dark={isDark ? 'true' : undefined}
+              onMouseDown={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                top: pos.top,
+                left: pos.left,
+                zIndex: 10020,
+              }}
+              className="app-ui-font w-[136px] apple-popover p-1.5 animate-apple-popover space-y-0.5"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setEditingId(targetBadge.id);
+                  setEditLabel(targetBadge.label);
+                  setEditColor(normalizeBadgeColorId(targetBadge.color));
+                  setChipMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 sq-xs text-[13px] font-medium text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/75 transition-colors text-left"
+              >
+                <Pencil className="w-3.5 h-3.5 text-[var(--sc-muted)]" />
+                <span>Edit</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setChipMenu(null);
+                  handleDelete(targetBadge.id);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 sq-xs text-[13px] font-medium text-[var(--sc-accent)] hover:bg-[var(--sc-accent-tint)] transition-colors text-left"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            </div>,
+            document.body
+          );
+        })()}
     </div>,
     document.body
   );
