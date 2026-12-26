@@ -4,6 +4,19 @@ import { X } from 'lucide-react';
 import { type AnchorRect, computeApplePopoverPosition } from '../utils/popoverPosition';
 import { Tooltip } from './Tooltip';
 
+export interface AppleColorPickerPanelProps {
+  target: 'text' | 'highlight';
+  value?: string;
+  onChangeColor: (hex: string | undefined) => void;
+  onClose: () => void;
+  darkMode?: boolean;
+  title?: string;
+  curatedColors?: string[];
+  hideReset?: boolean;
+  className?: string;
+  listenEscape?: boolean;
+}
+
 interface AppleColorPickerPopoverProps {
   anchor: AnchorRect;
   target: 'text' | 'highlight';
@@ -112,18 +125,21 @@ function hsvToHex(h: number, s: number, v: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = ({
-  anchor,
+/**
+ * Shared HSV + Hue + Curated Swatches + Hex color studio panel used both in
+ * floating popovers and docked side-by-side drawers.
+ */
+export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
   target,
   value,
   onChangeColor,
   onClose,
-  portalRef,
   darkMode,
   title,
   curatedColors,
   hideReset = false,
-  zIndex = 9999,
+  className = '',
+  listenEscape = true,
 }) => {
   const fallbackHex = target === 'text' ? '#800020' : '#FCE7F3';
   const initialHex = normalizeHex(value || '') || fallbackHex;
@@ -135,16 +151,28 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
 
   const svPadRef = useRef<HTMLDivElement>(null);
   const hueBarRef = useRef<HTMLDivElement>(null);
-  const localRef = useRef<HTMLDivElement>(null);
-
-  const setCombinedRef = (node: HTMLDivElement | null) => {
-    localRef.current = node;
-    if (portalRef) {
-      portalRef.current = node;
-    }
-  };
+  const hsvRef = useRef(hsv);
+  const activeHex = hsvToHex(hsv.h, hsv.s, hsv.v);
+  const activeHexRef = useRef(activeHex);
 
   useEffect(() => {
+    hsvRef.current = hsv;
+    activeHexRef.current = activeHex;
+  }, [hsv, activeHex]);
+
+  useEffect(() => {
+    const norm = normalizeHex(value || '');
+    if (norm && norm !== activeHexRef.current) {
+      const next = hexToHsv(norm);
+      hsvRef.current = next;
+      activeHexRef.current = norm;
+      setHsv(next);
+      setHexDraft(norm);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    if (!listenEscape) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -153,11 +181,13 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
     };
     document.addEventListener('keydown', handleEsc);
     return () => document.removeEventListener('keydown', handleEsc);
-  }, [onClose]);
+  }, [listenEscape, onClose]);
 
   const commitHsv = (next: { h: number; s: number; v: number }) => {
+    hsvRef.current = next;
     setHsv(next);
     const hex = hsvToHex(next.h, next.s, next.v);
+    activeHexRef.current = hex;
     setHexDraft(hex);
     onChangeColor(hex);
   };
@@ -168,7 +198,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
     const rect = el.getBoundingClientRect();
     const s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
-    commitHsv({ ...hsv, s, v });
+    commitHsv({ ...hsvRef.current, s, v });
   };
 
   const startSvDrag = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -190,7 +220,7 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    commitHsv({ ...hsv, h: Math.round(ratio * 359) });
+    commitHsv({ ...hsvRef.current, h: Math.round(ratio * 359) });
   };
 
   const startHueDrag = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -213,23 +243,11 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
       : target === 'text'
         ? CURATED_TEXT_SWATCHES
         : CURATED_HIGHLIGHT_SWATCHES;
-  const activeHex = hsvToHex(hsv.h, hsv.s, hsv.v);
-  const pos = computeApplePopoverPosition(anchor, 288, 360, { align: 'right', offset: 8 });
 
-  return createPortal(
+  return (
     <div
-      ref={setCombinedRef}
-      data-inspector-portal="true"
       data-panel-dark={darkMode ? 'true' : undefined}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        position: 'fixed',
-        top: pos.top,
-        left: pos.left,
-        maxHeight: pos.maxHeight,
-        zIndex,
-      }}
-      className="app-ui-font w-[288px] rounded-[16px] bg-[var(--sc-surface)] backdrop-blur-2xl border border-[var(--sc-border-strong)] shadow-[0_14px_40px_rgba(0,0,0,0.28)] p-4 animate-apple-popover space-y-3.5 overflow-y-auto select-none"
+      className={`app-ui-font space-y-3.5 select-none ${className}`}
     >
       <div className="flex items-center justify-between">
         <span className="text-[14px] font-semibold text-[var(--sc-text)]">
@@ -309,7 +327,9 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
                   aria-label={`Color ${hex}`}
                   onClick={() => {
                     const next = hexToHsv(hex);
+                    hsvRef.current = next;
                     setHsv(next);
+                    activeHexRef.current = hex;
                     setHexDraft(hex);
                     onChangeColor(hex);
                   }}
@@ -338,7 +358,10 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
             setHexDraft(raw);
             const norm = normalizeHex(raw);
             if (norm) {
-              setHsv(hexToHsv(norm));
+              const next = hexToHsv(norm);
+              hsvRef.current = next;
+              setHsv(next);
+              activeHexRef.current = norm;
               onChangeColor(norm);
             }
           }}
@@ -354,6 +377,59 @@ export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = (
           Done
         </button>
       </div>
+    </div>
+  );
+};
+
+export const AppleColorPickerPopover: React.FC<AppleColorPickerPopoverProps> = ({
+  anchor,
+  target,
+  value,
+  onChangeColor,
+  onClose,
+  portalRef,
+  darkMode,
+  title,
+  curatedColors,
+  hideReset = false,
+  zIndex = 9999,
+}) => {
+  const localRef = useRef<HTMLDivElement>(null);
+
+  const setCombinedRef = (node: HTMLDivElement | null) => {
+    localRef.current = node;
+    if (portalRef) {
+      portalRef.current = node;
+    }
+  };
+
+  const pos = computeApplePopoverPosition(anchor, 288, 360, { align: 'right', offset: 8 });
+
+  return createPortal(
+    <div
+      ref={setCombinedRef}
+      data-inspector-portal="true"
+      data-panel-dark={darkMode ? 'true' : undefined}
+      onMouseDown={(e) => e.stopPropagation()}
+      style={{
+        position: 'fixed',
+        top: pos.top,
+        left: pos.left,
+        maxHeight: pos.maxHeight,
+        zIndex,
+      }}
+      className="app-ui-font w-[288px] rounded-[16px] bg-[var(--sc-surface)] backdrop-blur-2xl border border-[var(--sc-border-strong)] shadow-[0_14px_40px_rgba(0,0,0,0.28)] p-4 animate-apple-popover overflow-y-auto"
+    >
+      <AppleColorPickerPanel
+        target={target}
+        value={value}
+        onChangeColor={onChangeColor}
+        onClose={onClose}
+        darkMode={darkMode}
+        title={title}
+        curatedColors={curatedColors}
+        hideReset={hideReset}
+      />
     </div>,
     document.body
   );

@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Pencil, Pipette, Plus, Tag, Trash2, X } from 'lucide-react';
 import type { ScriptBadge } from '../../types/scripty';
 import {
@@ -10,8 +11,7 @@ import {
   resolveBadgeColorHex,
 } from '../../utils/badges';
 import { createId } from '../../utils/metrics';
-import type { AnchorRect } from '../../utils/popoverPosition';
-import { AppleColorPickerPopover } from '../AppleColorPickerPopover';
+import { AppleColorPickerPanel } from '../AppleColorPickerPopover';
 
 interface CustomBadgesModalProps {
   customBadges: ScriptBadge[];
@@ -42,11 +42,25 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState('');
   const [editColor, setEditColor] = useState<string>('rose');
-  const [pickerAnchor, setPickerAnchor] = useState<{
-    mode: 'new' | 'edit';
-    anchor: AnchorRect;
-  } | null>(null);
-  const pickerPortalRef = useRef<HTMLDivElement | null>(null);
+  const [pickerMode, setPickerMode] = useState<'new' | 'edit' | null>(null);
+
+  const pickerOpen = pickerMode !== null;
+
+  useEffect(() => {
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (pickerMode !== null) {
+        setPickerMode(null);
+      } else if (editingId !== null) {
+        setEditingId(null);
+      } else {
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [pickerMode, editingId, onClose]);
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +74,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
     };
     onChangeCustomBadges([...customBadges, created]);
     setNewLabel('');
-    setPickerAnchor(null);
+    setPickerMode(null);
   };
 
   const handleSaveEdit = (id: string) => {
@@ -72,14 +86,14 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
       )
     );
     setEditingId(null);
-    setPickerAnchor(null);
+    setPickerMode(null);
   };
 
   const handleDelete = (id: string) => {
     onChangeCustomBadges(customBadges.filter((b) => b.id !== id));
     if (editingId === id) {
       setEditingId(null);
-      setPickerAnchor(null);
+      setPickerMode(null);
     }
   };
 
@@ -91,7 +105,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
   ) => {
     const customHex = normalizeHexBadgeColor(activeColor);
     const pickerValue = resolveBadgeColorHex(activeColor);
-    const pickerOpenForRow = pickerAnchor?.mode === mode;
+    const pickerOpenForRow = pickerMode === mode;
     return (
       <div className="flex flex-wrap items-center gap-2">
         {BADGE_COLOR_CHOICES.map((c) => (
@@ -102,7 +116,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             aria-label={`${inputAriaLabel} preset ${c.label}`}
             onClick={() => {
               onSelect(c.id);
-              if (pickerOpenForRow) setPickerAnchor(null);
+              if (pickerOpenForRow) setPickerMode(null);
             }}
             className={`w-5 h-5 rounded-full transition-transform ${
               activeColor === c.id
@@ -113,7 +127,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
           />
         ))}
 
-        {/* Reuses Scripty's built-in AppleColorPickerPopover (HSV canvas, Hue, Hex, Swatches) */}
+        {/* Opens the coordinated side-by-side Custom Badge Color drawer */}
         <button
           type="button"
           title="Open Scripty Custom Color Picker"
@@ -121,20 +135,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
           aria-expanded={pickerOpenForRow}
           onClick={(e) => {
             e.stopPropagation();
-            const r = e.currentTarget.getBoundingClientRect();
-            setPickerAnchor((cur) =>
-              cur?.mode === mode
-                ? null
-                : {
-                    mode,
-                    anchor: {
-                      top: r.top,
-                      left: r.left,
-                      bottom: r.bottom,
-                      right: r.right,
-                    },
-                  }
-            );
+            setPickerMode((cur) => (cur === mode ? null : mode));
           }}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[12px] font-medium border cursor-pointer transition-all ${
             customHex || pickerOpenForRow
@@ -153,243 +154,275 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
     );
   };
 
-  return (
+  const newPreviewStyle = getBadgeVisualStyle(newColor, isDark);
+  const activeHex = resolveBadgeColorHex(pickerMode === 'edit' ? editColor : newColor);
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Manage Cue Badges"
       data-panel-dark={isDark ? 'true' : undefined}
-      className="app-ui-font fixed inset-0 bg-black/35 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+      className="app-ui-font window-no-drag fixed inset-0 overflow-y-auto bg-black/35 backdrop-blur-sm flex items-start min-[780px]:items-center justify-center p-4 z-[95]"
       onMouseDown={(e) => {
-        const target = e.target as Node;
-        if (pickerPortalRef.current && pickerPortalRef.current.contains(target)) return;
         if (e.target === e.currentTarget) {
-          setPickerAnchor(null);
+          setPickerMode(null);
           onClose();
-        } else if (pickerAnchor) {
-          setPickerAnchor(null);
         }
       }}
     >
-      <div className="w-full max-w-md sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] animate-apple-popover space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-[18px] font-bold text-[var(--sc-text)] flex items-center gap-2">
-              <Tag className="w-4 h-4 text-[var(--sc-accent)]" />
-              <span>Visual & Audio Cue Badges</span>
-            </h3>
-            <p className="text-[13.5px] text-[var(--sc-muted)] mt-0.5">
-              Insert inline production cues into script lines without affecting word counts.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Cue Badges manager"
-            className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/70 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Built-in Presets */}
-        <div className="space-y-2">
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
-            Built-in Badges
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {BUILTIN_SCRIPT_BADGES.map((badge) => {
-              const style = getBadgeVisualStyle(badge.color, isDark);
-              return (
-                <span
-                  key={badge.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[13px] font-medium border"
-                  style={{
-                    backgroundColor: style.bg,
-                    borderColor: style.border,
-                    color: style.text,
-                  }}
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: style.dot }}
-                  />
-                  <span>{badge.label}</span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Custom Badges List */}
-        <div className="space-y-2">
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
-            Custom Badges
-          </div>
-          {customBadges.length === 0 ? (
-            <div className="px-3.5 py-3 sq-sm bg-[var(--sc-inset)]/45 text-[13.5px] text-[var(--sc-muted)]">
-              No custom badges yet. Create one below with any color.
+      <div className="my-auto flex flex-col min-[780px]:flex-row items-center min-[780px]:items-start justify-center max-w-[calc(100vw-2rem)] animate-apple-popover">
+        {/* Main Visual & Audio Cue Badges Modal Card */}
+        <div className="w-[min(448px,calc(100vw-2rem))] shrink-0 min-[780px]:max-h-[calc(100vh-2rem)] min-[780px]:overflow-y-auto sq-lg bg-[var(--sc-surface)] p-6 shadow-2xl border border-[var(--sc-border-neutral)] space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[18px] font-bold text-[var(--sc-text)] flex items-center gap-2">
+                <Tag className="w-4 h-4 text-[var(--sc-accent)]" />
+                <span>Visual & Audio Cue Badges</span>
+              </h3>
+              <p className="text-[13.5px] text-[var(--sc-muted)] mt-0.5">
+                Insert inline production cues into script lines without affecting word counts.
+              </p>
             </div>
-          ) : (
-            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
-              {customBadges.map((badge) => {
-                const isEditing = editingId === badge.id;
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Cue Badges manager"
+              className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-text)] hover:bg-[var(--sc-inset)]/70 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Built-in Presets */}
+          <div className="space-y-2">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+              Built-in Badges
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {BUILTIN_SCRIPT_BADGES.map((badge) => {
                 const style = getBadgeVisualStyle(badge.color, isDark);
-                if (isEditing) {
-                  return (
-                    <div
-                      key={badge.id}
-                      className="p-2.5 sq-sm bg-[var(--sc-inset)]/60 border border-[var(--sc-border-neutral)] space-y-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          autoFocus
-                          value={editLabel}
-                          maxLength={28}
-                          onChange={(e) => setEditLabel(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleSaveEdit(badge.id);
-                            } else if (e.key === 'Escape') {
-                              setEditingId(null);
-                              setPickerAnchor(null);
-                            }
-                          }}
-                          className="flex-1 min-w-0 px-2.5 py-1.5 sq-xs bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[13.5px] text-[var(--sc-text)] outline-none focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSaveEdit(badge.id)}
-                          aria-label="Save badge edit"
-                          className="p-1.5 sq-xs bg-[var(--sc-accent-cta)] text-white"
-                        >
-                          <Check className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingId(null);
-                            setPickerAnchor(null);
-                          }}
-                          aria-label="Cancel badge edit"
-                          className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-surface)]"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                      {renderColorRow(
-                        'edit',
-                        editColor,
-                        setEditColor,
-                        `Edit color for ${badge.label}`
-                      )}
-                    </div>
-                  );
-                }
                 return (
-                  <div
+                  <span
                     key={badge.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 sq-sm bg-[var(--sc-inset)]/45 border border-[var(--sc-border-neutral)]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[13px] font-medium border"
+                    style={{
+                      backgroundColor: style.bg,
+                      borderColor: style.border,
+                      color: style.text,
+                    }}
                   >
                     <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sq-xs text-[13px] font-medium border"
-                      style={{
-                        backgroundColor: style.bg,
-                        borderColor: style.border,
-                        color: style.text,
-                      }}
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: style.dot }}
-                      />
-                      <span>{badge.label}</span>
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(badge.id);
-                          setEditLabel(badge.label);
-                          setEditColor(normalizeBadgeColorId(badge.color));
-                          setPickerAnchor(null);
-                        }}
-                        aria-label={`Edit badge ${badge.label}`}
-                        className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(badge.id)}
-                        aria-label={`Delete badge ${badge.label}`}
-                        className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: style.dot }}
+                    />
+                    <span>{badge.label}</span>
+                  </span>
                 );
               })}
             </div>
-          )}
+          </div>
+
+          {/* Custom Badges List */}
+          <div className="space-y-2">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+              Custom Badges
+            </div>
+            {customBadges.length === 0 ? (
+              <div className="px-3.5 py-3 sq-sm bg-[var(--sc-inset)]/45 text-[13.5px] text-[var(--sc-muted)]">
+                No custom badges yet. Create one below with any color.
+              </div>
+            ) : (
+              <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
+                {customBadges.map((badge) => {
+                  const isEditing = editingId === badge.id;
+                  const style = getBadgeVisualStyle(isEditing ? editColor : badge.color, isDark);
+                  if (isEditing) {
+                    return (
+                      <div
+                        key={badge.id}
+                        className="p-2.5 sq-sm bg-[var(--sc-inset)]/60 border border-[var(--sc-border-neutral)] space-y-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: style.dot }}
+                          />
+                          <input
+                            autoFocus
+                            value={editLabel}
+                            maxLength={28}
+                            onChange={(e) => setEditLabel(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveEdit(badge.id);
+                              } else if (e.key === 'Escape') {
+                                setEditingId(null);
+                                setPickerMode(null);
+                              }
+                            }}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 sq-xs bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] text-[13.5px] text-[var(--sc-text)] outline-none focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(badge.id)}
+                            aria-label="Save badge edit"
+                            className="p-1.5 sq-xs bg-[var(--sc-accent-cta)] text-white"
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(null);
+                              setPickerMode(null);
+                            }}
+                            aria-label="Cancel badge edit"
+                            className="p-1.5 sq-xs text-[var(--sc-muted)] hover:bg-[var(--sc-surface)]"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        {renderColorRow(
+                          'edit',
+                          editColor,
+                          setEditColor,
+                          `Edit color for ${badge.label}`
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={badge.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 sq-sm bg-[var(--sc-inset)]/45 border border-[var(--sc-border-neutral)]"
+                    >
+                      <span
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sq-xs text-[13px] font-medium border"
+                        style={{
+                          backgroundColor: style.bg,
+                          borderColor: style.border,
+                          color: style.text,
+                        }}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: style.dot }}
+                        />
+                        <span>{badge.label}</span>
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(badge.id);
+                            setEditLabel(badge.label);
+                            setEditColor(normalizeBadgeColorId(badge.color));
+                          }}
+                          aria-label={`Edit badge ${badge.label}`}
+                          className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(badge.id)}
+                          aria-label={`Delete badge ${badge.label}`}
+                          className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Create New Badge */}
+          <form
+            onSubmit={handleCreate}
+            className="pt-2 border-t border-[var(--sc-border-neutral)] space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
+                New Custom Badge
+              </span>
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sq-xs text-[12px] font-medium border max-w-[160px] truncate transition-colors"
+                style={{
+                  backgroundColor: newPreviewStyle.bg,
+                  borderColor: newPreviewStyle.border,
+                  color: newPreviewStyle.text,
+                }}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: newPreviewStyle.dot }}
+                />
+                <span className="truncate">{newLabel.trim() || 'Preview'}</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                value={newLabel}
+                maxLength={28}
+                onChange={(e) => setNewLabel(e.target.value)}
+                placeholder="e.g., VO Retake, Pause, Zoom"
+                className="flex-1 min-w-0 px-3 py-2 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
+              />
+              <button
+                type="submit"
+                disabled={!newLabel.trim()}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-40 text-white text-[13.5px] font-semibold transition-colors shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add</span>
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <span className="block text-[12.5px] text-[var(--sc-muted)]">
+                Badge Color (Presets or Custom Picker):
+              </span>
+              {renderColorRow('new', newColor, setNewColor, 'New badge custom color picker')}
+            </div>
+          </form>
         </div>
 
-        {/* Create New Badge */}
-        <form onSubmit={handleCreate} className="pt-2 border-t border-[var(--sc-border-neutral)] space-y-3">
-          <div className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
-            New Custom Badge
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              value={newLabel}
-              maxLength={28}
-              onChange={(e) => setNewLabel(e.target.value)}
-              placeholder="e.g., VO Retake, Pause, Zoom"
-              className="flex-1 min-w-0 px-3 py-2 sq-sm bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] text-[14px] text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/30"
+        {/* Coordinated Side-by-Side Slide Panel for Custom Badge Color */}
+        <div
+          aria-hidden={!pickerOpen}
+          className={`shrink-0 overflow-hidden transition-[width,max-height,margin,opacity,transform,visibility] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            pickerOpen
+              ? 'visible opacity-100 mt-3 max-h-[460px] w-[min(296px,calc(100vw-2rem))] min-[780px]:mt-0 min-[780px]:ml-3 min-[780px]:w-[296px] min-[780px]:max-h-[calc(100vh-2rem)] translate-y-0 min-[780px]:translate-x-0 pointer-events-auto'
+              : 'invisible opacity-0 mt-0 max-h-0 w-[min(296px,calc(100vw-2rem))] min-[780px]:ml-0 min-[780px]:w-0 min-[780px]:max-h-[calc(100vh-2rem)] -translate-y-2 min-[780px]:translate-y-0 min-[780px]:-translate-x-3 pointer-events-none'
+          }`}
+        >
+          <div className="w-[min(296px,calc(100vw-2rem))] min-[780px]:w-[296px] rounded-[16px] bg-[var(--sc-surface)] border border-[var(--sc-border-strong)] shadow-2xl p-4">
+            <AppleColorPickerPanel
+              target="text"
+              title={pickerMode === 'edit' ? 'Edit Badge Color' : 'Custom Badge Color'}
+              value={activeHex}
+              curatedColors={BADGE_CURATED_HEXES}
+              hideReset
+              darkMode={isDark}
+              listenEscape={false}
+              onChangeColor={(hex) => {
+                if (!hex) return;
+                if (pickerMode === 'edit') {
+                  setEditColor(hex);
+                } else {
+                  setNewColor(hex);
+                }
+              }}
+              onClose={() => setPickerMode(null)}
             />
-            <button
-              type="submit"
-              disabled={!newLabel.trim()}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] disabled:opacity-40 text-white text-[13.5px] font-semibold transition-colors shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add</span>
-            </button>
           </div>
-          <div className="space-y-1.5">
-            <span className="block text-[12.5px] text-[var(--sc-muted)]">
-              Badge Color (Presets or Custom Picker):
-            </span>
-            {renderColorRow('new', newColor, setNewColor, 'New badge custom color picker')}
-          </div>
-        </form>
+        </div>
       </div>
-
-      {pickerAnchor && (
-        <AppleColorPickerPopover
-          key={pickerAnchor.mode}
-          anchor={pickerAnchor.anchor}
-          target="text"
-          title={pickerAnchor.mode === 'edit' ? 'Edit Badge Color' : 'Custom Badge Color'}
-          value={resolveBadgeColorHex(pickerAnchor.mode === 'edit' ? editColor : newColor)}
-          curatedColors={BADGE_CURATED_HEXES}
-          hideReset
-          darkMode={isDark}
-          zIndex={10050}
-          portalRef={pickerPortalRef}
-          onChangeColor={(hex) => {
-            if (!hex) return;
-            if (pickerAnchor.mode === 'edit') {
-              setEditColor(hex);
-            } else {
-              setNewColor(hex);
-            }
-          }}
-          onClose={() => setPickerAnchor(null)}
-        />
-      )}
-    </div>
+    </div>,
+    document.body
   );
 };

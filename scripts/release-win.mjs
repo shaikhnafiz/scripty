@@ -97,9 +97,11 @@ if (ymlMeta.size && exeSha512.size !== ymlMeta.size) {
   throw new Error('latest.yml file size does not match built .exe size.');
 }
 
-// 5. Recreate clean Release Ready/ folder and copy exact 3 GitHub Release assets
-fs.rmSync(releaseReadyDir, { recursive: true, force: true });
+// 5. Clear Release Ready/ contents (works even if Explorer holds a handle on the folder) and copy exact 3 GitHub Release assets
 fs.mkdirSync(releaseReadyDir, { recursive: true });
+for (const entry of fs.readdirSync(releaseReadyDir)) {
+  fs.rmSync(path.join(releaseReadyDir, entry), { recursive: true, force: true });
+}
 
 const releaseFiles = [exeName, blockmapName, 'latest.yml'].sort((a, b) =>
   a.localeCompare(b)

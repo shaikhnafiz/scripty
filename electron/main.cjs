@@ -624,8 +624,8 @@ function createMainWindow() {
     ...(process.platform !== 'darwin'
       ? {
           titleBarOverlay: bootDark
-            ? { color: '#161211', symbolColor: '#EDE4D8', height: 36 }
-            : { color: '#FFF9F2', symbolColor: '#1D1D1F', height: 36 },
+            ? { color: '#00000000', symbolColor: '#EDE4D8', height: 36 }
+            : { color: '#00000000', symbolColor: '#1D1D1F', height: 36 },
         }
       : {}),
     show: false,
@@ -1102,10 +1102,10 @@ app.whenReady().then(() => {
     ) {
       const overlay =
         mode === 'dark-night'
-          ? { color: '#0E0C0C', symbolColor: '#D8CEC0', height: 36 }
+          ? { color: '#00000000', symbolColor: '#D8CEC0', height: 36 }
           : mode === 'dark-app'
-            ? { color: '#161211', symbolColor: '#EDE4D8', height: 36 }
-            : { color: '#FFF9F2', symbolColor: '#1D1D1F', height: 36 };
+            ? { color: '#00000000', symbolColor: '#EDE4D8', height: 36 }
+            : { color: '#00000000', symbolColor: '#1D1D1F', height: 36 };
       mainWindow.setTitleBarOverlay(overlay);
       return true;
     }
