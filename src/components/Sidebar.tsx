@@ -28,9 +28,21 @@ import {
   SPACE_COLORS,
   SPACE_ICONS,
 } from '../utils/spaceIcons';
+import { AppleColorPickerPanel } from './AppleColorPickerPopover';
 import { AppleSelect } from './AppleDropdown';
 import { ScriptyLogo } from './ScriptyLogo';
 import { SpaceAvatar } from './SpaceAvatar';
+
+const SPACE_PICKER_SWATCHES = [
+  '#800020',
+  '#D45060',
+  '#4A1C2A',
+  '#B57B2E',
+  '#2B579A',
+  '#5856D6',
+  '#248A3D',
+  '#12A89D',
+];
 
 export type SpaceDeleteDisposition =
   | { action: 'move'; targetSpaceId: string }
@@ -88,6 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [newIcon, setNewIcon] = useState('Film');
   const [iconSearch, setIconSearch] = useState('');
   const [newColor, setNewColor] = useState('#800020');
+  const [accentPickerOpen, setAccentPickerOpen] = useState(false);
   const [uploadedDataUrl, setUploadedDataUrl] = useState<string | null>(null);
   const [uploadedBlob, setUploadedBlob] = useState<Blob | null>(null);
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -134,6 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setNewIcon('Film');
     setIconSearch('');
     setNewColor('#800020');
+    setAccentPickerOpen(false);
     setUploadedDataUrl(null);
     setUploadedBlob(null);
     setUploadingImg(false);
@@ -150,6 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setNewIcon(space.iconName || space.icon || 'Film');
     setIconSearch('');
     setNewColor(space.color || '#800020');
+    setAccentPickerOpen(false);
     setUploadedBlob(null);
 
     let resolvedPreview = space.imageDataUrl || null;
@@ -187,6 +202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           return;
         }
         setEditorModal(null);
+        setAccentPickerOpen(false);
       }
       if (spaceMenu) {
         if (target && spaceMenuPortalRef.current?.contains(target)) {
@@ -199,6 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (e.key === 'Escape') {
         if (deleteTarget) setDeleteTarget(null);
         else if (spaceMenu) setSpaceMenu(null);
+        else if (accentPickerOpen) setAccentPickerOpen(false);
         else if (editorModal) setEditorModal(null);
       }
     };
@@ -208,7 +225,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [editorModal, spaceMenu, deleteTarget]);
+  }, [editorModal, accentPickerOpen, spaceMenu, deleteTarget]);
 
   const handleAvatarFileSelect = async (file: File) => {
     setUploadingImg(true);
@@ -245,22 +262,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onCreateSpace(payload);
     }
     setEditorModal(null);
+    setAccentPickerOpen(false);
   };
 
   const popoverCoords = useMemo(() => {
     if (!editorModal || typeof window === 'undefined') return null;
-    const panelWidth = Math.min(368, window.innerWidth - 24);
-    const estHeight = 520;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const panelWidth = Math.min(368, vw - 24);
+    const sideBySide = accentPickerOpen && vw >= 720;
+    const combinedWidth = sideBySide ? panelWidth + 12 + 296 : panelWidth;
+    const estHeight = 540;
     const left = Math.max(
       12,
-      Math.min(window.innerWidth - panelWidth - 14, editorModal.anchor.right + 14)
+      Math.min(vw - combinedWidth - 14, editorModal.anchor.right + 14)
     );
     const top = Math.max(
       14,
-      Math.min(window.innerHeight - estHeight - 14, editorModal.anchor.top - 12)
+      Math.min(vh - estHeight - 14, editorModal.anchor.top - 12)
     );
-    return { top, left, width: panelWidth, maxHeight: window.innerHeight - top - 16 };
-  }, [editorModal]);
+    return { top, left, width: panelWidth, maxHeight: vh - top - 16 };
+  }, [editorModal, accentPickerOpen]);
 
   const otherSpacesForDelete = useMemo(
     () => (deleteTarget ? spaces.filter((sp) => sp.id !== deleteTarget.id) : []),
@@ -619,16 +641,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ref={creatorPortalRef}
             role="dialog"
             aria-label={editorModal.mode === 'edit' ? 'Edit Space' : 'Create new Space'}
+            data-panel-dark={writerDimmed ? 'true' : undefined}
             style={{
               position: 'fixed',
               top: popoverCoords.top,
               left: popoverCoords.left,
-              width: popoverCoords.width,
               maxHeight: popoverCoords.maxHeight,
               zIndex: 9998,
             }}
-            className="font-sans apple-popover p-5 overflow-y-auto animate-apple-popover"
+            className="font-sans window-no-drag flex flex-col min-[720px]:flex-row items-start min-[720px]:items-end max-w-[calc(100vw-24px)] overflow-y-auto min-[720px]:overflow-visible scrollbar-hidden animate-apple-popover"
           >
+            <div
+              style={{ width: popoverCoords.width, maxHeight: popoverCoords.maxHeight }}
+              className="shrink-0 apple-popover p-5 overflow-y-auto scrollbar-hidden"
+            >
             <input
               ref={avatarFileInputRef}
               type="file"
@@ -858,30 +884,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             type="button"
                             onClick={() => setNewColor(c)}
                             aria-label={`Select color ${c}`}
-                            className={`w-6 h-6 rounded-[8px] border border-[var(--sc-border-neutral)] transition-transform ${
+                            className={`w-6 h-6 rounded-[8px] transition-transform ${
                               active
-                                ? 'scale-110 ring-2 ring-offset-1 ring-[var(--sc-accent)]'
-                                : 'hover:scale-105'
+                                ? 'ring-2 ring-[var(--sc-accent)] ring-offset-2 ring-offset-[var(--sc-surface)]'
+                                : 'ring-1 ring-inset ring-black/15 dark:ring-white/15 hover:scale-105'
                             }`}
                             style={{ backgroundColor: c }}
                           />
                         </Tooltip>
                       );
                     })}
-                    <Tooltip content="Pick custom color" side="top">
-                      <label
-                        className="relative w-7 h-7 rounded-[8px] border border-[var(--sc-border-neutral)] bg-[var(--sc-surface)] flex items-center justify-center cursor-pointer hover:border-[var(--sc-accent-soft)] transition-colors"
-                      >
-                        <Pipette className="w-4 h-4 text-[var(--sc-accent)]" />
-                        <input
-                          type="color"
-                          value={newColor}
-                          onChange={(e) => setNewColor(e.target.value)}
-                          aria-label="Custom accent color"
-                          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                        />
-                      </label>
-                    </Tooltip>
+                    {(() => {
+                      const isCustomColor = !SPACE_COLORS.some(
+                        (c) => c.toUpperCase() === newColor.toUpperCase()
+                      );
+                      return (
+                        <Tooltip content="Pick custom color" side="top">
+                          <button
+                            type="button"
+                            onClick={() => setAccentPickerOpen((v) => !v)}
+                            aria-label="Custom accent color"
+                            aria-expanded={accentPickerOpen}
+                            className={`relative h-7 px-2 rounded-[8px] border flex items-center gap-1.5 cursor-pointer transition-all ${
+                              accentPickerOpen || isCustomColor
+                                ? 'border-[var(--sc-accent)] bg-[var(--sc-accent-tint)] text-[var(--sc-accent)]'
+                                : 'border-[var(--sc-border-neutral)] bg-[var(--sc-surface)] text-[var(--sc-accent)] hover:border-[var(--sc-accent-soft)]'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-black/15 dark:border-white/20 shrink-0"
+                              style={{ backgroundColor: newColor }}
+                            />
+                            <Pipette className="w-3.5 h-3.5 shrink-0" />
+                          </button>
+                        </Tooltip>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -890,7 +928,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="pt-3 border-t border-[var(--sc-border)] flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setEditorModal(null)}
+                  onClick={() => {
+                    setAccentPickerOpen(false);
+                    setEditorModal(null);
+                  }}
                   className="h-9 px-4 sq-sm text-[14px] font-medium text-[var(--sc-muted)] hover:bg-[var(--sc-inset)] transition-colors"
                 >
                   Cancel
@@ -903,6 +944,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               </div>
             </form>
+            </div>
+
+            {/* Coordinated Side-by-Side In-App Accent Color Studio */}
+            <div
+              aria-hidden={!accentPickerOpen}
+              className={`shrink-0 overflow-hidden transition-[width,max-height,margin,opacity,transform,visibility] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                accentPickerOpen
+                  ? 'visible opacity-100 mt-3 max-h-[460px] w-[min(296px,calc(100vw-24px))] min-[720px]:mt-0 min-[720px]:ml-3 min-[720px]:w-[296px] min-[720px]:max-h-[calc(100vh-28px)] translate-y-0 min-[720px]:translate-x-0 pointer-events-auto'
+                  : 'invisible opacity-0 mt-0 max-h-0 w-[min(296px,calc(100vw-24px))] min-[720px]:ml-0 min-[720px]:w-0 min-[720px]:max-h-[calc(100vh-28px)] -translate-y-2 min-[720px]:translate-y-0 min-[720px]:-translate-x-3 pointer-events-none'
+              }`}
+            >
+              <div className="w-[min(296px,calc(100vw-24px))] min-[720px]:w-[296px] apple-popover p-4">
+                <AppleColorPickerPanel
+                  target="text"
+                  title="Space Accent Color"
+                  value={newColor}
+                  curatedColors={SPACE_PICKER_SWATCHES}
+                  hideReset
+                  darkMode={writerDimmed}
+                  listenEscape={false}
+                  onChangeColor={(hex) => {
+                    if (hex) setNewColor(hex);
+                  }}
+                  onClose={() => setAccentPickerOpen(false)}
+                />
+              </div>
+            </div>
           </div>,
           document.body
         )}
