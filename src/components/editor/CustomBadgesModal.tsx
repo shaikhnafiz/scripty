@@ -120,8 +120,8 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             }}
             className={`w-5 h-5 rounded-full transition-transform ${
               activeColor === c.id
-                ? 'scale-110 ring-2 ring-[var(--sc-accent)] ring-offset-1 ring-offset-[var(--sc-surface)]'
-                : 'opacity-80 hover:opacity-100'
+                ? 'ring-2 ring-[var(--sc-accent)] ring-offset-2 ring-offset-[var(--sc-surface)]'
+                : 'opacity-85 hover:opacity-100 hover:scale-105'
             }`}
             style={{ backgroundColor: c.swatch }}
           />
@@ -178,7 +178,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             <div>
               <h3 className="text-[18px] font-bold text-[var(--sc-text)] flex items-center gap-2">
                 <Tag className="w-4 h-4 text-[var(--sc-accent)]" />
-                <span>Visual & Audio Cue Badges</span>
+                <span>Badges</span>
               </h3>
               <p className="text-[13.5px] text-[var(--sc-muted)] mt-0.5">
                 Insert inline production cues into script lines without affecting word counts.
@@ -223,7 +223,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
             </div>
           </div>
 
-          {/* Custom Badges List */}
+          {/* Custom Badges Compact Chips */}
           <div className="space-y-2">
             <div className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
               Custom Badges
@@ -233,7 +233,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                 No custom badges yet. Create one below with any color.
               </div>
             ) : (
-              <div className="max-h-48 overflow-y-auto space-y-1.5 pr-0.5">
+              <div className="max-h-40 overflow-y-auto scrollbar-hidden flex flex-wrap items-center gap-2 py-0.5 pr-0.5">
                 {customBadges.map((badge) => {
                   const isEditing = editingId === badge.id;
                   const style = getBadgeVisualStyle(isEditing ? editColor : badge.color, isDark);
@@ -241,7 +241,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                     return (
                       <div
                         key={badge.id}
-                        className="p-2.5 sq-sm bg-[var(--sc-inset)]/60 border border-[var(--sc-border-neutral)] space-y-2"
+                        className="w-full basis-full p-2.5 sq-sm bg-[var(--sc-inset)]/60 border border-[var(--sc-border-neutral)] space-y-2"
                       >
                         <div className="flex items-center gap-2">
                           <span
@@ -296,23 +296,19 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                   return (
                     <div
                       key={badge.id}
-                      className="flex items-center justify-between gap-2 px-3 py-2 sq-sm bg-[var(--sc-inset)]/45 border border-[var(--sc-border-neutral)]"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 sq-xs text-[13px] font-medium border max-w-full"
+                      style={{
+                        backgroundColor: style.bg,
+                        borderColor: style.border,
+                        color: style.text,
+                      }}
                     >
                       <span
-                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 sq-xs text-[13px] font-medium border"
-                        style={{
-                          backgroundColor: style.bg,
-                          borderColor: style.border,
-                          color: style.text,
-                        }}
-                      >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: style.dot }}
-                        />
-                        <span>{badge.label}</span>
-                      </span>
-                      <div className="flex items-center gap-1">
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: style.dot }}
+                      />
+                      <span className="truncate max-w-[140px]">{badge.label}</span>
+                      <span className="inline-flex items-center gap-0.5 ml-0.5 pl-1 border-l border-current/20">
                         <button
                           type="button"
                           onClick={() => {
@@ -321,19 +317,19 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
                             setEditColor(normalizeBadgeColorId(badge.color));
                           }}
                           aria-label={`Edit badge ${badge.label}`}
-                          className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
+                          className="p-0.5 rounded-[5px] opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <Pencil className="w-3 h-3" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(badge.id)}
                           aria-label={`Delete badge ${badge.label}`}
-                          className="p-1.5 sq-xs text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-surface)] transition-colors"
+                          className="p-0.5 rounded-[5px] opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-all"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3 h-3" />
                         </button>
-                      </div>
+                      </span>
                     </div>
                   );
                 })}
@@ -400,7 +396,7 @@ export const CustomBadgesModal: React.FC<CustomBadgesModalProps> = ({
               : 'invisible opacity-0 mt-0 max-h-0 w-[min(296px,calc(100vw-2rem))] min-[780px]:ml-0 min-[780px]:w-0 min-[780px]:max-h-[calc(100vh-2rem)] -translate-y-2 min-[780px]:translate-y-0 min-[780px]:-translate-x-3 pointer-events-none'
           }`}
         >
-          <div className="w-[min(296px,calc(100vw-2rem))] min-[780px]:w-[296px] rounded-[16px] bg-[var(--sc-surface)] border border-[var(--sc-border-strong)] shadow-2xl p-4">
+          <div className="w-[min(296px,calc(100vw-2rem))] min-[780px]:w-[296px] sq-lg bg-[var(--sc-surface)] border border-[var(--sc-border-neutral)] shadow-2xl p-4">
             <AppleColorPickerPanel
               target="text"
               title={pickerMode === 'edit' ? 'Edit Badge Color' : 'Custom Badge Color'}

@@ -2660,6 +2660,14 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
   ]);
 
   useEffect(() => {
+    if (!badgePopover || typeof badgePopover.selectedIndex !== 'number') return;
+    const el = floatingPortalRef.current?.querySelector<HTMLElement>(
+      '[data-badge-kb-selected="true"]'
+    );
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [badgePopover]);
+
+  useEffect(() => {
     if (!badgePopover || allBadges.length === 0) return;
     const handleBadgeKeys = (e: KeyboardEvent) => {
       if (e.isComposing) return;
@@ -4599,19 +4607,30 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                         .filter((b): b is ScriptBadge => Boolean(b));
                   const hasMetaHeaderStrip = showTimingLine || resolvedBlockBadges.length > 0;
 
-                  const blockActionCluster = (compactInHeader = false) => (
-                    <div
-                      data-block-action-cluster="true"
-                      className={`flex items-center gap-0.5 ${
-                        compactInHeader
-                          ? 'shrink-0'
-                          : `absolute z-20 ${
-                              hasHighlight
-                                ? 'right-2 sm:-right-[58px] top-2.5'
-                                : 'right-1 sm:-right-[54px] top-1'
-                            }`
-                      }`}
-                    >
+                  const blockActionCluster = (compactInHeader = false) => {
+                    const isClusterOpen =
+                      badgePopover?.blockId === block.id || showFloatingColorBar;
+                    return (
+                      <div
+                        data-block-action-cluster="true"
+                        className={`flex items-center gap-0.5 ${
+                          compactInHeader
+                            ? 'shrink-0'
+                            : `absolute z-20 rounded-[8px] px-0.5 py-0.5 transition-all duration-150 ${
+                                hasHighlight ? 'right-2.5 top-2.5' : 'right-1.5 top-1.5'
+                              } ${
+                                isClusterOpen
+                                  ? `opacity-100 pointer-events-auto shadow-xs backdrop-blur-[2px] ${
+                                      isWriterAny ? 'bg-[#FAF4E6]/92' : 'bg-[var(--sc-paper)]/92'
+                                    }`
+                                  : `opacity-0 pointer-events-none group-hover/block:opacity-100 group-hover/block:pointer-events-auto group-focus-within/block:opacity-100 group-focus-within/block:pointer-events-auto group-hover/block:shadow-xs group-hover/block:backdrop-blur-[2px] ${
+                                      isWriterAny
+                                        ? 'group-hover/block:bg-[#FAF4E6]/92'
+                                        : 'group-hover/block:bg-[var(--sc-paper)]/92'
+                                    }`
+                              }`
+                        }`}
+                      >
                       <Tooltip content="Insert Cue Badge (Alt+/)" side="top">
                         <button
                           type="button"
@@ -4644,7 +4663,11 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           } sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                             badgePopover?.blockId === block.id
                               ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
-                              : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
+                              : `${
+                                  isClusterOpen
+                                    ? 'opacity-65 pointer-events-auto'
+                                    : 'opacity-0 pointer-events-none'
+                                } group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60`
                           }`}
                         >
                           <Tag className="w-[15px] h-[15px]" />
@@ -4671,14 +4694,19 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                           } sq-sm flex items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D45060] ${
                             showFloatingColorBar
                               ? 'opacity-100 pointer-events-auto text-[var(--sc-accent)] bg-[var(--sc-inset)]/80'
-                              : 'opacity-0 pointer-events-none group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60'
+                              : `${
+                                  isClusterOpen
+                                    ? 'opacity-65 pointer-events-auto'
+                                    : 'opacity-0 pointer-events-none'
+                                } group-hover/block:opacity-75 group-hover/block:pointer-events-auto hover:!opacity-100 focus-visible:opacity-100 focus-visible:pointer-events-auto text-[var(--sc-muted)] hover:text-[var(--sc-accent)] hover:bg-[var(--sc-inset)]/60`
                           }`}
                         >
                           <Palette className="w-[16px] h-[16px]" />
                         </button>
                       </Tooltip>
                     </div>
-                  );
+                    );
+                  };
 
                   return (
                     <div
@@ -6719,12 +6747,12 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                 position: 'fixed',
                 top: pos.top,
                 left: pos.left,
-                maxHeight: pos.maxHeight,
+                maxHeight: Math.min(pos.maxHeight, 340),
                 zIndex: 9999,
               }}
-              className="app-ui-font w-[256px] apple-popover p-3 animate-apple-popover space-y-2.5"
+              className="app-ui-font w-[264px] apple-popover p-3 animate-apple-popover flex flex-col gap-2.5 overflow-hidden"
             >
-              <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 shrink-0">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[var(--sc-muted)]">
                   {badgePopover.clickedBadgeEl ? 'Cue Badge' : 'Insert Inline Cue'}
                 </span>
@@ -6750,7 +6778,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                       (richFieldRefs.current.get(key) || richFieldRefs.current.get(targetBlock.id))?.removeInlineBadgeElement(el);
                     }
                   }}
-                  className="w-full px-2.5 py-1.5 sq-xs bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
+                  className="w-full shrink-0 px-2.5 py-1.5 sq-xs bg-[var(--sc-accent-tint)] text-[var(--sc-accent)] text-[12.5px] font-semibold flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>
@@ -6758,7 +6786,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   </span>
                 </button>
               )}
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hidden flex flex-wrap content-start gap-1.5 p-0.5">
                 {allBadges.map((badge, badgeIdx) => {
                   const active = Boolean(targetBlock.badges?.includes(badge.id));
                   const kbSelected =
@@ -6769,6 +6797,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                     <button
                       key={badge.id}
                       type="button"
+                      data-badge-kb-selected={kbSelected ? 'true' : undefined}
                       onClick={() => {
                         insertOrAttachBadge(badgePopover.fieldKey || targetBlock.id, badge, false);
                         setBadgePopover(null);
@@ -6793,7 +6822,7 @@ export const ScriptEditor: React.FC<ScriptEditorProps> = ({
                   );
                 })}
               </div>
-              <div className="pt-0.5 text-[11.5px] text-[var(--sc-muted)] flex items-center justify-between gap-2">
+              <div className="pt-0.5 shrink-0 text-[11.5px] text-[var(--sc-muted)] flex items-center justify-between gap-2">
                 <span>Alt+/ to open</span>
                 <span>Arrows + Enter to insert</span>
               </div>

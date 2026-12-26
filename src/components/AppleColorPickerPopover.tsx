@@ -281,7 +281,7 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
       <div
         ref={svPadRef}
         onPointerDown={startSvDrag}
-        className="relative w-full h-36 sq-md overflow-hidden cursor-crosshair border border-[var(--sc-border-neutral)] shadow-inner touch-none"
+        className="relative w-full h-36 rounded-[12px] overflow-hidden cursor-crosshair ring-1 ring-inset ring-black/15 dark:ring-white/15 touch-none"
         style={{
           backgroundColor: `hsl(${hsv.h}, 100%, 50%)`,
           backgroundImage:
@@ -289,7 +289,7 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
         }}
       >
         <span
-          className="absolute w-4 h-4 sq-xs border-2 border-white shadow-[0_1px_4px_rgba(0,0,0,0.45)] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          className="absolute w-4 h-4 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_2px_6px_rgba(0,0,0,0.35)] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
           style={{
             left: `${hsv.s * 100}%`,
             top: `${(1 - hsv.v) * 100}%`,
@@ -302,22 +302,22 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
       <div
         ref={hueBarRef}
         onPointerDown={startHueDrag}
-        className="relative w-full h-4 sq-sm cursor-ew-resize border border-[var(--sc-border-neutral)] shadow-inner touch-none"
+        className="relative w-full h-3.5 rounded-full cursor-ew-resize ring-1 ring-inset ring-black/15 dark:ring-white/15 touch-none"
         style={{
           background:
             'linear-gradient(to right, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%)',
         }}
       >
         <span
-          className="absolute top-1/2 w-4 h-5 sq-xs bg-white border border-black/25 shadow-sm -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ left: `${(hsv.h / 359) * 100}%` }}
+          className="absolute top-1/2 w-4 h-4 rounded-full bg-white border border-black/25 shadow-[0_1px_4px_rgba(0,0,0,0.38)] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+          style={{ left: `clamp(8px, ${(hsv.h / 359) * 100}%, calc(100% - 8px))` }}
         />
       </div>
 
       {/* Curated Brand-Aligned Swatches */}
       <div>
-        <div className="text-[13px] font-medium text-[var(--sc-muted)] mb-1.5">Curated</div>
-        <div className="grid grid-cols-8 gap-1.5">
+        <div className="text-[13px] font-medium text-[var(--sc-muted)] mb-2">Curated</div>
+        <div className="grid grid-cols-8 gap-1.5 px-0.5 py-0.5">
           {curatedSwatches.map((hex) => {
             const active = activeHex === hex;
             return (
@@ -325,6 +325,7 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
                 <button
                   type="button"
                   aria-label={`Color ${hex}`}
+                  aria-pressed={active}
                   onClick={() => {
                     const next = hexToHsv(hex);
                     hsvRef.current = next;
@@ -333,8 +334,10 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
                     setHexDraft(hex);
                     onChangeColor(hex);
                   }}
-                  className={`w-6 h-6 sq-xs border border-[var(--sc-border-neutral)] transition-transform ${
-                    active ? 'scale-115 ring-2 ring-[var(--sc-accent)]' : 'hover:scale-110'
+                  className={`w-6 h-6 rounded-[7px] transition-transform ${
+                    active
+                      ? 'ring-2 ring-[var(--sc-accent)] ring-offset-2 ring-offset-[var(--sc-surface)]'
+                      : 'ring-1 ring-inset ring-black/15 dark:ring-white/15 hover:scale-105'
                   }`}
                   style={{ backgroundColor: hex }}
                 />
@@ -347,7 +350,7 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
       {/* Hex Input + Preview + Done */}
       <div className="flex items-center gap-2 pt-1">
         <span
-          className="w-9 h-9 sq-sm border border-[var(--sc-border-neutral)] shrink-0 shadow-2xs"
+          className="w-9 h-9 rounded-[10px] border border-[var(--sc-border-neutral)] shrink-0 shadow-2xs"
           style={{ backgroundColor: activeHex }}
         />
         <input
@@ -367,12 +370,12 @@ export const AppleColorPickerPanel: React.FC<AppleColorPickerPanelProps> = ({
           }}
           placeholder="#800020"
           aria-label="Hex color code"
-          className="flex-1 min-w-0 px-3 py-1.5 sq-sm bg-[var(--sc-bg)] border border-[var(--sc-border)] font-mono text-[14px] uppercase text-[var(--sc-text)] outline-none focus:border-[var(--sc-accent-soft)] focus:ring-2 focus:ring-[#D45060]/25"
+          className="flex-1 min-w-0 h-9 px-3 rounded-[10px] bg-[var(--sc-inset)]/55 border border-[var(--sc-border-neutral)] font-mono text-[14px] uppercase text-[var(--sc-text)] outline-none focus:bg-[var(--sc-surface)] focus:border-[var(--sc-accent)] focus:ring-2 focus:ring-[var(--sc-accent-soft)]/25"
         />
         <button
           type="button"
           onClick={onClose}
-          className="px-3.5 py-1.5 sq-sm bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors shrink-0"
+          className="h-9 px-3.5 rounded-[10px] bg-[var(--sc-accent-cta)] hover:bg-[var(--sc-accent-cta-hover)] text-white text-[14px] font-semibold transition-colors shrink-0"
         >
           Done
         </button>
